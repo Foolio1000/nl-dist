@@ -1,5 +1,15 @@
 # Release notes archive
 
+## v0.5.160 · Nov 25, 2026
+
+**✨ New**
+- Wandering Trader > Modules has a roomier layout (RE-050)
+- Mining resource pills use stronger colours (FL-588)
+
+**🐞 Fixes**
+- Browser storage no longer fills up on S0. When storage is nearly full at load, the script clears caches it can rebuild from the game, largest first (GL-436)
+- Wandering Trader shows Equipped once instead of three times (RE-050)
+
 ## v0.5.159 · Nov 24, 2026
 
 **✨ New**

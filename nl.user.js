@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.179
+// @version      0.5.180
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.179", features: [] };
+    const NL = window.__nl2 = { version: "0.5.180", features: [] };
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -13375,7 +13375,7 @@ nxtSnap | 92_gl_task_data | retired
                         else
                             setMode(page, ak === "overview" ? "overview" : "other");
                     }
-                    else if (ak !== "overview" && mode !== "other")
+                    else if (ak && ak !== "overview" && mode !== "other")
                         setMode(page, "other");
                     else if (ak === "overview" && mode === "other")
                         setMode(page, "overview");
@@ -41106,7 +41106,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.expRecent = true;
         NL.patReadout = true;
         NL.pveData = true;
-        NL.pveTee = false;
+        NL.pveTee = true;
         NL.pveHw = true;
         NL.btnKeep = true;
         NL.patCov = true;

@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.180 · Nov 28, 2026
+
+**👑 Leader**
+- If the script can't tell which Leader tab is open, it now leaves the page as it is instead of switching views (GL-490)
+
+**⚙ Behind the scenes**
+- PVE now gets its copy of the game's replies from the shared listener instead of its own fetch and XHR wrappers. Nothing changes on screen (GL-457, second part)
+
 ## v0.5.179 · Nov 28, 2026
 
 **🎨 Look and feel**
@@ -244,13 +252,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **🐞 Fixes**
 - S0 no longer shows "Browser storage full" when the Espionage colony index is too big to save. The index stays in memory instead, and other saved data is left alone (GL-437)
 - Wandering Trader compares every module with what you have equipped, including modules whose card wording differs from the game's own label (RE-051)
-
-## v0.5.160 · Nov 25, 2026
-
-**✨ New**
-- Wandering Trader > Modules has a roomier layout (RE-050)
-- Mining resource pills use stronger colours (FL-588)
-
-**🐞 Fixes**
-- Browser storage no longer fills up on S0. When storage is nearly full at load, the script clears caches it can rebuild from the game, largest first (GL-436)
-- Wandering Trader shows Equipped once instead of three times (RE-050)
