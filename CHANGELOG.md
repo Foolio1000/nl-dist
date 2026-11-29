@@ -2,6 +2,25 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.183 · Nov 29, 2026
+
+**🐛 Fixes**
+- The Leader idle badge and the leader pill update as soon as you launch with the leader, without waiting for the next read (GL-412, GL-414)
+- On Leader > Crew and Modules, the page keeps its scroll position after Assign, Unassign, Equip or Unequip (GL-496)
+
+**🛰 Fleet tracking**
+- One shared fleet store now tracks missions, fleet slots and the leader. After a launch or recall it re-reads once for everyone, so Gather Fleets, Attack, Salvage, spy launches, Station Operations, moons, outposts, PVE and the badges no longer read the game again on their own (GL-414, GL-418, GL-421)
+- Fleet slot counts everywhere come from that store, including the moon list and PVE. Before its first answer they show a dash instead of a guess (GL-419, GL-420)
+- After a launch or recall, the slot count ignores a missions list that was requested before the send (GL-495)
+
+**🌙 Moons**
+- The moon header shows its stats and bonuses on one row at the standard header size, without "Orbiting". Hover the bonuses for the full list (MO-079)
+
+**⚔ PVP**
+- A 📡 Phalanx button on each row scans the planet from your nearest moon whose Sensor Array is in range, and shows the fleets in a pop-up (FL-636)
+- The spy report pop-up opens with the same summary rows as the full report (FL-635)
+- Hovering a Last hit countdown shows the fleet you sent (FL-637)
+
 ## v0.5.182 · Nov 29, 2026
 
 **🐛 Fixes**
@@ -297,18 +316,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🐞 Fixes**
 - Fleet on Planet shows Maintain for Mining Vessels again. The game now labels that button "Repair", so we tell them apart by type instead (SH-083)
-
-## v0.5.163 · Nov 26, 2026
-
-**🎨 Left menu and images**
-- The left menu shows its old line icons again on all 20 entries, in place of the new pictures from the 26 Nov game update. Badges are unchanged (GL-446)
-- The game's new artifact pictures are hidden everywhere, and the cards close up to their text (GL-447)
-
-**🛰 Fleet**
-- The Spy dialog has a Gateway box, unticked each time it opens (FL-607)
-- The old attack dialog is gone; Attack always opens the shared dialog (FL-440)
-
-**🐞 Fixes after the 26 Nov game update**
-- Shipyard: hiding ships and the in-queue chips, the fleet stat columns and the Buildings slots chip work again (SH-080)
-- Shipyard Table View finds HP, Attack and Speed again, so Speed sorts. The Shield column is now HP, since the game no longer has a separate shield stat (SH-081)
-- Fleet on Planet shows the Repair button again (SH-082)
