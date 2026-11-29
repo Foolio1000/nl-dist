@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.162 · Nov 26, 2026
+
+**🐞 Fixes**
+- A moon's Overflow tooltip uses the moon's real storage for Ore, Silicates, Hydrogen and Alloys. Only rare resources use the rare cap (GL-440)
+- Fleet > Mining on S0 no longer sticks on "Loading your planets and the map…". The map read gets 60 seconds and one retry, a failure shows an error, and Refresh tries again (FL-589)
+
+**🧩 Other**
+- Capitals are always left out of Defend and Reinforce, now that the game refuses capitals at stations (GL-341)
+
 ## v0.5.161 · Nov 25, 2026
 
 **🐞 Fixes**

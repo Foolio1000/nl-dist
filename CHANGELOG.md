@@ -2,6 +2,35 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.182 · Nov 29, 2026
+
+**🐛 Fixes**
+- The stray "One click mode" box no longer shows on Fleet Active, Reports and Espionage (GL-492)
+- Moon energy is back in its own column after the game added an icon to the energy line (MO-078)
+- Phalanx finds a planet by its name, for example "Renitenz", using the game's own search by coordinates (MO-077)
+
+**🎨 Look and feel**
+- Page headers on Buildings, Shipyard, Research and moons are a uniform 72px, with the title in the Overview planet-name style (GL-494)
+
+**👑 Leader**
+- The Leader page has its own tab bar, so Modules no longer opens on Overview or a mixed view when you come back to the page. Overview is one column of Name, Scope and Bonus tables (GL-493)
+- Badges, the HP pill and the header counts open the right Leader tab. The HP pill opens Overview, where Repair is (GL-493)
+
+**🚀 Shipyard**
+- The game's "Found: N" search counter is hidden (SH-101)
+
+**⚔ PVP**
+- The filters sit in each section's head bar, and typing in them no longer folds the section (FL-628)
+- Last hit shows a live countdown when one of your attacks or raids is flying to that planet (FL-629)
+- The Dead Space shield icon has its own column next to Planet (FL-631)
+
+**🛰 Fleet**
+- Fleet Active has a Refresh button (FL-632)
+- Fleet Active's filters sit on the "Uses fleet slots" section head instead of a row above the table (FL-633)
+- In Dispatch, fast speeds are green and bold, middle ones are plain, and slow ones are muted grey instead of red (FL-574)
+- Opening a Fleet report marks it as read (FL-630)
+- Patrol ratings are switched off, so the patrol dialog no longer shows the Capability Readout (FL-627)
+
 ## v0.5.181 · Nov 29, 2026
 
 **🐛 Fixes**
@@ -283,12 +312,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - Shipyard: hiding ships and the in-queue chips, the fleet stat columns and the Buildings slots chip work again (SH-080)
 - Shipyard Table View finds HP, Attack and Speed again, so Speed sorts. The Shield column is now HP, since the game no longer has a separate shield stat (SH-081)
 - Fleet on Planet shows the Repair button again (SH-082)
-
-## v0.5.162 · Nov 26, 2026
-
-**🐞 Fixes**
-- A moon's Overflow tooltip uses the moon's real storage for Ore, Silicates, Hydrogen and Alloys. Only rare resources use the rare cap (GL-440)
-- Fleet > Mining on S0 no longer sticks on "Loading your planets and the map…". The map read gets 60 seconds and one retry, a failure shows an error, and Refresh tries again (FL-589)
-
-**🧩 Other**
-- Capitals are always left out of Defend and Reinforce, now that the game refuses capitals at stations (GL-341)
