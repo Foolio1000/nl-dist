@@ -1,5 +1,11 @@
 # Release notes archive
 
+## v0.5.161 · Nov 25, 2026
+
+**🐞 Fixes**
+- S0 no longer shows "Browser storage full" when the Espionage colony index is too big to save. The index stays in memory instead, and other saved data is left alone (GL-437)
+- Wandering Trader compares every module with what you have equipped, including modules whose card wording differs from the game's own label (RE-051)
+
 ## v0.5.160 · Nov 25, 2026
 
 **✨ New**

@@ -2,6 +2,52 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.181 · Nov 29, 2026
+
+**🐛 Fixes**
+- Salvage sends work again. The PVP Pre-position Salvage dialog and the Defense and Offense station Salvage were refused by the game with "Unable to establish a secure connection" (FL-617, GL-491)
+- Phalanx finds a planet when you search by its name (MO-070)
+- On PVP, you can select and copy a player or planet name without the page redrawing under your mouse (FL-623)
+
+**🏗 Buildings**
+- Demolish moves to a Show Demolish checkbox, and the detail page no longer has its own Demolish button (BU-066)
+- The queue has no bordered window around it, and its cards span the full width like Transfers (BU-067)
+
+**🔬 Research**
+- In the Recycling shop compare, worse effects and "loses" lines are amber instead of red (RE-057)
+
+**🚀 Shipyard**
+- The size heads in the ship list have no icon before the yard level, and the game's "Found: N" box sits inside the Shipyard box (SH-097)
+- The queue has no bordered window around it, matching Buildings (SH-098)
+- A paused queue card shows the game's pause message under the ship name, like a timer, and is the same height as a running card. The full text shows on hover when the card is narrow (SH-099)
+- After a cancel, resources and the Fleet on Planet count update without a refresh (SH-100)
+
+**🌙 Moons**
+- The moon page uses the shared page header, with the moon's type, size, slots and bonuses on one line under its name (MO-071)
+- Show Demolish and Table View sit at the right end of the Buildings heading, and Show Demolish starts off on every visit (MO-072)
+- The build banner is one plain row, with no yellow edge or large text (MO-073)
+- A building's Hide box saves only when you click it (MO-074)
+- Moon building columns have fixed widths, and when every building is hidden the table shows one line saying so (MO-075)
+- A moon Dockyard cancel shows the refund and returned ships right away (MO-076)
+
+**⚔ PVP and spy reports**
+- The PVP page uses the standard tables: Priority, Enemy colonies and Hidden sections, each with its own filter row, in the standard colours, with full player and planet names on hover (FL-615)
+- Clicking a Spy report age opens the report in a pop-up over the page instead of going to Fleet (FL-624)
+- In Table View, Delta is the first section of a spy report (FL-614)
+- Spy reports open with three summary rows: Scouts to beat, Bulks to collect debris and Bulks to collect resources. On an estimate they're in italic gold (FL-626)
+
+**🛰 Fleet and PVE**
+- The patrol Capability Readout shows Escort as its own row, like Cargo and System depletion (FL-613)
+- When a patrol rating is unavailable, the readout says why (FL-616)
+- The Attack dialog shows the Alcubierre row only once you've researched it (FL-618)
+- The game's Pre-position Salvage window gets a green Send button and a white "before" time (FL-619)
+- The Attack and Raid dialog no longer has a Speed row (FL-620)
+- Debris Trip time includes the time spent collecting: 3 minutes with a Bulk Carrier, otherwise 1 minute (FL-621)
+- The "Alliance members can join" hint shows only after you tick Combined Assault (FL-625)
+
+**🧩 Other**
+- A read-only check of the send routes, for QA after each release (FL-622)
+
 ## v0.5.180 · Nov 28, 2026
 
 **👑 Leader**
@@ -246,9 +292,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🧩 Other**
 - Capitals are always left out of Defend and Reinforce, now that the game refuses capitals at stations (GL-341)
-
-## v0.5.161 · Nov 25, 2026
-
-**🐞 Fixes**
-- S0 no longer shows "Browser storage full" when the Espionage colony index is too big to save. The index stays in memory instead, and other saved data is left alone (GL-437)
-- Wandering Trader compares every module with what you have equipped, including modules whose card wording differs from the game's own label (RE-051)
