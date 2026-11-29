@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.164 · Nov 26, 2026
+
+**🏠 Command Center**
+- In the Fleet Matrix, clicking a planet's Planetary or Orbital queue cell opens that planet's Shipyard (EM-060)
+
+**🐞 Fixes**
+- Fleet on Planet shows Maintain for Mining Vessels again. The game now labels that button "Repair", so we tell them apart by type instead (SH-083)
+
 ## v0.5.163 · Nov 26, 2026
 
 **🎨 Left menu and images**

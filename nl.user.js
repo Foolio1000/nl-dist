@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.183
+// @version      0.5.184
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.183", features: [] };
+    const NL = window.__nl2 = { version: "0.5.184", features: [] };
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -1069,6 +1069,7 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-todo-list span{overflow-wrap:anywhere}`);
     }
     NL.clickRescue = true;
+    NL.clickRescueAll = true;
     NL.quietSynthClicks = true;
     window.addEventListener("click", (e) => {
         if (!NL.quietSynthClicks || e.isTrusted || e.detail !== 0)
@@ -1087,10 +1088,13 @@ nxtSnap | 92_gl_task_data | retired
             if (!NL.clickRescue || e.button !== 0)
                 return;
             const b = btnOf(e.target);
-            if (!b || b.disabled || !ours(b))
+            if (!b || b.disabled)
+                return;
+            const mine = ours(b);
+            if (!mine && NL.clickRescueAll === false)
                 return;
             const r = b.getBoundingClientRect();
-            down = { b, cls: b.className, text: (b.textContent || "").trim(), r: { l: r.left, t: r.top, rr: r.right, bb: r.bottom } };
+            down = { b, mine, cls: b.className, text: (b.textContent || "").trim(), r: { l: r.left, t: r.top, rr: r.right, bb: r.bottom } };
         }, true);
         document.addEventListener("pointerup", (e) => {
             const d = down;
@@ -1098,6 +1102,8 @@ nxtSnap | 92_gl_task_data | retired
             if (!d || !NL.clickRescue || e.button !== 0)
                 return;
             if (d.b.isConnected && d.b.contains(e.target))
+                return;
+            if (!d.mine && d.b.isConnected)
                 return;
             const near = e.clientX >= d.r.l - 6 && e.clientX <= d.r.rr + 6 && e.clientY >= d.r.t - 6 && e.clientY <= d.r.bb + 6;
             if (!near)
@@ -1117,12 +1123,13 @@ nxtSnap | 92_gl_task_data | retired
             }
             if (!t || t.disabled)
                 return;
-            const eat = (ev) => { if (ev.target !== t) {
-                ev.stopPropagation();
-                ev.preventDefault();
-            } };
+            let got = false;
+            const eat = (ev) => { if (ev.target === t || t.contains(ev.target)) {
+                got = true;
+                return;
+            } ev.stopPropagation(); ev.preventDefault(); };
             document.addEventListener("click", eat, true);
-            setTimeout(() => { document.removeEventListener("click", eat, true); if (t.isConnected && !t.disabled)
+            setTimeout(() => { document.removeEventListener("click", eat, true); if (!got && t.isConnected && !t.disabled)
                 t.click(); }, 0);
         }, true);
     })();
@@ -3573,6 +3580,69 @@ nxtSnap | 92_gl_task_data | retired
             return pr;
         };
     })();
+    (function () {
+        if (!NL.option)
+            return;
+        NL.option({ key: "imgBlock", set: "Global", group: "Look and feel", label: "Block game images (text-only mode; applies on reload)", type: "checkbox", def: false });
+        if (NL.opt("imgBlock") !== true)
+            return;
+        const OK = /^(data:|blob:|about:)|\/images\/(resources|ui-icons|icons)\/|logo|favicon/i;
+        const ok = (u) => !u || OK.test(String(u).trim());
+        const okSet = (v) => String(v || "").split(",").every((p) => ok(p.trim().split(/\s+/)[0]));
+        const hold = (el, attr, v) => { el.setAttribute("data-nl2-" + attr, String(v)); };
+        const pin = (proto, prop, test) => {
+            const d = proto && Object.getOwnPropertyDescriptor(proto, prop);
+            if (!d || !d.set)
+                return;
+            Object.defineProperty(proto, prop, { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { if (test(v))
+                    d.set.call(this, v);
+                else {
+                    NL.imgBlock.blocked++;
+                    hold(this, prop, v);
+                } } });
+        };
+        NL.imgBlock = { on: true, ok, okSet, blocked: 0 };
+        const IMG = window.HTMLImageElement && HTMLImageElement.prototype, SRC = window.HTMLSourceElement && HTMLSourceElement.prototype;
+        pin(IMG, "src", ok);
+        pin(IMG, "srcset", okSet);
+        pin(SRC, "srcset", okSet);
+        pin(SRC, "src", ok);
+        const setAttr = Element.prototype.setAttribute;
+        Element.prototype.setAttribute = function (n, v) {
+            const t = this.tagName, a = String(n).toLowerCase();
+            if ((t === "IMG" || t === "SOURCE") && (a === "src" || a === "srcset") && !(a === "src" ? ok(v) : okSet(v))) {
+                NL.imgBlock.blocked++;
+                return setAttr.call(this, "data-nl2-" + a, String(v));
+            }
+            return setAttr.apply(this, arguments);
+        };
+        const strip = (el) => {
+            for (const a of ["src", "srcset"]) {
+                const v = el.getAttribute(a);
+                if (v != null && !(a === "src" ? ok(v) : okSet(v))) {
+                    setAttr.call(el, "data-nl2-" + a, v);
+                    el.removeAttribute(a);
+                    NL.imgBlock.blocked++;
+                }
+            }
+        };
+        const sweep = (n) => { if (n.nodeType !== 1)
+            return; if (n.tagName === "IMG" || n.tagName === "SOURCE")
+            strip(n);
+        else if (n.firstElementChild)
+            n.querySelectorAll("img,source").forEach(strip); };
+        new MutationObserver((ms) => { for (const m of ms)
+            for (const n of m.addedNodes)
+                sweep(n); }).observe(document.documentElement || document, { childList: true, subtree: true });
+        if (document.documentElement)
+            sweep(document.documentElement);
+        const css = "*:not([class*=\"nl2-\"]),*:not([class*=\"nl2-\"])::before,*:not([class*=\"nl2-\"])::after{background-image:none!important}";
+        const add = () => { const s = document.createElement("style"); s.id = "nl2-img-block"; s.textContent = css; (document.head || document.documentElement).appendChild(s); };
+        if (document.head || document.documentElement)
+            add();
+        else
+            document.addEventListener("DOMContentLoaded", add, { once: true });
+    })();
     NL.tableRules = true;
     {
         const GL_KEY = (k) => "nl2.gl." + k;
@@ -4279,8 +4349,10 @@ nxtSnap | 92_gl_task_data | retired
             if (ua)
                 sec.appendChild(mirrorLink(ua));
         }
+        NL.menuSigLite = true;
         function fillOther(sec, links) {
-            const sig = links.map((a) => a.outerHTML).join("");
+            const sig = NL.menuSigLite === false ? links.map((a) => a.outerHTML).join("")
+                : JSON.stringify(links.map((a) => [a.tagName, labelOf(a), a.getAttribute("href") || "", a.classList.contains("active"), !!a.closest(".sidebar-footer")]));
             if (sec.dataset.sig === sig)
                 return;
             sec.dataset.sig = sig;
@@ -12280,12 +12352,15 @@ nxtSnap | 92_gl_task_data | retired
             if (NL.btDays) {
                 const BT = "[data-nl2-bt]:not(#nl2-bt-none)";
                 NL.css("build-time", BT + "{font-size:0!important}" + BT + "::after{content:attr(data-nl2-bt);font-size:var(--nl2-btfs,inherit)!important}"
-                    + BT + ">svg{font-size:var(--nl2-btfs,inherit)!important}");
+                    + BT + ">svg," + BT + ">.game-glyph," + BT + ">.ui-icon{font-size:var(--nl2-btfs,inherit)!important}");
                 const onRoute = () => /^\/(buildings|research|shipyard)(\/|$)/.test(location.pathname) ? "planet" : /^\/moons\/\d+/.test(location.pathname) ? "moon" : "";
                 const ours = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement)
                     if (e.classList.length)
                         return [...e.classList].some((c) => c.startsWith("nl2")); return false; };
-                const pure = (el) => [...el.children].every((c) => c.tagName.toLowerCase() === "svg");
+                const pure = (el) => [...el.children].every((c) => c.tagName.toLowerCase() === "svg" || !(c.textContent || "").trim());
+                const sigOf = (el) => { const pg = el.closest("[class$=\"-page\"],[class*=\"-page \"]"); return el.className + "|" + (el.parentElement ? el.parentElement.className : "") + "|" + (pg ? pg.getAttributeNames().join(",") : ""); };
+                const measure = (el) => { const fs = getComputedStyle(el).fontSize; el._nl2BtSig = sigOf(el); if (fs && fs !== "0px" && el.style.getPropertyValue("--nl2-btfs") !== fs)
+                    el.style.setProperty("--nl2-btfs", fs); };
                 const show = (el) => {
                     const want = NL.btGameText(el.textContent);
                     if (!want || want === el.textContent.trim()) {
@@ -12293,26 +12368,36 @@ nxtSnap | 92_gl_task_data | retired
                             el.removeAttribute("data-nl2-bt");
                         return;
                     }
-                    if (el.hasAttribute("data-nl2-bt"))
-                        el.removeAttribute("data-nl2-bt");
-                    const fs = getComputedStyle(el).fontSize;
-                    if (fs && fs !== "0px" && el.style.getPropertyValue("--nl2-btfs") !== fs)
-                        el.style.setProperty("--nl2-btfs", fs);
+                    if (el._nl2BtSig !== sigOf(el) || !el.style.getPropertyValue("--nl2-btfs")) {
+                        if (el.hasAttribute("data-nl2-bt"))
+                            el.removeAttribute("data-nl2-bt");
+                        measure(el);
+                    }
                     if (el.getAttribute("data-nl2-bt") !== want)
                         el.setAttribute("data-nl2-bt", want);
                 };
-                const mark = (el) => {
-                    show(el);
-                    if (!el._nl2BtMo) {
-                        el._nl2BtMo = new MutationObserver(() => show(el));
-                        el._nl2BtMo.observe(el, { characterData: true, childList: true, subtree: true });
-                    }
+                const observe = (el) => { if (!el._nl2BtMo) {
+                    el._nl2BtMo = new MutationObserver(() => show(el));
+                    el._nl2BtMo.observe(el, { characterData: true, childList: true, subtree: true });
+                } };
+                const markAll = (els) => {
+                    const todo = els.map((el) => [el, NL.btGameText(el.textContent)]).filter(([el, want]) => want && want !== el.textContent.trim());
+                    const sizes = todo.map(([el]) => getComputedStyle(el).fontSize);
+                    todo.forEach(([el, want], i) => {
+                        const fs = sizes[i];
+                        el._nl2BtSig = sigOf(el);
+                        if (fs && fs !== "0px" && el.style.getPropertyValue("--nl2-btfs") !== fs)
+                            el.style.setProperty("--nl2-btfs", fs);
+                        if (el.getAttribute("data-nl2-bt") !== want)
+                            el.setAttribute("data-nl2-bt", want);
+                    });
+                    els.forEach(observe);
                 };
                 NL.watch(".game-content", (root) => {
                     const where = onRoute();
                     if (!where)
                         return;
-                    const seen = new Set(), w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                    const seen = new Set(), found = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
                     for (let n = w.nextNode(); n; n = w.nextNode()) {
                         if (!/\d\s*[dhms]\b/.test(n.nodeValue))
                             continue;
@@ -12324,8 +12409,10 @@ nxtSnap | 92_gl_task_data | retired
                             continue;
                         if (where === "moon" && (!el.closest("[class*=\"bcard\"],[class*=\"queue\"],[class*=\"ship\"],[class*=\"build\"]") || el.closest("[class*=\"fleet\"]")))
                             continue;
-                        mark(el);
+                        found.push(el);
                     }
+                    if (found.length)
+                        markAll(found);
                 });
             }
         }
@@ -16407,6 +16494,7 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-bt-cb,.nl2-bu-dem-cb{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font:500 13.6px Rajdhani,\"Exo 2\",sans-serif;color:var(--nl2-onart);cursor:pointer;user-select:none;white-space:nowrap;text-transform:none;letter-spacing:0;align-self:center;padding:0 8px}",
                     ".nl2-bt-cb input,.nl2-bu-dem-cb input{margin:0;cursor:pointer}",
                     ".nl2-bu-dem-cb + .nl2-bt-cb{margin-left:0}",
+                    ".nl2-bt-tm{font-variant-numeric:tabular-nums;display:inline-block;min-width:7.6ch}",
                     ".buildings-page [data-nl2-bt-qsub]{display:none!important}",
                     ".buildings-page > [class*=\"queue\"]{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;backdrop-filter:none!important;border-radius:0!important}",
                     "nav.bld-tabs[data-nl2-bt-nav]{display:flex;align-items:center}",
@@ -16822,8 +16910,10 @@ nxtSnap | 92_gl_task_data | retired
                     costs.forEach((c) => { by[c.k] = c; });
                     const rare = costs.filter((c) => !RES.includes(c.k));
                     const cd = card.querySelector(".qol-completion .countdown"), bt = card.querySelector(".building-costs > .build-time");
+                    const tstd = NL.buTimeStd !== false && NL.btGameText, cdP = tstd && cd && NL.btParse(txt(cd)), btP = tstd && bt && NL.btParse(txt(bt));
+                    const cdS = cdP ? cdP.sec : null, btS = btP ? btP.sec : null;
                     const st = statusOf(card);
-                    const vals = { level: lvEl ? (lvEl.getAttribute("data-nl2-bt-lv") || txt(lvEl).replace(/^lv\.?\s*/i, "")) : "\u2014", en: en ? txt(en) : "", roi: roi ? txt(roi).replace(/^ROI\s*/i, "") : "", time: cd ? txt(cd) : bt ? txt(bt) : st && /^queued$/i.test(st.t) ? (pbtOf(key) && NL.fmtDur ? NL.fmtDur(pbtOf(key)) : "Waiting") : "" };
+                    const vals = { level: lvEl ? (lvEl.getAttribute("data-nl2-bt-lv") || txt(lvEl).replace(/^lv\.?\s*/i, "")) : "\u2014", en: en ? txt(en) : "", roi: roi ? txt(roi).replace(/^ROI\s*/i, "") : "", time: cd ? (tstd && NL.btGameText(txt(cd))) || txt(cd) : bt ? (tstd && NL.btGameText(txt(bt))) || txt(bt) : st && /^queued$/i.test(st.t) ? (pbtOf(key) && NL.fmtDur ? NL.fmtDur(pbtOf(key)) : "Waiting") : "" };
                     const tips = { name: [key, c2 ? txt(c2) : "", dmg ? txt(dmg) : ""].filter(Boolean).join("\n") }, cellCls = {}, sortVals = {}, sig = {};
                     let enBest = false;
                     if (en) {
@@ -16832,6 +16922,10 @@ nxtSnap | 92_gl_task_data | retired
                         const t = txt(en);
                         cellCls.en = /^\+\s*[\d.,]*[1-9]/.test(t) ? "nl2-t-ok" : /^[-\u2212]\s*[\d.,]*[1-9]/.test(t) ? "nl2-t-warn" : "";
                     }
+                    if ((cdS ?? btS) != null)
+                        sortVals.time = cdS ?? btS;
+                    if (cdS != null && NL.clock)
+                        tips.time = "Done " + NL.clock(Math.floor((Date.now() + cdS * 1000) / 60000) * 60000);
                     if (roi) {
                         tips.roi = roi.getAttribute("data-nl2-tip") || roi.getAttribute("title") || "";
                         if (roiC)
@@ -16913,7 +17007,7 @@ nxtSnap | 92_gl_task_data | retired
                             resCol("hydrogen", "Hydrogen"),
                             resCol("alloys", "Alloys"),
                             { k: "rare", l: "Rare", w: 86, cell: (r) => NL.table.rare(r.rare.map((c) => ({ icon: c.src, v: c.v, name: c.name })), 1) },
-                            { k: "time", l: "Time", w: 92 },
+                            { k: "time", l: "Time", w: 92, cell: (r) => (r.vals.time ? NL.h("span", { class: "nl2-bt-tm" }, r.vals.time) : r.vals.time) },
                             { k: "hide", l: "Hide", w: 44, after: true, sort: false, cell: (r) => {
                                     const cb = NL.h("input", { type: "checkbox", "data-k": r.key });
                                     cb.checked = r.hid;
@@ -17397,14 +17491,7 @@ nxtSnap | 92_gl_task_data | retired
                 };
                 const factorOf = (n, bonus, mult) => Math.max(0.1, 1 - Math.floor(n) * (0.05 + Math.max(0, bonus || 0)) * (1 + Math.max(0, mult || 0)));
                 const TIME_RUN = /(?:\d+\s*[dhms]\b\s*)+/;
-                const fmtTime = (sec, withDays) => {
-                    sec = Math.max(0, Math.round(sec));
-                    const d = withDays ? Math.floor(sec / 86400) : 0, h = Math.floor((sec - d * 86400) / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60;
-                    const parts = [[d, "d"], [h, "h"], [m, "m"], [x, "s"]];
-                    while (parts.length > 1 && !parts[0][0])
-                        parts.shift();
-                    return parts.map((q) => q[0] + q[1]).join(" ");
-                };
+                const fmtTime = (sec) => NL.duration(sec);
                 const scaleTime = (factor) => {
                     const el = document.querySelector(".research-detail-action .research-detail-time, .research-detail-time");
                     if (!el)
@@ -18795,16 +18882,18 @@ nxtSnap | 92_gl_task_data | retired
                     ntTick();
                 }
                 function ntTick() {
-                    if (wrap.querySelector(".nl2-retb-cd") && !tick)
+                    const curOn = () => !!document.querySelector(".research-page [data-nl2-recd]");
+                    if ((wrap && wrap.querySelector(".nl2-retb-cd") || curOn()) && !tick)
                         tick = setInterval(() => {
                             const cds = wrap && wrap.isConnected ? wrap.querySelectorAll(".nl2-retb-cd") : [];
-                            if (!cds.length) {
+                            if (!cds.length && !curOn()) {
                                 clearInterval(tick);
                                 tick = 0;
                                 return;
                             }
                             cds.forEach((c) => { const ms = +c.getAttribute("data-end") - Date.now(), t = (NL.buildTime && NL.buildTime(ms / 1000)) || NL.countdown(ms); if (c.textContent !== t)
                                 c.textContent = t; });
+                            curPaint();
                         }, 1000);
                 }
                 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18963,6 +19052,54 @@ nxtSnap | 92_gl_task_data | retired
                     placeBox();
                 });
                 NL.watch(".research-page", paint);
+                const DUR = /^(?=.*\d)(\d+d\s*)?(\d+h\s*)?(\d+m\s*)?(\d+s)?$/;
+                function curPaint() {
+                    const pg = page(), card = pg && [...pg.children].find((c) => /^\s*currently\s+researching/i.test(c.textContent || "") && !c.querySelector(".filter-row"));
+                    if (!card || NL.reCurTime === false)
+                        return;
+                    let el = card.querySelector("[data-nl2-recd]");
+                    if (!el) {
+                        const hits = [...card.querySelectorAll("*")].filter((e) => DUR.test((e.textContent || "").trim()));
+                        el = hits.find((e) => !hits.some((x) => x !== e && e.contains(x))) || null;
+                    }
+                    const ps = pageState(), run = el && labRunHere(ps, items(ps));
+                    if (!el || !run || !run.end) {
+                        if (el) {
+                            NL.setAttr(el, "data-nl2-recd", null);
+                            NL.tip(el, "");
+                        }
+                        return;
+                    }
+                    if (!el.style.getPropertyValue("--nl2-recdfs"))
+                        el.style.setProperty("--nl2-recdfs", getComputedStyle(el).fontSize);
+                    NL.setAttr(el, "data-nl2-recd", NL.duration((run.end - Date.now()) / 1000));
+                    NL.tip(el, "Done " + NL.clock(run.end));
+                    ntTick();
+                }
+                NL.css("re-curtime", "[data-nl2-recd]{font-size:0!important}[data-nl2-recd]::after{content:attr(data-nl2-recd);font-size:var(--nl2-recdfs,16px);display:inline-block;min-width:7.6ch;font-variant-numeric:tabular-nums;text-align:left}"
+                    + ".nl2-retb-cd{display:inline-block;min-width:7.6ch;font-variant-numeric:tabular-nums}");
+                NL.watch(".research-page", curPaint);
+                const TXT_DUR = /\b\d+[dhms](?:\s+\d+[dhms])*\b/g;
+                NL.watch(".research-page", (pg) => {
+                    if (NL.reTabTime === false || !NL.btGameText || activeBranch())
+                        return;
+                    for (const sec of pg.children) {
+                        if (sec.matches(".res-hero, .nl2-inbound, [class*=\"nl2-\"]") || sec.querySelector(".res-branch-tab"))
+                            continue;
+                        const w = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT);
+                        for (let n = w.nextNode(); n; n = w.nextNode()) {
+                            const v = n.nodeValue;
+                            if (!v || !/\d[dhms]/.test(v))
+                                continue;
+                            const pe = n.parentElement;
+                            if (!pe || pe.closest("input, select, textarea, [class*=\"nl2-\"]"))
+                                continue;
+                            const nv = v.replace(TXT_DUR, (m) => NL.btGameText(m) || m);
+                            if (nv !== v)
+                                n.nodeValue = nv;
+                        }
+                    }
+                });
                 reHooks.push(() => { sig = ""; paint(); });
                 NL.onData(/^\/api\/(research(\?|$)|planets\/activity-summary|command-center\/empire-resources)/, () => { sig = ""; NL._kick(); });
             },
@@ -19268,12 +19405,14 @@ nxtSnap | 92_gl_task_data | retired
         })();
         NL.shYard = (() => {
             const byPid = new Map(), byKey = new Map(), byName = new Map(), subs = [];
+            let ver = 0;
             NL.onData(/^\/api\/planets\/\d+\/shipyard(\?|$)/, (p, d) => {
                 if (!d || typeof d !== "object")
                     return;
                 const m = /^\/api\/planets\/(\d+)\/shipyard/.exec(p), pid = m ? Number(m[1]) : null;
                 if (pid != null)
                     byPid.set(pid, d);
+                ver++;
                 if (Array.isArray(d.ships))
                     d.ships.forEach((s) => { if (s && s.key) {
                         byKey.set(String(s.key).toLowerCase(), s);
@@ -19293,6 +19432,7 @@ nxtSnap | 92_gl_task_data | retired
                 ship: (k) => byKey.get(String(k || "").toLowerCase()) || null,
                 shipByName: (n) => byName.get(String(n || "").trim().toLowerCase()) || null,
                 onRead: (fn) => { subs.push(fn); },
+                ver: () => ver,
             };
         })();
         NL.sh040 = true;
@@ -19477,7 +19617,8 @@ nxtSnap | 92_gl_task_data | retired
                         setAttr(el, "data-nl2-sh88", on ? "" : null);
                     }
                 });
-                const shCompact = (n) => n < 10000 ? n.toLocaleString("en-US") : n < 100000 ? (n / 1000).toFixed(1) + "K" : n < 1000000 ? Math.round(n / 1000) + "K" : (n / 1000000).toFixed(2) + "M";
+                const NF = new Intl.NumberFormat("en-US");
+                const shCompact = (n) => n < 10000 ? NF.format(n) : n < 100000 ? (n / 1000).toFixed(1) + "K" : n < 1000000 ? Math.round(n / 1000) + "K" : (n / 1000000).toFixed(2) + "M";
                 function shortLabel(sp, col) {
                     let v = null, el = null;
                     if (col === 8 && NL.sh040 !== false && NL.btDays) { }
@@ -19536,15 +19677,21 @@ nxtSnap | 92_gl_task_data | retired
                         setAttr(el, "data-nl2-shy", k && ![...el.children].some((c) => kind(c)) ? k : null);
                     });
                 });
+                const bwStale = new Set();
+                window.addEventListener("resize", () => { document.querySelectorAll(".shipyard-page").forEach((pg) => bwStale.add(pg)); NL._kick(); }, { passive: true });
                 NL.watch(".shipyard-page", (page) => {
                     watchCosts(page);
-                    const b1 = [...page.querySelectorAll(".ship-card .build-btn")].find((x) => x.offsetParent && /^\s*build\s+1\s*$/i.test(x.textContent));
-                    if (b1) {
-                        const w = Math.round(b1.getBoundingClientRect().width) + "px";
-                        if (page.style.getPropertyValue("--nl2-shl-bw") !== w)
-                            page.style.setProperty("--nl2-shl-bw", w);
+                    if (NL.sh104 === false || !page.style.getPropertyValue("--nl2-shl-bw") || bwStale.has(page)) {
+                        const b1 = [...page.querySelectorAll(".ship-card .build-btn")].find((x) => /^\s*build\s+1\s*$/i.test(x.textContent) && x.offsetParent);
+                        if (b1) {
+                            bwStale.delete(page);
+                            const w = Math.round(b1.getBoundingClientRect().width) + "px";
+                            if (page.style.getPropertyValue("--nl2-shl-bw") !== w)
+                                page.style.setProperty("--nl2-shl-bw", w);
+                        }
                     }
-                    page.querySelectorAll(".ship-card .ship-build-row .build-btn").forEach((b) => { b.classList.remove("nl2-c-green"); if (!b.classList.contains("nl2-c-ok"))
+                    page.querySelectorAll(".ship-card .ship-build-row .build-btn").forEach((b) => { if (b.classList.contains("nl2-c-green"))
+                        b.classList.remove("nl2-c-green"); if (!b.classList.contains("nl2-c-ok"))
                         b.classList.add("nl2-c-ok"); });
                     const on = tvOn("build");
                     setAttr(page, "data-nl2-shb", on ? "" : null);
@@ -19564,11 +19711,16 @@ nxtSnap | 92_gl_task_data | retired
                             owned.set("n:" + n.trim().toLowerCase(), v);
                     });
                     page.querySelectorAll(".ship-card").forEach((c) => {
+                        const nm0 = ((c.querySelector(".ship-name") || {}).textContent || "").trim().toLowerCase();
+                        const sig = NL.sh104 === false ? "" : c.textContent + "|" + (owned.get("k:" + keyOf(c.querySelector(".ship-card-header"))) || owned.get("n:" + nm0) || "0") + "|" + [...c.querySelectorAll("button")].map((b) => b.className + (b.disabled ? "d" : "")).join(",") + "|" + (NL.tableRules !== false);
+                        if (sig && c._nl2ShlSig === sig && c.hasAttribute("data-nl2-shl-own") && !c.querySelector(".ship-costs > :not([data-nl2-shl-c])"))
+                            return;
+                        c._nl2ShlSig = sig;
                         const hd = c.querySelector(".ship-card-header");
                         if (hd) {
-                            const nm = ((c.querySelector(".ship-name") || {}).textContent || "").trim().toLowerCase();
+                            const nm = nm0;
                             const v = owned.get("k:" + keyOf(hd)) || owned.get("n:" + nm) || "0";
-                            setAttr(c, "data-nl2-shl-own", Number(v).toLocaleString("en-US"));
+                            setAttr(c, "data-nl2-shl-own", NF.format(Number(v)));
                         }
                         const bring = [...c.querySelectorAll("button")].find((b) => /bring\s+missing/i.test(b.textContent));
                         let where = null;
@@ -19625,7 +19777,11 @@ nxtSnap | 92_gl_task_data | retired
                         }
                     });
                 });
-                NL.watch(".shipyard-page[data-nl2-shb] .ship-header-text h4", (h4) => { NL.tip(h4, h4.scrollWidth > h4.clientWidth + 1 ? h4.textContent.trim() : ""); });
+                if (NL.sh104 !== false)
+                    document.addEventListener("pointerover", (e) => { const h4 = e.target && e.target.closest && e.target.closest(".shipyard-page[data-nl2-shb] .ship-header-text h4"); if (h4)
+                        NL.tip(h4, h4.scrollWidth > h4.clientWidth + 1 ? h4.textContent.trim() : ""); }, true);
+                else
+                    NL.watch(".shipyard-page[data-nl2-shb] .ship-header-text h4", (h4) => { NL.tip(h4, h4.scrollWidth > h4.clientWidth + 1 ? h4.textContent.trim() : ""); });
                 const SH_MAINT = /^\s*maintain\b/i;
                 let maintRow = null, maintAt = 0;
                 document.addEventListener("click", (e) => {
@@ -20144,16 +20300,17 @@ nxtSnap | 92_gl_task_data | retired
                 };
                 const sigOf = (arr) => (Array.isArray(arr) ? arr.map((x) => x.key + ":" + x.s).join(",") : String(arr));
                 function rowsOf(sum) {
-                    return [...sum.querySelectorAll(".sy-fleet-cat-section")].map((sec, si) => {
+                    const keyW = [];
+                    const out = [...sum.querySelectorAll(".sy-fleet-cat-section")].map((sec, si) => {
                         const label0 = ((sec.querySelector(".sy-fleet-cat-header") || {}).textContent || "").trim();
                         const label = NL.shFleet086 !== false ? label0.replace(/[\s(·×x]*[\d,]+\)?\s*$/i, "").trim() || label0 : label0;
                         const rows = [...sec.querySelectorAll(".sy-fleet-row")].map((r) => {
                             const nmEl = r.querySelector(".sy-fleet-ship-name"), name = ((nmEl && nmEl.textContent) || "").trim(), alt = keyOfRow(r);
                             const d = defs.get(alt) || byName.get(alt.replace(/_/g, " ")) || byName.get(name.toLowerCase()) || null;
                             const key = d ? String(d.key).toLowerCase() : alt || name.toLowerCase();
-                            setAttr(r, "data-nl2-shft-k", key);
+                            keyW.push([r, key]);
                             const qty = Number(((r.querySelector(".sy-fleet-qty") || {}).textContent || "").replace(/[^\d]/g, "")) || 0;
-                            const dmgEl = r.querySelector(DMG_SEL), dmgN = dmgEl && getComputedStyle(dmgEl).display !== "none" ? (/[\d][\d,]*/.exec(dmgEl.textContent) || [""])[0] : "", dmg = dmgN ? dmgN + " dmg" : "";
+                            const dmgEl = r.querySelector(DMG_SEL), dmgN = dmgEl && (NL.sh104 !== false ? !r.hasAttribute("data-nl2-shmt") && !dmgEl.hidden : getComputedStyle(dmgEl).display !== "none") ? (/[\d][\d,]*/.exec(dmgEl.textContent) || [""])[0] : "", dmg = dmgN ? dmgN + " dmg" : "";
                             const hp = d ? num(pick(d, F.hp)) : statOf(r, "shield"), base = num(pick(d, F.base));
                             const at = d ? num(pick(d, F.at)) : statOf(r, "swords"), sp = d ? num(pick(d, ["displaySpeed", "effectiveSpeed", "speed"])) : statOf(r, "gauge");
                             const sh = num(pick(d, F.sh)), cg = num(pick(d, F.cg));
@@ -20165,8 +20322,21 @@ nxtSnap | 92_gl_task_data | retired
                         const tone = hd && (hd.getAttribute("data-nl2-tstd-cat") || (hd.querySelector("[data-nl2-tstd-cat]") || { getAttribute: () => null }).getAttribute("data-nl2-tstd-cat")) === "combat" ? "combat" : undefined;
                         return { id: label.toLowerCase() || "sec" + si, label, tone: NL.shFleet086 !== false ? "sky" : tone, rows };
                     }).filter((s) => s.rows.length);
+                    for (const [r, key] of keyW)
+                        setAttr(r, "data-nl2-shft-k", key);
+                    return out;
                 }
-                const visBtn = (b) => !!b && getComputedStyle(b).display !== "none" && !b.hasAttribute("data-nl2-shmt");
+                const sigSum = (sum) => {
+                    let k = String(NL.shYard.ver()) + "|" + (NL.scoutModel && NL.scoutModel.matchups ? Object.keys(NL.scoutModel.matchups).length : 0) + "|" + sum.hasAttribute("data-nl2-shd");
+                    for (const sec of sum.querySelectorAll(":scope > .sy-fleet-cat-section")) {
+                        k += "\u0001" + sec.textContent;
+                        for (const e of sec.querySelectorAll("button, .sy-fleet-damaged, .sy-fleet-dmg, [data-nl2-shf]"))
+                            k += "|" + e.className + (e.disabled ? "d" : "") + (e.getAttribute("style") || "") + (e.getAttribute("title") || "") + (e.getAttribute("data-nl2-shmt") != null ? "m" : "") + (e.getAttribute("data-nl2-shf") || "");
+                    }
+                    return k;
+                };
+                let lastSig = "", lastMu = null;
+                const visBtn = (b) => !!b && !b.hasAttribute("data-nl2-shmt") && (NL.sh104 !== false ? !b.hidden && b.style.display !== "none" : getComputedStyle(b).display !== "none");
                 const PILL = { Planetary: " nl2-t-pill-info", Orbital: " nl2-t-pill-purple" };
                 const SW = NL.sh092 === false ? {} : { hp: 52, sh: 40, at: 40, sp: 34, cg: 52 };
                 const COLS = [
@@ -20231,6 +20401,12 @@ nxtSnap | 92_gl_task_data | retired
                     await confirmGame();
                 }
                 function drawTable(sum) {
+                    const mu = NL.scoutModel && NL.scoutModel.matchups;
+                    const sig = NL.sh104 !== false ? sigSum(sum) : "";
+                    if (sig && sig === lastSig && mu === lastMu && cur && cur.host.parentNode === sum && cur.host.isConnected)
+                        return;
+                    lastSig = sig;
+                    lastMu = mu;
                     const secs = rowsOf(sum);
                     secs.forEach((s) => s.rows.forEach((r) => { r.sum = sum; }));
                     let t = cur && cur.t, host = sum.querySelector(":scope > .nl2-shft-host");
@@ -20319,25 +20495,34 @@ nxtSnap | 92_gl_task_data | retired
             name: "Shipyard header over the ship list",
             desc: "SH-091: the ship list sits under a \"Shipyard\" header like Fleet on Planet, with Search Ships under it and the hull sizes as section heads.",
             init() {
-                const P = ".shipyard-page[data-nl2-sh91]";
+                const P = ".shipyard-page[data-nl2-sh91]", P3 = P + "[data-nl2-sh103]";
                 NL.css("sh-list-head-091", [
                     P + ">.nl2-sh91-hd{box-sizing:border-box;margin:var(--nl2-sh91-mt,16px) 0 0!important;padding:var(--nl2-sh91-pt,16px) var(--nl2-sh91-px,16px) 10px;background:var(--nl2-sh91-bg,rgba(10,20,36,.6));border:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2));border-bottom:0;border-radius:var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px) 0 0}",
                     P + ">.nl2-sh91-hd>h3{margin:0!important}",
                     P + ">.shipyard-filters," + P + ">.ship-size-group," + P + ">[data-nl2-sh91-mid]{box-sizing:border-box;margin-top:calc(-1 * var(--nl2-sh91-gap,0px))!important;margin-bottom:0!important;padding-left:var(--nl2-sh91-px,16px)!important;padding-right:var(--nl2-sh91-px,16px)!important;background:var(--nl2-sh91-bg,rgba(10,20,36,.6))!important;border:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-top:0!important;border-bottom:0!important;border-radius:0!important;box-shadow:none!important}",
                     P + ">[data-nl2-sh101-hide]{display:none!important}",
+                    P3 + ">.shipyard-filters{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-end!important;gap:10px!important;margin-top:var(--nl2-sh91-mt,16px)!important;padding-top:var(--nl2-sh91-pt,16px)!important;padding-bottom:10px!important;border-top:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-radius:var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px) 0 0!important}",
+                    P3 + ">.shipyard-filters>.nl2-sh91-hd{flex:1 1 auto;min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important}",
+                    P3 + ">.shipyard-filters>.nl2-sh91-hd>h3{margin:0!important}",
+                    P3 + ">.shipyard-filters>:not(.nl2-sh91-hd){flex:0 0 auto;margin-top:0!important;margin-bottom:0!important}",
                     P + ">.ship-size-group[data-nl2-sh91-last]{border-bottom:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-radius:0 0 var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px)!important;padding-bottom:var(--nl2-sh91-pt,16px)!important}",
-                    P + " .size-group-header{display:flex!important;align-items:baseline;gap:8px;margin:0!important;padding:20px 8px 10px!important;border:0!important;background:linear-gradient(to bottom,transparent calc(100% - 34px),var(--nl2-sec-band,rgba(56,189,248,.16)) calc(100% - 34px))!important}",
-                    P + " .size-group-header h3{display:inline-flex!important;align-items:center;margin:0!important;padding:0!important;border:0!important;font:700 13px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:.08em!important;text-transform:uppercase!important;color:var(--nl2-info,#38bdf8)!important}",
+                    P + " .size-group-header{display:flex!important;align-items:center!important;gap:8px;margin:0!important;padding:20px 8px 9px!important;min-height:0!important;line-height:16px!important;border:0!important;background:linear-gradient(to bottom,transparent calc(100% - 34px),var(--nl2-sec-band,rgba(56,189,248,.16)) calc(100% - 34px))!important}",
+                    P + " .size-group-header h3{display:inline-flex!important;align-items:center;height:16px;margin:0!important;padding:0!important;border:0!important;font:700 13px/16px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:.08em!important;text-transform:uppercase!important;color:var(--nl2-info,#38bdf8)!important}",
                     P + " .size-group-header h3::before{content:\"\";display:inline-block;width:3px;height:14px;margin-right:8px;background:var(--nl2-info,#38bdf8);border-radius:1px}",
                     P + " .size-group-header h3 :is(svg,img,.ui-icon,.game-glyph){display:none!important}",
                     P + " .size-group-header .size-group-shipyard :is(svg,img,.ui-icon,.game-glyph,[class*=\"glyph\"]){display:none!important}",
-                    P + " .size-group-header .size-group-shipyard{margin:0!important;font:500 13px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:var(--nl2-dim,#8aa3c0)!important;background:none!important;border:0!important;padding:0!important}",
+                    P + " .size-group-header .size-group-shipyard{display:inline-flex!important;align-items:center;height:16px;margin:0!important;font:500 13px/16px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:var(--nl2-dim,#8aa3c0)!important;background:none!important;border:0!important;padding:0!important}",
                 ].join("\n"));
                 const setAttr = NL.setAttr;
                 const H3_PROPS = ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "textTransform", "color", "lineHeight", "paddingLeft", "borderLeft"];
                 const BAR_PROPS = ["content", "display", "width", "height", "marginRight", "background", "borderRadius", "verticalAlign"];
                 let seen = "";
+                let lookAt = 0, lookSum = null, lookQ = false;
                 const copyLook = (page, sum, hd) => {
+                    if (NL.sh104 !== false && sum === lookSum && hd.getAttribute("data-nl2-sh91-k") === "1" && Date.now() - lookAt < 5000)
+                        return;
+                    lookSum = sum;
+                    lookAt = Date.now();
                     const cs = getComputedStyle(sum), pg = getComputedStyle(page), h = sum.querySelector(":scope > h3");
                     const bd = cs.borderLeftWidth !== "0px" && cs.borderLeftStyle !== "none" ? cs.borderLeftWidth + " " + cs.borderLeftStyle + " " + cs.borderLeftColor : "0 none transparent";
                     const bg = cs.backgroundImage && cs.backgroundImage !== "none" ? cs.backgroundImage + "," + cs.backgroundColor : cs.backgroundColor;
@@ -20367,8 +20552,9 @@ nxtSnap | 92_gl_task_data | retired
                         bar.remove();
                 };
                 const undo = (page) => {
-                    page.querySelectorAll(":scope > .nl2-sh91-hd").forEach((e) => e.remove());
+                    page.querySelectorAll(".nl2-sh91-hd").forEach((e) => e.remove());
                     page.removeAttribute("data-nl2-sh91");
+                    page.removeAttribute("data-nl2-sh103");
                     page.querySelectorAll("[data-nl2-sh91-last], [data-nl2-sh91-mid], [data-nl2-sh101-hide]").forEach((e) => { e.removeAttribute("data-nl2-sh91-last"); e.removeAttribute("data-nl2-sh91-mid"); e.removeAttribute("data-nl2-sh101-hide"); });
                     seen = "";
                 };
@@ -20379,12 +20565,18 @@ nxtSnap | 92_gl_task_data | retired
                             undo(page);
                         return;
                     }
-                    let hd = page.querySelector(":scope > .nl2-sh91-hd");
+                    let hd = page.querySelector(":scope > .nl2-sh91-hd, :scope > .shipyard-filters > .nl2-sh91-hd");
                     if (!hd)
                         hd = NL.h("div", { class: "nl2-sh91-hd" }, NL.h("h3", {}, NL.h("span", { class: "nl2-sh91-t" }, "Shipyard")));
-                    if (bar.previousElementSibling !== hd)
+                    const in103 = NL.sh103 !== false;
+                    if (in103) {
+                        if (bar.firstElementChild !== hd)
+                            bar.insertBefore(hd, bar.firstChild);
+                    }
+                    else if (bar.previousElementSibling !== hd)
                         bar.insertAdjacentElement("beforebegin", hd);
                     setAttr(page, "data-nl2-sh91", "");
+                    setAttr(page, "data-nl2-sh103", in103 ? "" : null);
                     const last = groups[groups.length - 1];
                     groups.forEach((g) => setAttr(g, "data-nl2-sh91-last", g === last ? "" : null));
                     let inBox = false;
@@ -20399,7 +20591,14 @@ nxtSnap | 92_gl_task_data | retired
                         setAttr(el, "data-nl2-sh101-hide", inBox && NL.sh101 !== false && /^\s*Found:?\s*\d/i.test(el.textContent || "") ? "" : null);
                     }
                     const sum = page.querySelector(":scope > .sy-fleet-summary");
-                    if (sum)
+                    if (sum && NL.sh104 !== false) {
+                        if (!lookQ) {
+                            lookQ = true;
+                            requestAnimationFrame(() => setTimeout(() => { lookQ = false; const pg = document.querySelector(".shipyard-page[data-nl2-sh91]"), sm = pg && pg.querySelector(":scope > .sy-fleet-summary"), h = pg && pg.querySelector(".nl2-sh91-hd"); if (sm && h)
+                                copyLook(pg, sm, h); }, 0));
+                        }
+                    }
+                    else if (sum)
                         copyLook(page, sum, hd);
                 });
             },
@@ -21487,6 +21686,10 @@ nxtSnap | 92_gl_task_data | retired
                         ".shipyard-active[data-nl2-shq-i] [data-nl2-shq-r=\"left\"]{color:#fff;white-space:nowrap}",
                         ".shipyard-active[data-nl2-shq-i] [data-nl2-shq-r=\"end\"]{color:var(--nl2-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
                         ".shipyard-active[data-nl2-shq-i] .qol-completion > [data-nl2-shq-r=\"end\"]{flex:0 1 auto!important;min-width:0}",
+                        ".shipyard-active[data-nl2-shq-i] [data-nl2-shq-r=\"end\"][data-nl2-shq-t]{font-size:0!important}",
+                        ".shipyard-active[data-nl2-shq-i] [data-nl2-shq-r=\"end\"][data-nl2-shq-t]::after{content:attr(data-nl2-shq-t);font-size:var(--nl2-shq-efs,12px)}",
+                        ".nl2-shq-hdr .nl2-shq-l{display:inline-block;min-width:7.6ch;text-align:right;font-variant-numeric:tabular-nums}",
+                        ".nl2-shq-hdr .nl2-shq-l.nl2-shq-l0{min-width:0}",
                         ".shipyard-active[data-nl2-shq-i] [data-nl2-shq-r=\"wait\"]{grid-column:3;grid-row:2;justify-self:start;font-size:0!important}",
                         ".shipyard-active[data-nl2-shq-i] [data-nl2-shq-r=\"wait\"] *{display:none!important}",
                         ".shipyard-active[data-nl2-shq-i] [data-nl2-shq-r=\"pause\"]{grid-column:3;grid-row:2;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block!important;font:700 16.15px Rajdhani,\"Exo 2\",sans-serif!important;color:#f59e0b!important;line-height:1.2!important}",
@@ -21515,6 +21718,14 @@ nxtSnap | 92_gl_task_data | retired
                                 setAttr(left, "data-nl2-shq-r", "left");
                             if (end)
                                 setAttr(end, "data-nl2-shq-r", "end");
+                            const dt = end && STD ? Date.parse(end.getAttribute("datetime") || "") : NaN;
+                            if (end && Number.isFinite(dt) && !end.style.getPropertyValue("--nl2-shq-efs")) {
+                                const fs = getComputedStyle(end).fontSize;
+                                if (fs && fs !== "0px")
+                                    end.style.setProperty("--nl2-shq-efs", fs);
+                            }
+                            if (end)
+                                setAttr(end, "data-nl2-shq-t", Number.isFinite(dt) ? NL.clock(dt) : null);
                         }
                         else if (el.matches(".ui-icon, svg, img, .game-glyph, [class*=\"glyph\"]") || (!el.textContent.trim() && !el.querySelector("strong"))) {
                             r = icon ? "hg" : isRepair(it, el) ? "ic" : "ix";
@@ -21597,8 +21808,35 @@ nxtSnap | 92_gl_task_data | retired
                 };
                 NL.shQueueFinish = (d) => (d && Array.isArray(d.planetaryQueueAll) && Array.isArray(d.orbitalQueueAll)
                     ? { p: d.planetaryQueueAll.length ? finishOf(d.planetaryQueueAll, d) : "idle", o: d.orbitalQueueAll.length ? finishOf(d.orbitalQueueAll, d) : "idle" } : null);
-                const utc = (ms) => { const x = new Date(ms); return x.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + " " + String(x.getUTCHours()).padStart(2, "0") + ":" + String(x.getUTCMinutes()).padStart(2, "0") + " UTC"; };
-                const etaText = (fin) => { const left = fin - Date.now(); return left > 0 ? (Q85 ? hm(left / 1000) : ((NL.buildTime && NL.buildTime(left / 1000)) || NL.countdown(left))) + " left \u00B7 " + utc(fin) : "done \u00B7 " + utc(fin); };
+                const STD = NL.sh102 !== false && typeof NL.duration === "function" && typeof NL.clock === "function";
+                const utc = (ms) => { if (STD)
+                    return NL.clock(ms); const x = new Date(ms); return x.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + " " + String(x.getUTCHours()).padStart(2, "0") + ":" + String(x.getUTCMinutes()).padStart(2, "0") + " UTC"; };
+                const leftText = (sec) => (STD ? NL.duration(sec) : Q85 ? hm(sec) : ((NL.buildTime && NL.buildTime(sec)) || NL.countdown(sec * 1000)));
+                const etaText = (fin) => { const left = fin - Date.now(); return left > 0 ? leftText(left / 1000) + " left \u00B7 " + utc(fin) : "done \u00B7 " + utc(fin); };
+                const etaSet = (e, fin) => {
+                    if (!STD) {
+                        const et = " \u00B7 " + etaText(fin);
+                        if (e.textContent !== et)
+                            e.textContent = et;
+                        return;
+                    }
+                    const left = fin - Date.now();
+                    let a = e.querySelector(":scope > .nl2-shq-a"), l = e.querySelector(":scope > .nl2-shq-l"), z = e.querySelector(":scope > .nl2-shq-z");
+                    if (!a || !l || !z) {
+                        e.textContent = "";
+                        a = e.appendChild(NL.h("span", { class: "nl2-shq-a" }));
+                        l = e.appendChild(NL.h("span", { class: "nl2-shq-l" }));
+                        z = e.appendChild(NL.h("span", { class: "nl2-shq-z" }));
+                    }
+                    const at = left > 0 ? " \u00B7 " : " \u00B7 done", lt = left > 0 ? leftText(left / 1000) : "", zt = (left > 0 ? " left \u00B7 " : " \u00B7 ") + utc(fin);
+                    if (a.textContent !== at)
+                        a.textContent = at;
+                    if (l.textContent !== lt)
+                        l.textContent = lt;
+                    l.classList.toggle("nl2-shq-l0", !lt);
+                    if (z.textContent !== zt)
+                        z.textContent = zt;
+                };
                 const EST_TIP = "Estimate: the game doesn't give repair times for waiting repairs, so they are counted at about a quarter of the build time.";
                 const paint = (hdr, label, n, max, f, idle) => {
                     const k = hdr.querySelector(".nl2-shq-k") || hdr.appendChild(NL.h("span", { class: "nl2-shq-k" }));
@@ -21609,9 +21847,13 @@ nxtSnap | 92_gl_task_data | retired
                     setAttr(hdr, "data-nl2-shq-fin", f ? String(Math.round(f.fin)) : null);
                     e.classList.toggle("nl2-shq-est", !!(f && f.est));
                     setAttr(e, "data-nl2-tip", f && f.est ? EST_TIP : null);
-                    const et = f ? " \u00B7 " + etaText(f.fin) : idle ? " \u00B7 idle" : "";
-                    if (e.textContent !== et)
-                        e.textContent = et;
+                    if (f)
+                        etaSet(e, f.fin);
+                    else {
+                        const et = idle ? " \u00B7 idle" : "";
+                        if (e.textContent !== et)
+                            e.textContent = et;
+                    }
                 };
                 const mkHdr = () => NL.h("div", { class: "queue-counter nl2-shq-hdr" });
                 const undo = (page) => {
@@ -21688,9 +21930,7 @@ nxtSnap | 92_gl_task_data | retired
                         const e = h.querySelector(".nl2-shq-eta"), fin = Number(h.getAttribute("data-nl2-shq-fin"));
                         if (!e || !fin)
                             return;
-                        const et = " \u00B7 " + etaText(fin);
-                        if (e.textContent !== et)
-                            e.textContent = et;
+                        etaSet(e, fin);
                     });
                 }, 1000);
             },
@@ -24622,6 +24862,7 @@ nxtSnap | 92_gl_task_data | retired
         };
         NL.frpTbl = true;
         NL.frpReadOpen = true;
+        NL.frpTidy = true;
         const FRP_OUTCOME = { shield_reinforced: "Shielded" };
         NL.feature({
             id: "fl-reports",
@@ -24675,6 +24916,15 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-frp-dt{border-collapse:collapse;table-layout:auto;min-width:0!important;width:auto!important}
       .nl2-frp-dt th,.nl2-frp-dt td{border:none!important;padding:2px 18px 2px 0!important;font-size:14px!important;text-transform:none!important;letter-spacing:0!important;cursor:default!important;white-space:normal!important;vertical-align:top}
       .nl2-frp-dt th{color:#8fb3d9!important;font-weight:600!important}`);
+                NL.css("fl-reports-tidy", `
+      .nl2-frp-dt.nl2-frp-dt2{width:100%!important}
+      .nl2-frp-dt.nl2-frp-dt2 th{width:210px;white-space:nowrap!important;color:var(--nl2-head,#8fb3d9)!important;font-weight:700!important;font-size:13px!important;letter-spacing:.4px!important;text-transform:uppercase!important;border-left:3px solid var(--nl2-info,#38bdf8)!important;padding:8px 12px 8px 10px!important}
+      .nl2-frp-dt.nl2-frp-dt2 td{padding:6px 0!important}
+      .nl2-frp-dt.nl2-frp-dt2 tr+tr>th,.nl2-frp-dt.nl2-frp-dt2 tr+tr>td{border-top:1px solid rgba(255,255,255,.11)!important}
+      .nl2-frp-tl{display:flex;flex-wrap:wrap;gap:6px 8px}
+      .nl2-frp-it{display:inline-flex;gap:6px;align-items:baseline;padding:2px 9px;border-radius:5px;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.18);white-space:nowrap}
+      .nl2-frp-it b{font-weight:700}.nl2-frp-tl-bad .nl2-frp-it b{color:var(--nl2-amber,#fbbf24)}.nl2-frp-tl-ok .nl2-frp-it b{color:var(--nl2-ok,#4ade80)}
+      .nl2-frp-tot{color:var(--nl2-dim,#8aa3c0);align-self:center;font-size:13px;margin-left:4px}`);
                 const num = (v) => (Number.isFinite(+v) ? +v : 0);
                 const fmtN = (n) => Math.round(n).toLocaleString("en-US");
                 const pj = (v, d) => { if (typeof v !== "string")
@@ -24712,9 +24962,17 @@ nxtSnap | 92_gl_task_data | retired
                     if (!x)
                         return [];
                     const arr = Array.isArray(x) ? x : typeof x === "object" ? Object.entries(x).map(([name, n]) => (typeof n === "object" && n ? { name, ...n } : { name, quantity: n })) : [];
-                    return arr.map((s) => ({ name: (s && (s.name || s.shipName || s.key || s.shipKey)) || "?", n: num(s && (field ? s[field] : s.quantity != null ? s.quantity : s.lost != null ? s.lost : s.count)) }))
+                    return arr.map((s) => ({ k: (s && (s.key || s.shipKey)) || "", name: (s && (s.name || s.shipName || s.key || s.shipKey)) || "?", n: num(s && (field ? s[field] : s.quantity != null ? s.quantity : s.lost != null ? s.lost : s.count)) }))
                         .filter((s) => s.n > 0);
                 }
+                const isDef = (s) => { const t = String((s && (s.k || s.name)) || "") + " " + String((s && s.name) || ""); return /defen[cs]e|_system\b|warfare system|shield|turret|cannon|batter/i.test(t) && !/ship$|_ship\b/i.test(String(s.name || "")); };
+                const tiles = (items, cls, unit) => {
+                    if (!items.length)
+                        return "None";
+                    const list = items.slice().sort((a, b) => b.n - a.n), tot = list.reduce((a, x) => a + x.n, 0);
+                    return NL.h("div", { class: "nl2-frp-tl" + (cls ? " " + cls : "") }, ...list.map((x) => NL.h("span", { class: "nl2-frp-it" }, x.name + " ", NL.h("b", null, (unit ? "\u00D7" : "") + fmtN(x.n)))), unit ? NL.h("span", { class: "nl2-frp-tot" }, fmtN(tot) + " " + (tot === 1 ? unit : unit + "s")) : null);
+                };
+                const resTiles = (l, cls) => (l.length ? tiles(l.map(([k, n]) => ({ name: RES[k], n: num(n) })), cls, null) : "");
                 const shipTxt = (a) => (a.length ? a.map((s) => s.name + " \u00D7" + fmtN(s.n)).join(", ") : "");
                 const RES = { ore: "Ore", silicates: "Silicates", hydrogen: "Hydrogen", alloys: "Alloys", cryo_ice: "Cryo Ice", plasma_core: "Plasma Core", bio_extract: "Bio Extract", quantum_dust: "Quantum Dust", dark_matter: "Dark Matter", antimatter: "Antimatter" };
                 const resList = (v) => { const o = pj(v, null); return o && typeof o === "object" && !Array.isArray(o) ? Object.entries(o).filter(([k, n]) => RES[k] && num(n) > 0) : []; };
@@ -24891,6 +25149,8 @@ nxtSnap | 92_gl_task_data | retired
                         NL._kick();
                     }).catch(() => { delete dbr[r.id]; });
                 }
+                function detailsT(x) { const t = details(x); if (NL.frpTidy && x.kind !== "mine" && x.kind !== "raid")
+                    t.classList.add("nl2-frp-dt2"); return t; }
                 function details(x) {
                     const r = x.r || {}, tr = (k, v, cls) => (v ? NL.h("tr", null, NL.h("th", null, k), NL.h("td", { class: cls || null }, v)) : null);
                     let body;
@@ -24898,6 +25158,10 @@ nxtSnap | 92_gl_task_data | retired
                         body = [tr("Ships", shipTxt(ships(r.fleetComposition)) || x.fleet), tr("Cycle", x.res), tr("Delivered", x.gainTxt, "nl2-frp-g"), tr("Time", x.stamp)];
                     else if (x.kind === "raid")
                         body = [tr("Pirate fleet", x.fleet), tr("Your ships", shipTxt(ships(r.fleetComposition))), tr("Ships lost", shipTxt(ships(r.shipsLost, "lost")) || "None", ships(r.shipsLost, "lost").length ? "nl2-frp-bad" : null), tr("Cargo", x.gainTxt), tr("Debris", resTxt(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
+                    else if (NL.frpTidy) {
+                        const lost = (v) => { const a = ships(v); return { sh: a.filter((y) => !isDef(y)), df: a.filter(isDef) }; }, A = lost(r.attackerLosses), Dl = lost(r.defenderLosses);
+                        body = [tr("Fleets", x.chips), tr("Attacker", x.foe ? pName(r.attackerProfile) : ""), tr("Defender", x.foe ? pName(r.defenderProfile) : ""), tr("Attacker ships lost", tiles(A.sh, "nl2-frp-tl-bad", "ship")), A.df.length ? tr("Attacker defenses lost", tiles(A.df, "nl2-frp-tl-bad", "defense")) : null, tr("Defender ships lost", tiles(Dl.sh, "nl2-frp-tl-bad", "ship")), tr("Defender defenses lost", tiles(Dl.df, "nl2-frp-tl-bad", "defense")), tr("Loot", resTiles(x.gain, x.gainCls === "nl2-frp-bad" ? "nl2-frp-tl-bad" : "nl2-frp-tl-ok")), tr("Debris", resTiles(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
+                    }
                     else
                         body = [tr("Fleets", x.chips), tr("Attacker", x.foe ? pName(r.attackerProfile) : ""), tr("Defender", x.foe ? pName(r.defenderProfile) : ""), tr("Attacker losses", shipTxt(ships(r.attackerLosses)) || "None"), tr("Defender losses", shipTxt(ships(r.defenderLosses)) || "None"), tr("Loot", x.gainTxt), tr("Debris", resTxt(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
                     return NL.h("table", { class: "nl2-frp-dt" }, NL.h("tbody", null, body.filter(Boolean)));
@@ -24966,7 +25230,7 @@ nxtSnap | 92_gl_task_data | retired
                         x,
                         open: open === x.key,
                         cls: "nl2-frp-row" + (x.unread ? " nl2-frp-unread nl2-t-row-unread" : ""),
-                        detail: () => NL.h("div", { class: "nl2-frp-det" }, NL.h("div", { class: "nl2-frp-dh" }, x.type + " \u00B7 ", NL.h("span", { class: "nl2-frp-loc" }, x.loc), NL.h("span", { class: "nl2-frp-nv" }, navBtns(i, n, step(i)))), details(x)),
+                        detail: () => NL.h("div", { class: "nl2-frp-det" }, NL.h("div", { class: "nl2-frp-dh" }, x.type + " \u00B7 ", NL.h("span", { class: "nl2-frp-loc" }, x.loc), NL.h("span", { class: "nl2-frp-nv" }, navBtns(i, n, step(i)))), detailsT(x)),
                         vals: { type: x.type, loc: x.loc || "", colony: x.colony || "", fleet: x.fleet || "", rounds: x.rounds != null ? String(x.rounds) : "", age: x.stamp || x.age || "" },
                         sortVals: { gain: SORT.gain(x), rounds: SORT.rounds(x), age: SORT.age(x) },
                         sig: { res: x.res + "|" + x.resCls, gain: x.gainTxt },
@@ -25005,7 +25269,7 @@ nxtSnap | 92_gl_task_data | retired
                         const on = open === x.key;
                         out.push(NL.h("tr", { class: "nl2-frp-row" + (x.unread ? " nl2-frp-unread" : "") }, NL.h("td", { "data-nl2-tip": on ? "Close" : "Show details", onclick: () => { open = on ? null : x.key; NL._kick(); } }, on ? "\u25BE" : "\u25B8"), NL.h("td", { class: "nl2-frp-" + x.kind, "data-nl2-tip": x.type }, x.type), NL.h("td", { class: "nl2-frp-loc", "data-nl2-tip": locTip(x) }, x.loc || dash()), NL.h("td", { "data-nl2-tip": x.colony || null }, x.colony || dash()), NL.h("td", null, x.res ? NL.h("span", { class: "nl2-frp-st nl2-frp-" + x.resCls }, x.res) : dash()), NL.h("td", { "data-nl2-tip": x.fleet || null }, x.fleet || dash()), NL.h("td", { "data-nl2-tip": x.gain.length ? x.gainTxt : null }, x.gain.length ? resCell(x.gain, x.gainCls) : x.gainTxt || dash()), NL.h("td", null, x.rounds != null ? String(x.rounds) : dash()), NL.h("td", { "data-nl2-tip": x.stamp ? x.age || null : null }, x.stamp || x.age || dash()), NL.h("td", null, actions(x))));
                         if (on)
-                            out.push(NL.h("tr", { class: "nl2-frp-det" }, NL.h("td", { colspan: String(COLS.length) }, NL.h("div", { class: "nl2-frp-dh" }, x.type + " \u00B7 ", NL.h("span", { class: "nl2-frp-loc" }, x.loc), NL.h("span", { class: "nl2-frp-nv" }, navBtns(i, n, step(i)))), details(x))));
+                            out.push(NL.h("tr", { class: "nl2-frp-det" }, NL.h("td", { colspan: String(COLS.length) }, NL.h("div", { class: "nl2-frp-dh" }, x.type + " \u00B7 ", NL.h("span", { class: "nl2-frp-loc" }, x.loc), NL.h("span", { class: "nl2-frp-nv" }, navBtns(i, n, step(i)))), detailsT(x))));
                     });
                     const head = NL.h("tr", null, COLS.map(([k, t]) => NL.h("th", { onclick: k ? () => { if (sortK === k)
                             sortD = -sortD;
@@ -35193,7 +35457,7 @@ nxtSnap | 92_gl_task_data | retired
                     const now = Date.now();
                     for (const el of phEls) {
                         const left = Math.round((+el.getAttribute("data-nl2-pharr") - now) / 1000);
-                        el.textContent = left > 0 ? ptgDur(left) : "arrived";
+                        el.textContent = left > 0 ? ptgDur(left) : el.getAttribute("data-nl2-phk") === "ret" ? "returned" : "arrived";
                     }
                     for (const el of els) {
                         const t = +el.getAttribute("data-nl2-arr"), left = Math.round((t - now) / 1000);
@@ -35728,13 +35992,14 @@ nxtSnap | 92_gl_task_data | retired
                         const t = at(f), ships = phShips(f), tot = f.shipCount != null ? +f.shipCount : ships.reduce((a, s) => a + qty(s), 0);
                         const comp = f.compositionHidden ? "Hidden" : ships.map((s) => (s.name || s.key) + " \u00D7" + NL.fmt(qty(s))).join(", ") || "\u2014";
                         const tag = (String(f.ownerAlliance || "").match(/^\[[^\]]+\]/) || [f.allianceTag ? "[" + f.allianceTag + "]" : ""])[0];
-                        const going = t > 0, ret = (f.timing && f.timing.type) === "return";
+                        const ret = (f.timing && f.timing.type) === "return", going = t > 0 && !ret, back = t > 0 && ret;
+                        const cd = (k) => NL.h("span", { class: "nl2-ptg-air", "data-nl2-pharr": String(t), "data-nl2-phk": k }, ptgDur(Math.max(0, Math.round((t - Date.now()) / 1000))));
                         const dir = f.direction === "incoming" ? "Incoming" : f.direction === "outgoing" ? "Outgoing" : "";
                         const hostile = !f.isOwn && f.direction === "incoming" && /^(attack|raid)/.test(String(f.missionType || ""));
-                        return { key: "f" + i, when: going ? NL.h("span", { class: "nl2-ptg-air", "data-nl2-pharr": String(t) }, ptgDur(Math.max(0, Math.round((t - Date.now()) / 1000)))) : null, vals: { mis: phMission(f.missionType || f.status), dir, own: (tag ? tag + " " : "") + (f.owner || "\u2014") + (f.isOwn ? " (you)" : ""), src: (f.source && typeof f.source === "object" ? f.source.name : f.source) || "\u2014", dst: (f.target && typeof f.target === "object" ? f.target.name : f.target) || "\u2014", when: going ? "" : f.status ? phMission(f.status) : "\u2014", n: f.compositionHidden && !tot ? "Hidden" : NL.fmt(tot), comp }, sortVals: { when: t || Infinity, n: tot }, cellCls: { mis: hostile ? "nl2-t-bad" : f.isOwn ? "nl2-t-ok" : "" }, tips: { when: going ? (ret ? "Returns " : "Arrives ") + new Date(t).toISOString().slice(11, 19) + " UTC" : "", comp, own: f.ownerAlliance || "" } };
+                        return { key: "f" + i, when: going ? cd("arr") : null, back: back ? cd("ret") : null, vals: { mis: phMission(f.missionType || f.status), dir, own: (tag ? tag + " " : "") + (f.owner || "\u2014") + (f.isOwn ? " (you)" : ""), src: (f.source && typeof f.source === "object" ? f.source.name : f.source) || "\u2014", dst: (f.target && typeof f.target === "object" ? f.target.name : f.target) || "\u2014", when: going ? "" : f.status && f.status !== "returning" ? phMission(f.status) : "\u2014", ret: back ? "" : "Unknown", comp }, sortVals: { when: going ? t : Infinity, ret: back ? t : Infinity }, cellCls: { mis: hostile ? "nl2-t-bad" : f.isOwn ? "nl2-t-ok" : "" }, tips: { when: going ? "Arrives " + new Date(t).toISOString().slice(11, 19) + " UTC" : "", ret: back ? "Returns " + new Date(t).toISOString().slice(11, 19) + " UTC" : "The game gives no return time for this fleet", comp: (tot ? NL.fmt(tot) + (tot === 1 ? " ship: " : " ships: ") : "") + comp, own: f.ownerAlliance || "" } };
                     });
                     const host = NL.h("div", { class: "nl2-php-host" });
-                    const T = NL.table.mount(host, { id: "ptg-ph", cols: [{ k: "mis", l: "Mission", w: 100 }, { k: "dir", l: "Direction", w: 86 }, { k: "own", l: "Owner", w: 130 }, { k: "src", l: "From", w: 100 }, { k: "dst", l: "To", w: 100 }, { k: "when", l: "Arrives in", w: 92, cell: (r) => r.when || r.vals.when }, { k: "n", l: "Ships", w: 70 }, { k: "comp", l: "Fleet", w: "flex" }] });
+                    const T = NL.table.mount(host, { id: "ptg-ph", cols: [{ k: "mis", l: "Mission", w: 124 }, { k: "dir", l: "Direction", w: 86 }, { k: "own", l: "Owner", w: 130 }, { k: "src", l: "From", w: 100 }, { k: "dst", l: "To", w: 100 }, { k: "when", l: "Arrives", w: 92, cell: (r) => r.when || r.vals.when }, { k: "ret", l: "Returns", w: 92, cell: (r) => r.back || r.vals.ret }, { k: "comp", l: "Fleet", w: "flex" }] });
                     T.update([{ id: "fleets", label: "Fleets", sub: fl.length + (fl.length === 1 ? " fleet" : " fleets"), rows }]);
                     return host;
                 }
@@ -38186,7 +38451,7 @@ nxtSnap | 92_gl_task_data | retired
                     Q + ">.nl2-moq-t{order:-1;font-size:14px;font-weight:400;color:var(--nl2-text)}",
                     Q + ">.nl2-moq-t b{color:#fff;font-weight:700}",
                     Q + ">span:not(.countdown){font-size:14px;color:var(--nl2-dim)}",
-                    Q + ">.countdown{font-size:14px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}",
+                    Q + ">.countdown{font-size:14px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;display:inline-block;min-width:7.6ch}",
                     Q + ">.queue-cancel-btn{margin-left:auto;font-size:13px;padding:4px 12px}",
                 ].join("") : `
       .moon-queue-banner.nl2-moq{display:grid!important;grid-template-columns:auto 1fr auto auto;grid-template-areas:"ic ti cd x" "ic tx cd x";
@@ -38201,6 +38466,14 @@ nxtSnap | 92_gl_task_data | retired
       .moon-queue-banner.nl2-moq > .nl2-moq-t b{color:#f5b83d;font-weight:700}
       .moon-queue-banner.nl2-moq:not(.nl2-moq-named){grid-template-areas:"ic tx cd x" "ic tx cd x"}
       .moon-queue-banner.nl2-moq:not(.nl2-moq-named) > span:not(.countdown){font-size:13.5px;font-weight:700;color:#fff}`);
+                if (NL.moTimeStd === undefined)
+                    NL.moTimeStd = true;
+                document.addEventListener("pointerover", (e) => {
+                    const el = NL.moTimeStd !== false && e.target && e.target.closest && e.target.closest(".moon-page .moon-queue-banner .countdown, .moon-page .moon-bcard-upgrading > .countdown");
+                    const d = el && NL.btParse && NL.btParse(el.textContent);
+                    if (d && d.sec > 0 && NL.clock && NL.tip)
+                        NL.tip(el, "Done " + NL.clock(Date.now() + d.sec * 1000));
+                }, true);
                 let moons = {};
                 NL.onData(/^\/api\/planets\/activity-summary/, (p, d) => {
                     const m = {};
@@ -39257,7 +39530,7 @@ nxtSnap | 92_gl_task_data | retired
                     P + ".moon-bcard-upgrade>.entity-btn[data-nl2-mt-up]::after{content:\"\u2191 \" attr(data-nl2-mt-up);font-size:13px}",
                     P + ".moon-bcard-footer>.moon-bcard-upgrading{" + col(COLS.cost1, COLS.btn + 1) + ";display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:6px;white-space:nowrap;overflow:hidden;font-size:14px;" + FLAT + "}",
                     P + ".moon-bcard-upgrading>*{flex:0 0 auto;margin:0!important}",
-                    P + ".moon-bcard-upgrading>.countdown{margin-left:auto!important;flex:0 0 80px!important;width:80px;overflow:hidden}",
+                    P + ".moon-bcard-upgrading>.countdown{margin-left:auto!important;flex:0 0 80px!important;width:80px;overflow:hidden;font-variant-numeric:tabular-nums}",
                     P + ".moon-bcard-upgrading>button{margin-left:76px!important;" + BTN + "}",
                     P + ".moon-bcard-upgrading:not(:has(>.countdown))>button{margin-left:auto!important}",
                     P + ".moon-bcard-upgrading>button[data-nl2-mt-cx]{font-size:0!important}",
@@ -39432,6 +39705,7 @@ nxtSnap | 92_gl_task_data | retired
                 const tvOn = () => !NL.moTv || NL.moTv.on();
                 const on = () => NL.moTbl !== false && !!(NL.table && NL.table.mount) && tvOn();
                 NL.css("mo-tbl2", [
+                    ".nl2-mtt-host .nl2-mt-tm{font-variant-numeric:tabular-nums;display:inline-block;min-width:7.6ch}",
                     ".moon-view[data-nl2-mtt] .entity-building-grid{display:none!important}",
                     ".moon-view[data-nl2-mtt] .nl2-mt-bar{display:none!important}",
                     ".nl2-mtt-host{margin-top:8px}",
@@ -39581,7 +39855,11 @@ nxtSnap | 92_gl_task_data | retired
                     } sig[k] = c ? c.v + (c.short ? "!" : "") : "-"; });
                     sig.rare = rare.map((c) => c.k + c.v + (c.short ? "!" : "")).join(",");
                     const cd = up && up.querySelector(".countdown"), bt = card.querySelector(".moon-bcard-upgrade .entity-bcard-time");
-                    vals.time = cd ? txt(cd) : bt ? txt(bt) : "";
+                    const cdT = cd ? txt(cd) : "", btT = bt ? txt(bt) : "", std = NL.moTimeStd !== false && NL.btGameText;
+                    vals.time = cd ? (std && NL.btGameText(cdT)) || cdT : bt ? (std && NL.btGameText(btT)) || btT : "";
+                    const cdP = std && cd && NL.btParse(cdT);
+                    if (cdP && cdP.sec > 0 && NL.clock)
+                        tips.time = "Done " + NL.clock(Math.floor((Date.now() + cdP.sec * 1000) / 60000) * 60000);
                     Object.keys(vals).forEach((k) => { sig[k] = vals[k] + "|" + (cellCls[k] || "") + "|" + (tips[k] || ""); });
                     sig.en += enBest ? "|best" : "";
                     sig.roi += roiBest ? "|best" : "";
@@ -39628,7 +39906,7 @@ nxtSnap | 92_gl_task_data | retired
                             resCol("hydrogen", "Hydrogen"),
                             resCol("alloys", "Alloys"),
                             { k: "rare", l: "Other", w: 76, sort: false, cell: (r) => (r.rare.length ? NL.table.rare(r.rare.map((c) => ({ icon: c.src, v: c.v, name: c.name })), 1) : "\u2014") },
-                            { k: "time", l: "Time", w: 80, sort: false, cell: (r) => r.vals.time || "\u2014" },
+                            { k: "time", l: "Time", w: 80, sort: false, cell: (r) => (r.vals.time ? NL.h("span", { class: "nl2-mt-tm" }, r.vals.time) : "\u2014") },
                             { k: "hide", l: "Hide", w: 52, after: true, sort: false, cell: (r) => {
                                     if (r.none)
                                         return NL.h("span");
@@ -53566,13 +53844,13 @@ nxtSnap | 92_gl_task_data | retired
                             { sub: ".sy-fleet-row-stats", cols: [{ l: "HP", key: syStat("Hull", "shield") }, { l: "Attack", key: syStat("Attack", "swords") }, { l: "Speed", key: syStat("Speed", "gauge") }, { l: "Built at" }] },
                             {}
                         ] },
-                    { k: "shb", page: ".shipyard-page[data-nl2-shb]:not([data-nl2-sh40])", box: ".ship-grid", row: ".ship-card", cols: [
+                    { k: "shb", ghOut: ".ship-size-group", page: ".shipyard-page[data-nl2-shb]:not([data-nl2-sh40])", box: ".ship-grid", row: ".ship-card", cols: [
                             { l: "Ship", key: at(".ship-header-text h4") },
                             { l: "Owned", right: true, key: (r) => r.getAttribute("data-nl2-shl-own") || "" },
                             { sub: ".ship-costs", cols: [R("Ore", "[data-nl2-shl-c=\"1\"]"), R("Silicates", "[data-nl2-shl-c=\"2\"]"), R("Hydrogen", "[data-nl2-shl-c=\"3\"]"), R("Alloys", "[data-nl2-shl-c=\"4\"]"), { l: "Rare" }, {}, { l: "Crew", right: true, key: at("[data-nl2-shl-c=\"7\"]") }, { l: "Time", key: at("[data-nl2-shl-c=\"8\"]") }, {}] },
                             {}
                         ] },
-                    { k: "shb40", page: ".shipyard-page[data-nl2-shb][data-nl2-sh40]", box: ".ship-grid", row: ".ship-card", cols: [
+                    { k: "shb40", ghOut: ".ship-size-group", page: ".shipyard-page[data-nl2-shb][data-nl2-sh40]", box: ".ship-grid", row: ".ship-card", cols: [
                             { l: "Ship", key: at(".ship-header-text h4") },
                             { l: "Type", key: at(".ship-class") },
                             { l: "Owned", right: true, key: (r) => r.getAttribute("data-nl2-shl-own") || "" },
@@ -53615,7 +53893,60 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return el.classList.contains("nl2-hidden-card") ? 9999 : +d.nl2TstdO;
                 }
-                function gridPage(pg, g) {
+                const gridSt = new WeakMap();
+                let gridEpoch = 0;
+                try {
+                    document.fonts.addEventListener("loadingdone", () => { gridEpoch++; });
+                }
+                catch (e) { }
+                const upSig = (b, pg) => { let o = ""; for (let e = b; e && e !== pg; e = e.parentElement)
+                    o += (e.getAttribute("class") || "") + "/" + (e.getAttribute("style") || "") + "/" + e.hidden + ">"; return o; };
+                function gridDirty(pg, g) {
+                    if (NL.gridIdle === false)
+                        return true;
+                    let m = gridSt.get(pg);
+                    if (!m) {
+                        m = {};
+                        gridSt.set(pg, m);
+                    }
+                    let s = m[g.k];
+                    if (!s) {
+                        s = m[g.k] = { dirty: true, sig: "", boxes: [] };
+                        s.mo = new MutationObserver((rs) => { if (!s.dirty && rs.some((r) => !(r.type === "attributes" && /^data-nl2-tstd/.test(r.attributeName))))
+                            s.dirty = true; });
+                    }
+                    const all = [...pg.querySelectorAll(g.box)];
+                    if (all.length !== s.boxes.length || all.some((b, i) => b !== s.boxes[i])) {
+                        s.mo.disconnect();
+                        all.forEach((b) => s.mo.observe(b, { childList: true, subtree: true, attributes: true, characterData: true }));
+                        s.boxes = all;
+                        s.dirty = true;
+                    }
+                    if (g.ghOut && all.length && !pg.querySelector(".nl2-tstd-gh[data-nl2-tstd-out]"))
+                        s.dirty = true;
+                    const st = sortGet("grid|" + g.k);
+                    const sig = gridEpoch + "|" + window.innerWidth + "|" + (st ? st.c + ":" + st.d : "") + "|" + [...pg.attributes].map((a) => a.name + "=" + a.value).join(" ") + "|" + all.map((b) => upSig(b, pg)).join("|");
+                    if (sig !== s.sig) {
+                        s.sig = sig;
+                        s.dirty = true;
+                    }
+                    return s.dirty;
+                }
+                const gridDone = (pg, g) => { const s = (gridSt.get(pg) || {})[g.k]; if (s) {
+                    s.mo.takeRecords();
+                    s.dirty = false;
+                } };
+                function gridPage(pg, g, force) {
+                    if (!force && !gridDirty(pg, g))
+                        return;
+                    try {
+                        gridLay(pg, g);
+                    }
+                    finally {
+                        gridDone(pg, g);
+                    }
+                }
+                function gridLay(pg, g) {
                     const boxes = [...pg.querySelectorAll(g.box)].filter(vis);
                     if (!boxes.length)
                         return;
@@ -53635,14 +53966,35 @@ nxtSnap | 92_gl_task_data | retired
                             b.style.setProperty("--nl2-tstd-bs", bs);
                         }
                         let gh = b.querySelector(":scope > .nl2-tstd-gh");
+                        const grp = bi2 === 0 && g.ghOut ? b.closest(g.ghOut) : null;
+                        if (grp) {
+                            if (gh)
+                                gh.remove();
+                            gh = pg.querySelector(".nl2-tstd-gh[data-nl2-tstd-out]") || H("div", { class: "nl2-tstd-gh", "data-nl2-tstd-out": "" });
+                            if (gh.nextElementSibling !== grp)
+                                grp.parentElement.insertBefore(gh, grp);
+                            if (gh.style.getPropertyValue("--nl2-tstd-bi") !== bi) {
+                                gh.style.setProperty("--nl2-tstd-bi", bi);
+                                gh.style.setProperty("--nl2-tstd-bp", bp);
+                                gh.style.setProperty("--nl2-tstd-bs", bs);
+                            }
+                            const fr = first.getBoundingClientRect(), gr = gh.getBoundingClientRect(), ml = parseFloat(gh.style.marginLeft) || 0;
+                            const want = Math.round(fr.left - (gr.left - ml)) + "px", w = Math.round(fr.width) + "px";
+                            if (gh.style.marginLeft !== want)
+                                gh.style.marginLeft = want;
+                            if (gh.style.width !== w)
+                                gh.style.width = w;
+                        }
                         if (bi2 === 0) {
-                            if (!gh) {
+                            if (grp) { }
+                            else if (!gh) {
                                 gh = H("div", { class: "nl2-tstd-gh" });
                                 b.insertBefore(gh, b.firstChild);
                             }
                             else if (b.firstElementChild !== gh)
                                 b.insertBefore(gh, b.firstChild);
-                            setOrder(gh, -1);
+                            if (!grp)
+                                setOrder(gh, -1);
                             const hs = sig + "|" + (st ? st.c + ":" + st.d : "");
                             if (gh.dataset.sig !== hs) {
                                 gh.dataset.sig = hs;
@@ -53703,6 +54055,9 @@ nxtSnap | 92_gl_task_data | retired
                     const gh = b.querySelector(":scope > .nl2-tstd-gh");
                     if (gh)
                         gh.remove();
+                    const grp = g && g.ghOut && b.closest(g.ghOut), go = grp && grp.parentElement && grp.parentElement.querySelector(":scope > .nl2-tstd-gh[data-nl2-tstd-out]");
+                    if (go)
+                        go.remove();
                     for (const el of b.children) {
                         el.removeAttribute("data-nl2-tstd-r");
                         el.removeAttribute("data-nl2-tstd-z");
@@ -53744,7 +54099,7 @@ nxtSnap | 92_gl_task_data | retired
                         sortSet("grid|" + g.k, nextSort(sortGet("grid|" + g.k), +gs.dataset.k));
                         const pg = gh.closest(g.page);
                         if (pg)
-                            gridPage(pg, g);
+                            gridPage(pg, g, true);
                     }
                 }, true);
                 function mirrorLabel(row, key, text, tip) {
@@ -53841,8 +54196,14 @@ nxtSnap | 92_gl_task_data | retired
                 NL.watch(".shipyard-page", (pg) => {
                     const srcs = [...pg.querySelectorAll(".nl2-shl-cb")].filter((l) => /Table View/.test(l.textContent));
                     const sum = pg.querySelector(":scope > .sy-fleet-summary") || pg.querySelector(".sy-fleet-summary");
-                    srcs.forEach((l) => hideSrc(l, !!sum));
                     let row = pg.querySelector(".nl2-tstd-ctl[data-k=\"sh\"]");
+                    if (NL.shTvScoped !== false) {
+                        srcs.forEach((l) => hideSrc(l, false));
+                        if (row)
+                            row.remove();
+                        return;
+                    }
+                    srcs.forEach((l) => hideSrc(l, !!sum));
                     if (!srcs.length || !sum) {
                         if (row)
                             row.remove();
@@ -54875,6 +55236,7 @@ table.nl2-t-tbl td.nl2-t-act>.nl2-t-none{color:var(--nl2-dim,#8aa3c0);padding-ri
         NL.uiStd = true;
         NL.secStd = true;
         NL.inputStd = true;
+        NL.gl497 = true;
         NL.gl447 = true;
         NL.feature({
             id: "gl-ui-std",
@@ -54897,6 +55259,15 @@ ${OURS} input:where([type="checkbox"],[type="radio"]){accent-color:var(--nl2-inf
                 if (NL.gl447 !== false) {
                     const ART = "img.artifact-image,img[src*=\"/api/images/artifacts/\"]";
                     NL.css("gl-art-hide", `${ART}{display:none!important}:where(.artifact-card-body,[class*="artifact"]) > :where(div,span,figure):has(> :is(${ART}):only-child){display:none!important}`);
+                }
+                if (NL.gl497 !== false) {
+                    const AT = ":where(.moon-page > .entity-hero,.ov-hero,.buildings-page > .bld-hero,.shipyard-page > .sy-hero,.research-page > .res-hero,.outpost-detail > .entity-hero,.cc-hero,.nl2-syopts)";
+                    const CTL = `${AT} :where(button,[role="button"],[class*="pill"]):where([class*="nl2-"]):not(.nl2-c-solid):not([data-nl2-label])`;
+                    NL.css("gl-hero-solid", `:where(${CTL}){position:relative;isolation:isolate}
+${CTL}::before,${CTL}::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
+${CTL}::before{background:var(--bg-card,rgb(8,16,32))}
+${CTL}::after{background:inherit}
+${AT} select:where([class*="nl2-"],[class*="nl2-"] *){background-color:var(--bg-card,rgb(8,16,32))}`);
                 }
                 NL.css("gl-combat-teal", `.sy-fleet-cat-header[data-nl2-tstd-cat="combat"],.sy-fleet-cat-header[data-nl2-tstd-cat="combat"] *{color:#2dd4bf!important}`);
                 let shipCls = new Map(), shipSig = "";
