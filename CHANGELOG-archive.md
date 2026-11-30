@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.166 · Nov 27, 2026
+
+**⛏ Mining and PVE**
+- The Salvage Patrol readout now uses the game's own ratings for Cargo and escort, worked out by a hidden copy of the game's Patrol form. If the game can't rate the fleet, the readout says "Rating unavailable" instead of guessing (FL-608)
+
 ## v0.5.165 · Nov 27, 2026
 
 **🏠 Command Center**
