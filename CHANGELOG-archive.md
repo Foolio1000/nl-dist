@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.165 · Nov 27, 2026
+
+**🏠 Command Center**
+- Command Center's own tabs (To Do, Resources, Buildings and Research) are back. They went missing when the 26 Nov game update added an icon to each tab (EM-061)
+
+**🛒 Market**
+- On a hub card that lists no resources, the game's Pickup button is hidden, since there is nothing to pick up (GL-449)
+
 ## v0.5.164 · Nov 26, 2026
 
 **🏠 Command Center**
