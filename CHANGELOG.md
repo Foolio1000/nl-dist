@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.187 · Nov 30, 2026
+
+**🐛 Fixes**
+- The Salvage Patrol dialog has the Carrier hangars box, so carriers on patrol take their hangar ships with them (FL-651)
+
 ## v0.5.186 · Nov 30, 2026
 
 **🚀 Gateway**
@@ -348,15 +353,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **🐞 Fixes**
 - The Buildings Energy column, its RSS per energy hover and the cheapest-energy highlight work again after the 26 Nov game update (BU-050)
 - The memory clean-up's console message now says it removed our own sim results, not the game's (GL-466)
-
-## v0.5.167 · Nov 27, 2026
-
-**⚙ Speed and memory**
-- The script keeps at most 300 saved game answers in memory, so a game tab left open all day no longer grows to gigabytes. Each planet's latest snapshot is always kept (GL-452)
-- Once per version, the script clears the leftover results of our own combat-sim runs from browser storage, about 500 KB (GL-452)
-
-**⛏ Mining and PVE**
-- The hidden copy of the Patrol form behind the Salvage Patrol readout now closes within a second of the dialog closing. There's never more than one, and one left idle for 3 minutes closes itself (FL-610)
-
-**🐞 Fixes**
-- The Buildings table shows Building or Queued again instead of an empty pill, after the 26 Nov game update (BU-049)

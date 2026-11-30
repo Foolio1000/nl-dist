@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.186
+// @version      0.5.187
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.186", features: [] };
+    const NL = window.__nl2 = { version: "0.5.187", features: [] };
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -42636,6 +42636,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.pveHw = true;
         NL.btnKeep = true;
         NL.patCov = true;
+        NL.patHangar = true;
         NL.pveQtyDash = true;
         NL.expFast = true;
         NL.css("gl160", ".nxs-tplmsg{margin-left:8px;font-size:13px;white-space:nowrap}.nxs-btn.nxs-tplsure{border-color:#e06c75!important;color:#e06c75!important}");
@@ -46434,6 +46435,7 @@ nxtSnap | 92_gl_task_data | retired
                         tplKey: "pt:salvage",
                         tplName: "Salvage patrol",
                         missionType: "patrol",
+                        hangar: !!NL.patHangar,
                         work: () => ({ ms: L.hours * 3600000, est: false }),
                         target: { mode: "salvage", coverage: L.coverage, durationHours: L.hours },
                         exclude: NL.fl416 ? PAT_NO_SHIPS.filter((k) => k !== "hacker_ship") : PAT_NO_SHIPS,
@@ -46483,7 +46485,7 @@ nxtSnap | 92_gl_task_data | retired
                                 method: "POST",
                                 credentials: "include",
                                 headers: { "Content-Type": "application/json", Accept: "application/json", ...hcHead() },
-                                body: JSON.stringify({ sourcePlanetId: x.src, ships: x.ships, durationHours: L.hours, coverage: L.coverage, mode: "salvage", ...(NL.patCov && L.coverage === "route" ? { targetPlanetId: rtPick() } : {}) }),
+                                body: JSON.stringify({ sourcePlanetId: x.src, ships: x.ships, durationHours: L.hours, coverage: L.coverage, mode: "salvage", ...(NL.patCov && L.coverage === "route" ? { targetPlanetId: rtPick() } : {}), ...(NL.patHangar ? { hangarAssignments: x.hangar || {} } : {}) }),
                             });
                             const j = await r.json().catch(() => null);
                             if (!r.ok)
