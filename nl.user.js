@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.189
+// @version      0.5.190
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.189", features: [] };
+    const NL = window.__nl2 = { version: "0.5.190", features: [] };
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -1694,6 +1694,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fleetHwOff = true;
         NL.fleetHwNever = true;
         NL.fleetGoWord = true;
+        NL.fleetHangComp = true;
         NL.fleetHwRes = true;
         NL.hwResearched = async () => {
             const pick = (dd) => {
@@ -2188,6 +2189,19 @@ nxtSnap | 92_gl_task_data | retired
                     if (sig === hSig)
                         return;
                     hSig = sig;
+                    if (NL.fleetHangComp) {
+                        for (const [g, key] of WINGS)
+                            if (plan[g] && shipCount(st, key) <= 0) {
+                                st.hTouch[g] = false;
+                                delete st.hShips[g];
+                            }
+                        const show = carriers > 0 && WINGS.some(([g, key]) => plan[g] && plan[g].has && shipCount(st, key) > 0);
+                        hb.hidden = !show;
+                        if (!show) {
+                            hb.textContent = "";
+                            return;
+                        }
+                    }
                     hb.textContent = "";
                     const hTitle = "Carrier hangars" + (carriers ? " \u00B7 " + fmt(used) + " of " + fmt(carriers) + " carrier" + (carriers === 1 ? "" : "s") + " used" : "");
                     const hl = NL.fleetSecBar ? NL.h("div", { class: "nl2-fleet-hlist" }) : hb;
@@ -2201,7 +2215,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     for (const [g, , label] of WINGS) {
                         const x = plan[g];
-                        if (!x || !x.has)
+                        if (!x || !x.has || (NL.fleetHangComp && shipCount(st, WINGS.find((w) => w[0] === g)[1]) <= 0))
                             continue;
                         hl.append(qtyRow(label + " \u00B7 " + fmt(x.per) + " per carrier", x.max, () => x.n, (v) => { st.hTouch[g] = true; st.hShips[g] = v; }, () => x.max, reEstimate, 0, true));
                     }
@@ -36694,6 +36708,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplStore = true;
         NL.tplTab = true;
         NL.tplEdit2 = true;
+        NL.tplGrid2 = true;
         (function fleetTemplates() {
             if (!NL.tplStore)
                 return;
@@ -37005,7 +37020,7 @@ nxtSnap | 92_gl_task_data | retired
                 box.innerHTML = "<div class=\"nl2-tpl-ed\" data-tpled>"
                     + "<div class=\"nl2-tpl-g\">" + (NL.tplEdit2 ? scopeRow + nameRow : nameRow + scopeRow) + "</div>"
                     + "<div class=\"nl2-tpl-note\">" + (mine ? "Escorts per mining ship (decimals): the Mining dialog scales them by the miners sent." : "Every ship type is listed, not just what is home.") + "</div>"
-                    + "<div class=\"nl2-tpl-ships\">" + (defs.length ? defs.map((x) => { const v = e.ships[x.key]; return "<label class=\"nl2-tpl-ship\"><span>" + esc(x.name) + "</span><input class=\"nxs-in\" inputmode=\"decimal\" data-tpls=\"" + esc(x.key) + "\" placeholder=\"\u2013\" value=\"" + (v > 0 ? (mine ? v : fmt(v)) : "") + "\"></label>"; }).join("") : "<span class=\"nxs-dim\">Loading ship types\u2026</span>") + "</div>"
+                    + "<div class=\"nl2-tpl-ships" + (NL.tplGrid2 ? " nl2-tpl-g2" : "") + "\">" + (defs.length ? defs.map((x) => { const v = e.ships[x.key]; return "<label class=\"nl2-tpl-ship" + (NL.tplGrid2 && v > 0 ? " nl2-tpl-has" : "") + "\"><span>" + esc(x.name) + "</span><input class=\"nxs-in\" inputmode=\"decimal\" data-tpls=\"" + esc(x.key) + "\" placeholder=\"\u2013\" value=\"" + (v > 0 ? (mine ? v : fmt(v)) : "") + "\"></label>"; }).join("") : "<span class=\"nxs-dim\">Loading ship types\u2026</span>") + "</div>"
                     + "<div class=\"nl2-tpl-foot\"><span class=\"nl2-tpl-msg\" data-tplmsg></span><button type=\"button\" class=\"nxs-btn" + (NL.tplEdit2 ? " nl2-c-red" : "") + "\" data-tplcancel>Cancel</button> <button type=\"button\" class=\"nxs-btn nl2-c-ok\" data-tplsave>Save</button></div></div>";
             }
             function openEditor(id) {
@@ -37085,6 +37100,11 @@ nxtSnap | 92_gl_task_data | retired
                     paintEditor();
                     return;
                 }
+                if (NL.tplGrid2 && t.hasAttribute("data-tpls")) {
+                    const c = t.closest(".nl2-tpl-ship");
+                    if (c)
+                        c.classList.toggle("nl2-tpl-has", num(t.value) > 0);
+                }
                 if (t.hasAttribute("data-tpls") && t.value) {
                     const v = num(t.value);
                     t.value = v > 0 ? (isMining(V.edit.scope) ? Math.round(v * 100) / 100 : fmt(Math.floor(v))) : "";
@@ -37127,7 +37147,13 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-tpl-foot{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
     .nl2-tpl-msg{margin-right:auto;font-size:13px}
     table.nl2-t-tbl>tbody>tr.nl2-tpl-on>td{background:rgba(56,189,248,.08)}
-    table.nl2-t-tbl tr.nl2-t-det .nl2-tpl-ed{margin:0}`);
+    table.nl2-t-tbl tr.nl2-t-det .nl2-tpl-ed{margin:0}
+    .nl2-tpl-ships.nl2-tpl-g2{grid-template-columns:repeat(auto-fill,242px);column-gap:56px;row-gap:4px;justify-content:start}
+    .nl2-tpl-g2 .nl2-tpl-ship{justify-content:flex-start;gap:8px;padding:3px 4px;border-radius:4px}
+    .nl2-tpl-g2 .nl2-tpl-ship>span{width:150px;flex:0 0 150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .nl2-tpl-g2 .nl2-tpl-ship:focus-within{background:rgba(56,189,248,.10)}
+    .nl2-tpl-g2 .nl2-tpl-ship:focus-within>span{color:#f1f5f9}
+    .nl2-tpl-g2 .nl2-tpl-has input{font-weight:700;color:#f1f5f9}`);
         })();
     }
     {

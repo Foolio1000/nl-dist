@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.190 · Nov 30, 2026
+
+**🚀 Fleet dialogs**
+- The Carrier hangars box follows the ships you pick to launch. It only shows when you pick Carriers along with Fighters, Bombers or Assault Shuttles, and each wing row only appears for ships you picked (FL-656)
+
+**🎨 Templates**
+- In the template editor, each ship's box sits right beside its name, so you can't type into the wrong ship. The box you're typing in is highlighted, and filled boxes show their number in bold (FL-657)
+
 ## v0.5.189 · Nov 30, 2026
 
 **🚀 Fleet templates**
@@ -338,18 +346,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⚙ Behind the scenes**
 - Evacuate, Recall and Transfer read your fleets back through the shared data helper after a send, so each send triggers only one refresh (GL-471, second part)
-
-## v0.5.170 · Nov 27, 2026
-
-**🏗 Buildings**
-- The Max Level pill is grey, and a queued row's Time shows the game's build time for the next level. It reads "Waiting" only when that time isn't known (BU-054)
-- The Shield Generator row's Effect shows how much shield HP and regen the upgrade adds (BU-055)
-
-**⚙ Behind the scenes**
-- A shared helper for reading game data, so features can share one read instead of each making their own (GL-459)
-- The fleet dialog's attack check and the re-reads after a launch use that helper (GL-471, first part)
-
-**🐞 Fixes**
-- Command Center remembers your last tab again when you open it from the menu (EM-062)
-- The hidden copy of the Patrol form no longer plays click sounds while you make selections (FL-611)
-- The storage report no longer lists table settings as unknown keys (GL-472)
