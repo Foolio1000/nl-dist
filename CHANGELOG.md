@@ -2,6 +2,21 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.189 · Nov 30, 2026
+
+**🚀 Fleet templates**
+- Templates round 2: more editing on the Fleet > Templates tab, with a red Cancel (FL-655)
+
+**🛰 Salvage**
+- The salvage dialog now uses the shared fleet dialog, with the same estimate and send as before (FL-594)
+
+**🎨 Look and feel**
+- Planet name links in dialogs use the text colour everywhere, never the browser's dark blue (GL-518)
+
+**🔧 Under the hood**
+- The shared fleet dialog code is split into two files, with no change in behaviour (FL-590)
+- Block-images mode adds its stylesheet before the page can start loading game art (GL-505 follow-up)
+
 ## v0.5.188 · Nov 30, 2026
 
 **🚀 Fleet templates**
@@ -338,18 +353,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - Command Center remembers your last tab again when you open it from the menu (EM-062)
 - The hidden copy of the Patrol form no longer plays click sounds while you make selections (FL-611)
 - The storage report no longer lists table settings as unknown keys (GL-472)
-
-## v0.5.169 · Nov 27, 2026
-
-**🏗 Buildings**
-- Buildings rows have more room and separator lines. A queued row's Time reads "Waiting", resource numbers line up, and every status pill is full width (BU-053)
-
-**🎨 Look**
-- Warning buttons and highlights are gold instead of light orange everywhere: Bring missing resources, Pause, the attack bar, "Launch anyway" and the short ship box (GL-469)
-
-**⚙ Behind the scenes**
-- Browser storage now has one home and a list of every key the script saves (GL-441)
-- The game-answer cache is no longer saved again in full on every change, which cuts storage writes (GL-460)
-
-**🐞 Fixes**
-- On NF2, building energy shows in the Energy column again instead of Effect, along with the RSS per energy hover and the cheapest-energy highlight (BU-052)

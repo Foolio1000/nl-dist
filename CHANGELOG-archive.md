@@ -1,5 +1,20 @@
 # Release notes archive
 
+## v0.5.169 · Nov 27, 2026
+
+**🏗 Buildings**
+- Buildings rows have more room and separator lines. A queued row's Time reads "Waiting", resource numbers line up, and every status pill is full width (BU-053)
+
+**🎨 Look**
+- Warning buttons and highlights are gold instead of light orange everywhere: Bring missing resources, Pause, the attack bar, "Launch anyway" and the short ship box (GL-469)
+
+**⚙ Behind the scenes**
+- Browser storage now has one home and a list of every key the script saves (GL-441)
+- The game-answer cache is no longer saved again in full on every change, which cuts storage writes (GL-460)
+
+**🐞 Fixes**
+- On NF2, building energy shows in the Energy column again instead of Effect, along with the RSS per energy hover and the cheapest-energy highlight (BU-052)
+
 ## v0.5.168 · Nov 27, 2026
 
 **🏗 Buildings**

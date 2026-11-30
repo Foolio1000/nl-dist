@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.188
+// @version      0.5.189
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.188", features: [] };
+    const NL = window.__nl2 = { version: "0.5.189", features: [] };
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -1405,42 +1405,11 @@ nxtSnap | 92_gl_task_data | retired
         pill.addEventListener("click", () => (screen ? NL.closeSettings() : NL.openSettings()));
         document.body.appendChild(pill);
     }
-    NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
-    NL.fleet = (() => {
-        const tpls = NL.store("fleet.tpl.");
-        const shut = NL.store("fleet.shut.");
-        const hwMem = NL.store("fleet.hw.");
-        const num = (v) => { const n = Math.floor(Number(String(v == null ? "" : v).replace(/[^\d.]/g, ""))); return Number.isFinite(n) && n > 0 ? n : 0; };
-        const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
-        const label = (k) => String(k).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-        const homeBy = (t) => NL.clock(t);
-        const arriveAt = (t) => { const d = new Date(t); return Number.isFinite(d.getTime()) ? d.toISOString().slice(11, 16) + " UTC" : ""; };
-        const ONE_WAY = /transfer|deploy|relocat|coloni/i;
-        const vPend = (st) => !!st.estPending && !(NL.fleetSteady && st.est);
-        const tripNodes = (st, which) => {
-            const e = st.est, d = vPend(st) ? "\u2026" : "\u2014";
-            if (vPend(st) || !e || e.travelSec == null)
-                return [d];
-            let sec = e.travelSec, est = false;
-            if (which === "trip") {
-                if (e.homeSec != null) {
-                    sec = e.homeSec;
-                    est = !!e.homeEst;
-                }
-                else if (!st.oneWay) {
-                    sec = 2 * e.travelSec;
-                    est = true;
-                }
-            }
-            const at = which === "trip" && (e.homeSec != null || !st.oneWay) ? homeBy(Date.now() + sec * 1000) : (NL.arrTime ? arriveAt : homeBy)(e.arrivesAt || Date.now() + e.travelSec * 1000);
-            const c = (x) => x + (est ? " nl2-fleet-est" : "");
-            return [NL.h("span", { class: c(NL.fleetKeyVals ? "nl2-fleet-key" : "nl2-fleet-dur") }, gameDur(sec)), " ", NL.h("span", { class: c("nl2-fleet-when") }, "(" + at + ")")];
-        };
+    NL._fl = (() => {
         const gameDur = (sec) => {
             const a = Math.max(0, Math.ceil(Number(sec) || 0)), d = Math.floor(a / 86400), h = Math.floor(a % 86400 / 3600), m = Math.floor(a % 3600 / 60), r = a % 60;
             return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(r).padStart(2, "0")}s`;
         };
-        let open = null;
         const TRANSPORTS = ["bulk_carrier", "freighter", "transport_shuttle", "tanker"];
         let gameFitP = null;
         const loadGameFit = () => gameFitP || (gameFitP = (async () => {
@@ -1553,51 +1522,8 @@ nxtSnap | 92_gl_task_data | retired
             }
             return changed;
         }
-        NL.qtyDash = true;
-        NL.arrTime = true;
-        NL.fleetShield = true;
-        NL.fleetStd = true;
-        NL.fleetCombat = true;
-        NL.fleetCaps = true;
-        NL.fleetOnce = true;
-        NL.fleetSecBar = true;
-        NL.fleetFit = true;
-        NL.fleetAtkKit = true;
-        NL.fleetInstant = true;
-        NL.fleetHw = true;
-        NL.fleetKeyVals = true;
-        NL.fleetHwMem = true;
-        NL.fleetGateLabel = true;
-        NL.fleetHwLabel = () => (NL.fleetGateLabel ? "Gateway" : "Galactic Highway");
-        NL.fleetHwOff = true;
-        NL.fleetHwNever = true;
-        NL.fleetHwRes = true;
-        NL.hwResearched = async () => {
-            const pick = (dd) => {
-                const c = dd ? null : NL.cache && NL.cache.latest(/^\/api\/research$/), d = dd || (c && c.data), l = d && (d.research || d.researchList || d);
-                if (!l || typeof l !== "object")
-                    return null;
-                const x = (Array.isArray(l) ? l : Object.values(l)).find((q) => q && (/^galactic_highway/.test(String(q.key || "")) || /^galactic\s*highway/i.test(String(q.name || ""))));
-                return !!x && Number(x.level != null ? x.level : x.currentLevel) > 0;
-            };
-            const v = pick();
-            if (v !== null)
-                return v;
-            let d = null;
-            try {
-                if (NL.getJson)
-                    d = await NL.getJson("/api/research");
-            }
-            catch (e) {
-                d = null;
-            }
-            return pick(d || undefined) === true;
-        };
-        NL.fleetGold = true;
-        NL.fdData = true;
         const gold = (c) => (NL.fleetGold ? c.replace(/rgba\(251,146,60,\.12\)/g, "color-mix(in srgb,var(--nl2-amber, #fbbf24) 12%,transparent)")
             .replace(/rgba\(251,146,60,\.55\)/g, "color-mix(in srgb,var(--nl2-amber, #fbbf24) 55%,transparent)").replace(/#fb923c/g, "var(--nl2-amber, #fbbf24)") : c);
-        NL.fleetFuelRoom = true;
         const hCap = (st) => {
             const h = st.resources && st.resources.hydrogen, fuel = st.est && st.est.fuel != null ? Number(st.est.fuel) : null;
             return h && fuel != null && fuel >= 0 ? Math.max(0, h.have - Math.ceil(fuel)) : null;
@@ -1615,51 +1541,21 @@ nxtSnap | 92_gl_task_data | retired
         const shipSig = (st) => st.ships.map((x) => x.key + ":" + x.qty).join(",");
         const refitCut = (st, fitFn) => { if (!NL.fleetRefitCut)
             return false; const b = shipSig(st); fitState(st, fitFn); return shipSig(st) !== b; };
-        NL.fleetInfoAfter = true;
-        NL.fleetPlink = true;
-        NL.fleetPlinkMoon = true;
-        NL.fleetTrip = true;
-        NL.fleetSound = true;
-        NL.fleetTplDrop = true;
-        NL.fleetArm = true;
-        NL.fleetFitTools = true;
-        NL.fleetShortBox = true;
-        NL.fleetSteady = true;
-        NL.launchCheck = true;
-        if (NL.launchCheck) {
-            const ROUTES = [
-                ["POST /fleet/collect-debris", "transport", "Fleet Dialogs salvage, Station Operations, Mining and PVE"],
-                ["POST /fleet/collect-salvage", "transport", "Mining and PVE"],
-                ["POST /fleet/mine", "transport", "Mining and PVE"],
-                ["POST /fleet/survey", "transport", "Mining and PVE"],
-                ["POST /fleet/investigate", "transport", "Mining and PVE"],
-                ["POST /fleet/attack-pirates", "transport", "Mining and PVE"],
-                ["POST /outposts/:id/dispatch-mining", "transport", "Mining and PVE"],
-                ["POST /fleet/fuel-estimate", "transport", "every launch dialog"],
-                ["POST /moons/:id/send-estimate", "transport", "Fleet Dialogs attack from a moon"],
-                ["POST /fleet/dispatch", "plain", "Fleet Dialogs attack / raid, One click, Fleet and Logistics"],
-                ["POST /moons/:id/send", "plain", "Fleet Dialogs attack from a moon"],
-                ["POST /moons/:id/dispatch", "plain", "Moons, Planets"],
-                ["POST /fleet/spy", "plain", "PVP and Intel"],
-            ];
-            NL.launchRouteCheck = async () => {
-                const u = [...document.scripts].map((x) => x.src).find((x) => /\/assets\/index-[^/]+\.js$/.test(x));
-                if (!u)
-                    return null;
-                let src = "";
+        async function fitShips(ships, need) {
+            const input = ships.map((x) => ({ id: x.id, available: x.available, capacity: x.cargo, definition: { id: x.id, key: x.key, cargoCapacity: x.cargo } }));
+            const f = await loadGameFit();
+            let r = null;
+            if (f) {
                 try {
-                    src = await (await fetch(u)).text();
+                    r = f(input, need, null);
                 }
                 catch (e) {
-                    return null;
+                    r = null;
                 }
-                const rows = ROUTES.map(([route, via, owner]) => {
-                    const [m, path] = route.split(" "), needle = "[\"" + m + "\",\"" + path + "\"";
-                    const found = src.split(needle).length - 1;
-                    return { route, via, owner, found, ok: via === "transport" ? found >= 1 : found === 0 };
-                });
-                return { ok: rows.every((r) => r.ok), rows };
-            };
+            }
+            if (!r || !r.ships)
+                r = copyFit(input, need, null);
+            return { ships: r.ships, complete: !!r.complete };
         }
         NL.fdSlots = true;
         NL.fleetAtkBar = true;
@@ -1742,6 +1638,131 @@ nxtSnap | 92_gl_task_data | retired
                 iv = setInterval(paint, 1000);
                 paint();
                 return { paint, stop: () => clearInterval(iv) };
+            };
+        }
+        return { gameDur, gold, TRANSPORTS, loadGameFit, copyFit, fitState, fitToNeed, trimTransfer, hCap, fuelRoom, shipSig, refitCut, fitShips };
+    })();
+    NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
+    NL.fleet = (() => {
+        const tpls = NL.store("fleet.tpl.");
+        const shut = NL.store("fleet.shut.");
+        const hwMem = NL.store("fleet.hw.");
+        const num = (v) => { const n = Math.floor(Number(String(v == null ? "" : v).replace(/[^\d.]/g, ""))); return Number.isFinite(n) && n > 0 ? n : 0; };
+        const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
+        const label = (k) => String(k).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+        const homeBy = (t) => NL.clock(t);
+        const arriveAt = (t) => { const d = new Date(t); return Number.isFinite(d.getTime()) ? d.toISOString().slice(11, 16) + " UTC" : ""; };
+        const ONE_WAY = /transfer|deploy|relocat|coloni/i;
+        const vPend = (st) => !!st.estPending && !(NL.fleetSteady && st.est);
+        const tripNodes = (st, which) => {
+            const e = st.est, d = vPend(st) ? "\u2026" : "\u2014";
+            if (vPend(st) || !e || e.travelSec == null)
+                return [d];
+            let sec = e.travelSec, est = false;
+            if (which === "trip") {
+                if (e.homeSec != null) {
+                    sec = e.homeSec;
+                    est = !!e.homeEst;
+                }
+                else if (!st.oneWay) {
+                    sec = 2 * e.travelSec;
+                    est = true;
+                }
+            }
+            const at = which === "trip" && (e.homeSec != null || !st.oneWay) ? homeBy(Date.now() + sec * 1000) : (NL.arrTime ? arriveAt : homeBy)(e.arrivesAt || Date.now() + e.travelSec * 1000);
+            const c = (x) => x + (est ? " nl2-fleet-est" : "");
+            return [NL.h("span", { class: c(NL.fleetKeyVals ? "nl2-fleet-key" : "nl2-fleet-dur") }, gameDur(sec)), " ", NL.h("span", { class: c("nl2-fleet-when") }, "(" + at + ")")];
+        };
+        let open = null;
+        const { gameDur, gold, TRANSPORTS, loadGameFit, fitState, fitToNeed, trimTransfer, hCap, fuelRoom, refitCut, fitShips } = NL._fl;
+        NL.qtyDash = true;
+        NL.arrTime = true;
+        NL.fleetShield = true;
+        NL.fleetStd = true;
+        NL.fleetCombat = true;
+        NL.fleetCaps = true;
+        NL.fleetOnce = true;
+        NL.fleetSecBar = true;
+        NL.fleetFit = true;
+        NL.fleetAtkKit = true;
+        NL.fleetInstant = true;
+        NL.fleetHw = true;
+        NL.fleetKeyVals = true;
+        NL.fleetHwMem = true;
+        NL.fleetGateLabel = true;
+        NL.fleetHwLabel = () => (NL.fleetGateLabel ? "Gateway" : "Galactic Highway");
+        NL.fleetHwOff = true;
+        NL.fleetHwNever = true;
+        NL.fleetGoWord = true;
+        NL.fleetHwRes = true;
+        NL.hwResearched = async () => {
+            const pick = (dd) => {
+                const c = dd ? null : NL.cache && NL.cache.latest(/^\/api\/research$/), d = dd || (c && c.data), l = d && (d.research || d.researchList || d);
+                if (!l || typeof l !== "object")
+                    return null;
+                const x = (Array.isArray(l) ? l : Object.values(l)).find((q) => q && (/^galactic_highway/.test(String(q.key || "")) || /^galactic\s*highway/i.test(String(q.name || ""))));
+                return !!x && Number(x.level != null ? x.level : x.currentLevel) > 0;
+            };
+            const v = pick();
+            if (v !== null)
+                return v;
+            let d = null;
+            try {
+                if (NL.getJson)
+                    d = await NL.getJson("/api/research");
+            }
+            catch (e) {
+                d = null;
+            }
+            return pick(d || undefined) === true;
+        };
+        NL.fleetGold = true;
+        NL.fdData = true;
+        NL.fleetFuelRoom = true;
+        NL.fleetInfoAfter = true;
+        NL.fleetPlink = true;
+        NL.fleetPlinkMoon = true;
+        NL.fleetTrip = true;
+        NL.fleetSound = true;
+        NL.fleetTplDrop = true;
+        NL.fleetArm = true;
+        NL.fleetFitTools = true;
+        NL.fleetShortBox = true;
+        NL.fleetSteady = true;
+        NL.launchCheck = true;
+        if (NL.launchCheck) {
+            const ROUTES = [
+                ["POST /fleet/collect-debris", "transport", "Fleet Dialogs salvage, Station Operations, Mining and PVE"],
+                ["POST /fleet/collect-salvage", "transport", "Mining and PVE"],
+                ["POST /fleet/mine", "transport", "Mining and PVE"],
+                ["POST /fleet/survey", "transport", "Mining and PVE"],
+                ["POST /fleet/investigate", "transport", "Mining and PVE"],
+                ["POST /fleet/attack-pirates", "transport", "Mining and PVE"],
+                ["POST /outposts/:id/dispatch-mining", "transport", "Mining and PVE"],
+                ["POST /fleet/fuel-estimate", "transport", "every launch dialog"],
+                ["POST /moons/:id/send-estimate", "transport", "Fleet Dialogs attack from a moon"],
+                ["POST /fleet/dispatch", "plain", "Fleet Dialogs attack / raid, One click, Fleet and Logistics"],
+                ["POST /moons/:id/send", "plain", "Fleet Dialogs attack from a moon"],
+                ["POST /moons/:id/dispatch", "plain", "Moons, Planets"],
+                ["POST /fleet/spy", "plain", "PVP and Intel"],
+            ];
+            NL.launchRouteCheck = async () => {
+                const u = [...document.scripts].map((x) => x.src).find((x) => /\/assets\/index-[^/]+\.js$/.test(x));
+                if (!u)
+                    return null;
+                let src = "";
+                try {
+                    src = await (await fetch(u)).text();
+                }
+                catch (e) {
+                    return null;
+                }
+                const rows = ROUTES.map(([route, via, owner]) => {
+                    const [m, path] = route.split(" "), needle = "[\"" + m + "\",\"" + path + "\"";
+                    const found = src.split(needle).length - 1;
+                    return { route, via, owner, found, ok: via === "transport" ? found >= 1 : found === 0 };
+                });
+                return { ok: rows.every((r) => r.ok), rows };
             };
         }
         NL.hwMem = { get: (k) => { const v = hwMem.get(String(k), null); return typeof v === "boolean" ? v : null; }, set: (k, v) => hwMem.set(String(k), !!v) };
@@ -2086,7 +2107,7 @@ nxtSnap | 92_gl_task_data | retired
                     catch (e) { }
                 } };
                 const body = NL.h("div");
-                const goLabel = NL.fleetStd ? "Launch" : (o.sendLabel || "Send");
+                const goLabel = NL.fleetStd ? ((NL.fleetGoWord && o.goWord) || "Launch") : (o.sendLabel || "Send");
                 const sendBtn = NL.h("button", { type: "button", class: "nl2-fleet-btn" }, goLabel);
                 const tplBtn = useTpl && fields.has("ships") ? NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", title: "Save this ship mix as the " + (o.title || o.kind) + " template" }, "Save as template") : null;
                 let gone = false;
@@ -2947,22 +2968,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
             });
         }
-        async function fitShips(ships, need) {
-            const input = ships.map((x) => ({ id: x.id, available: x.available, capacity: x.cargo, definition: { id: x.id, key: x.key, cargoCapacity: x.cargo } }));
-            const f = await loadGameFit();
-            let r = null;
-            if (f) {
-                try {
-                    r = f(input, need, null);
-                }
-                catch (e) {
-                    r = null;
-                }
-            }
-            if (!r || !r.ships)
-                r = copyFit(input, need, null);
-            return { ships: r.ships, complete: !!r.complete };
-        }
         return { open: openDialog, template: (kind) => tpls.get(kind, null), fitShips };
     })();
     {
@@ -3741,8 +3746,13 @@ nxtSnap | 92_gl_task_data | retired
         const add = () => { const s = document.createElement("style"); s.id = "nl2-img-block"; s.textContent = css; (document.head || document.documentElement).appendChild(s); };
         if (document.head || document.documentElement)
             add();
-        else
-            document.addEventListener("DOMContentLoaded", add, { once: true });
+        else {
+            const mo = new MutationObserver(() => { if (document.documentElement) {
+                mo.disconnect();
+                add();
+            } });
+            mo.observe(document, { childList: true });
+        }
     })();
     NL.tableRules = true;
     {
@@ -31725,6 +31735,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.salvHwRes = true;
         NL.salvGreyOff = true;
         NL.atkBarNoGuess = true;
+        NL.salvShared = true;
         NL.salvGo = true;
         NL.salvRelWhite = true;
         NL.atkRows = true;
@@ -32075,7 +32086,103 @@ nxtSnap | 92_gl_task_data | retired
                 const salvSt = NL.store("fl-salvage.");
                 const SALV_SHIPS = /^(transport_shuttle|bulk_carrier|freighter|salvaged_freighter)$/;
                 const researchLv = (key) => { const c = NL.cache.latest(/^\/api\/research$/), l = (c && c.data && (c.data.research || c.data.researchList || c.data)) || []; const x = Array.isArray(l) ? l.find((q) => q && q.key === key) : null; return x ? n0(x.level != null ? x.level : x.currentLevel) : null; };
+                async function salvShared(btn, r, o) {
+                    const near = ((o && o.near) || []).map((m) => +m.id), moon = r.kind === "moon";
+                    if (btn)
+                        btn.disabled = true;
+                    let pl = null;
+                    try {
+                        if (!NL.cache.latest(/^\/api\/planets$/))
+                            pl = await get("/api/planets");
+                        if (researchLv("salvage_operations") == null)
+                            await get("/api/research");
+                    }
+                    finally {
+                        if (btn)
+                            btn.disabled = false;
+                    }
+                    const planets = myPlanets(pl);
+                    if (!planets.length)
+                        return;
+                    const defSrc = near.find((id) => planets.some((p) => p.id === id)) || planets[0].id;
+                    const S = { fleet: [], fans: null, cargoBonus: 0, est: null };
+                    const defOf = (k) => (S.fleet.find((s) => s.definition.key === k) || {}).definition;
+                    const shipsOf = (snap) => (snap.ships || []).filter((x) => x.qty > 0).map((x) => { const d = defOf(x.key); return d ? { shipDefId: +d.id, quantity: x.qty } : null; }).filter(Boolean);
+                    const o2 = {
+                        kind: "salvage",
+                        template: false,
+                        title: "Pre-position Salvage Fleet",
+                        sourceLabel: "Send from",
+                        goWord: "Send",
+                        hwOff: true,
+                        fields: ["source", "leader", "highway", "ships", "eta", "arrive"],
+                        order: ["Salvage Target", "Note", "Send from", "Leader", NL.fleetHwLabel ? NL.fleetHwLabel() : "Galactic Highway"],
+                        target: { kind: r.kind, type: moon ? "moon" : "planet", id: r.id, owner: r.owner || null, ...(moon ? { moonId: r.id } : { planetId: r.id }), label: r.name },
+                        sources: async () => planets.map((p) => ({ id: p.id, name: p.name, def: p.id === defSrc })),
+                        prepare: async (srcId) => {
+                            const f = await get("/api/planets/" + srcId + "/fleet");
+                            if (!f)
+                                return null;
+                            S.cargoBonus = n0(f.cargoBonus);
+                            S.fans = f;
+                            S.fleet = (Array.isArray(f.fleet) ? f.fleet : []).filter((s) => s && s.definition && +s.definition.id > 0 && n0(s.quantity) > 0 && n0(s.definition.cargoCapacity) > 0 && (s.definition.shipClass || "utility") === "utility"
+                                && (!NL.salvTransport || SALV_SHIPS.test(String(s.definition.key || "")) || /salvaged\s*freighter/i.test(String(s.definition.name || ""))));
+                            const L = await get("/api/leadership"), v = L && L.enabled !== false && L.unlocked !== false && L.vessel;
+                            const lok = !!(v && v.status === "ready" && !v.assignedMissionId && n0(v.currentPlanetId) === n0(srcId));
+                            return { ships: S.fleet.map((s) => ({ key: s.definition.key, type: s.definition.key, name: s.definition.name || s.definition.key, have: n0(s.quantity), qty: 0, cargo: cgo(S, s.definition), speed: spdOf(s.definition) })), leader: { value: false, available: lok, reason: "Not ready on this planet" }, mission: { value: "collect_debris" } };
+                        },
+                        estimate: async (snap, signal) => {
+                            const ships = shipsOf(snap);
+                            if (!ships.length) {
+                                S.est = null;
+                                return null;
+                            }
+                            const b = { sourcePlanetId: snap.sourceId, targetSystemId: r.sid, ...(moon ? { targetMoonId: r.id } : { targetPlanetId: r.id }), ships, missionType: "collect_debris", useHighway: !!snap.highway, ...(snap.leader ? { attachLeader: true } : {}) };
+                            let e = null;
+                            try {
+                                e = await NL.transportPost("POST /fleet/fuel-estimate", null, b, signal);
+                            }
+                            catch (err) {
+                                e = null;
+                            }
+                            S.est = e;
+                            return e ? { fuel: n0(e.fuelCost), travelSec: n0(e.travelTime), hydrogenAvailable: e.hydrogenAvailable } : null;
+                        },
+                        check: (snap) => {
+                            const out = [], lv = researchLv("salvage_operations");
+                            if (lv != null && lv <= 0)
+                                out.push({ text: "Salvage Operations research is required.", level: "red" });
+                            if (!shipsOf(snap).length && S.fleet.length)
+                                out.push({ text: "Include at least one compatible cargo ship.", level: "red" });
+                            if (S.est && S.est.inRange === false)
+                                out.push({ text: "Out of range.", level: "red" });
+                            return out;
+                        },
+                        infoRows: () => [["Salvage Target", NL.h("span", null, tName(r, moon), (moon ? " (moon)" : "") + (r.owner ? " \u00B7 " + r.owner : "") + (r.address ? " \u00B7 " + r.address : ""))], ["Note", NL.h("span", { class: "nl2-atk-note", style: "white-space:normal;min-width:0;flex:1 1 auto" }, SALV_HINT)]],
+                        send: async (snap) => {
+                            const body = { useHighway: !!snap.highway, sourcePlanetId: snap.sourceId, target: { type: moon ? "moon" : "planet", id: r.id }, ships: shipsOf(snap), ...(snap.leader ? { attachLeader: true } : {}) };
+                            let j = null;
+                            try {
+                                j = await NL.transportPost("POST /fleet/collect-debris", null, body);
+                            }
+                            catch (e) {
+                                return { ok: false, message: (e && e.message) || "The game refused the launch." };
+                            }
+                            const mid = j && ((j.mission && j.mission.id) || j.missionId);
+                            if (!(NL.fdSlots && NL.slots))
+                                setTimeout(() => { if (NL.fdData && NL.data)
+                                    NL.data.need("missions", { since: Date.now() });
+                                else
+                                    get("/api/fleet/missions"); }, 1000);
+                            return { ok: true, message: (j && j.message) || "Salvage fleet sent.", missionId: mid };
+                        },
+                        attackBar: { ...(moon ? { moonId: r.id } : { planetId: r.id }), want: "after" },
+                    };
+                    await NL.fleet.open(o2);
+                }
                 NL.flSalvageOpen = async (btn, r, o) => {
+                    if (NL.salvShared && NL.fleet)
+                        return salvShared(btn, r, o);
                     if (openDlg)
                         return;
                     const near = ((o && o.near) || []).map((m) => +m.id), moon = r.kind === "moon";
@@ -36586,6 +36693,7 @@ nxtSnap | 92_gl_task_data | retired
     {
         NL.tplStore = true;
         NL.tplTab = true;
+        NL.tplEdit2 = true;
         (function fleetTemplates() {
             if (!NL.tplStore)
                 return;
@@ -36620,6 +36728,8 @@ nxtSnap | 92_gl_task_data | retired
                     return NL.genType ? NL.genType(...String(p[1] || "").split(" ")) : cap1(p[1]);
                 if (s === "mine:all")
                     return "Mining";
+                if (NL.tplEdit2 && p[0] === "mine" && p[1])
+                    return "Mining " + cap1(p[1]);
                 return s;
             }
             const isMining = (scope) => /^mine:/.test(String(scope));
@@ -36799,7 +36909,10 @@ nxtSnap | 92_gl_task_data | retired
                 return V.defs || [];
             }
             const shipName = (k) => ((V.defs || []).find((x) => x.key === k) || {}).name || load().names[k] || k;
-            const shipsText = (t) => { const e = Object.entries(t.ships); return e.length ? e.map(([k, n]) => fmt(n) + " " + shipName(k)).join(", ") : "\u2014"; };
+            const dec2 = (n) => (Math.round(num(n) * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+            const shipsText = (t) => { const e = Object.entries(t.ships), m = NL.tplEdit2 && isMining(t.scope); return e.length ? e.map(([k, n]) => (m ? dec2(n) : fmt(n)) + " " + shipName(k)).join(", ") : "\u2014"; };
+            const autoName = (scope) => { const f = featureOf(scope), c = scopeLabel(scope), w = f ? f.label.split(" ")[0].replace(/s$/i, "").toLowerCase() : ""; return (!f || c.toLowerCase().startsWith(w) ? c : f.label + " " + c).slice(0, MAX_NAME); };
+            const inPlace = () => !!(NL.tplEdit2 && V.edit && V.edit.id);
             const when = (ms) => (ms ? NL.ago(Math.max(0, Math.round((Date.now() - ms) / 1000))) : "\u2014");
             function build() {
                 const el = V.el;
@@ -36815,8 +36928,9 @@ nxtSnap | 92_gl_task_data | retired
                 V.newBtn = nb;
                 V.bar = NL.h("div", { class: "nl2-tpl-bar" }, NL.h("span", { class: "nl2-tpl-ctl" }, feat, q), nb);
                 V.edBox = NL.h("div", { class: "nl2-tpl-edbox" });
+                V.edTop = NL.h("div", { class: "nl2-tpl-edtop" }, V.edBox);
                 const host = NL.h("div", { class: "nl2-tpl-host" });
-                el.append(NL.h("div", { class: "nxs-wrap nl2-tpl" }, V.bar, V.edBox, host));
+                el.append(NL.h("div", { class: "nxs-wrap nl2-tpl" }, V.bar, V.edTop, host));
                 V.t = NL.table.mount(host, {
                     id: "fl-tpl",
                     cols: [
@@ -36826,7 +36940,12 @@ nxtSnap | 92_gl_task_data | retired
                         { k: "used", l: "Last used", w: 150 },
                     ],
                     actions: { w: 84, list: [
-                            { k: "edit", label: "Edit", run: (r) => { V.del = ""; openEditor(r.key); } },
+                            { k: "edit", label: (r) => (NL.tplEdit2 && V.edit && V.edit.id === r.key ? "Cancel" : "Edit"), cls: (r) => (NL.tplEdit2 && V.edit && V.edit.id === r.key ? "nl2-t-b-bad" : ""), run: (r) => { V.del = ""; if (NL.tplEdit2 && V.edit && V.edit.id === r.key) {
+                                    V.edit = null;
+                                    paint();
+                                }
+                                else
+                                    openEditor(r.key); } },
                             { k: "del", label: (r) => (V.del === r.key ? "Confirm" : "Delete"), cls: (r) => (V.del === r.key ? "nl2-t-b-bad" : ""), tip: (r) => (V.del === r.key ? "Click again to delete " + r.name : ""), run: (r) => delClick(r.key) },
                         ] },
                     empty: () => (load().list.length ? "No templates match." : "No templates yet. New template makes one; a launch dialog makes one too the first time it opens."),
@@ -36843,7 +36962,10 @@ nxtSnap | 92_gl_task_data | retired
                     NL.tip && NL.tip(V.newBtn, V.newBtn.disabled ? MAX_N + " templates is the most" : "");
                 }
                 const rows = d.list.filter((t) => (!V.feat || (featureOf(t.scope) || {}).k === V.feat) && (!q || (t.name + " " + scopeLabel(t.scope)).toLowerCase().includes(q)));
-                const row = (t) => ({ key: t.id, name: t.name, vals: { name: t.name, scope: scopeLabel(t.scope), ships: shipsText(t), used: when(t.used) }, sortVals: { used: t.used || 0 }, tips: t.used ? { used: NL.clock(t.used) } : {} });
+                const ed = inPlace() ? V.edit.id : null;
+                const row = (t) => ({ key: t.id, name: t.name, vals: { name: t.name, scope: scopeLabel(t.scope), ships: shipsText(t), used: when(t.used) }, sortVals: { used: t.used || 0 }, tips: t.used ? { used: NL.clock(t.used) } : {}, ...(ed ? { open: t.id === ed, detail: t.id === ed ? V.edBox : null, cls: t.id === ed ? "nl2-tpl-on" : "" } : { open: false }) });
+                if (!ed && V.edTop && V.edBox.parentNode !== V.edTop)
+                    V.edTop.append(V.edBox);
                 const secs = FEATURES.map((f) => ({ id: f.k, label: f.label + " (" + rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).length + ")", rows: rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).map(row) }))
                     .concat([{ id: "other", label: "Other", rows: rows.filter((t) => !featureOf(t.scope)).map(row) }]).filter((s) => s.rows.length);
                 V.t.update(secs);
@@ -36877,17 +36999,18 @@ nxtSnap | 92_gl_task_data | retired
                 const e = V.edit, f = FEATURES.find((x) => x.k === e.feat) || FEATURES[0];
                 const cats = [...new Set(f.scopes.concat(list().map((t) => t.scope).filter((s) => f.re.test(s))).concat(f.re.test(e.scope) ? [e.scope] : []))];
                 const mine = isMining(e.scope), defs = V.defs || [];
+                const nameRow = "<span class=\"nxs-dim\">Name</span><input class=\"nxs-in\" data-tpln maxlength=\"" + MAX_NAME + "\" value=\"" + esc(e.name) + "\">";
+                const scopeRow = "<span class=\"nxs-dim\">Scope</span><span class=\"nl2-tpl-ctl\"><select class=\"nxs-sel\" data-tplef>" + FEATURES.map((x) => "<option value=\"" + x.k + "\"" + (x.k === f.k ? " selected" : "") + ">" + esc(x.label) + "</option>").join("") + "</select>"
+                    + (cats.length ? "<select class=\"nxs-sel\" data-tplec>" + cats.map((s) => "<option value=\"" + esc(s) + "\"" + (s === e.scope ? " selected" : "") + ">" + esc(scopeLabel(s)) + "</option>").join("") + "</select>" : "<span class=\"nxs-dim\">No " + esc(f.label) + " categories seen yet</span>") + "</span>";
                 box.innerHTML = "<div class=\"nl2-tpl-ed\" data-tpled>"
-                    + "<div class=\"nl2-tpl-g\"><span class=\"nxs-dim\">Name</span><input class=\"nxs-in\" data-tpln maxlength=\"" + MAX_NAME + "\" value=\"" + esc(e.name) + "\">"
-                    + "<span class=\"nxs-dim\">Scope</span><span class=\"nl2-tpl-ctl\"><select class=\"nxs-sel\" data-tplef>" + FEATURES.map((x) => "<option value=\"" + x.k + "\"" + (x.k === f.k ? " selected" : "") + ">" + esc(x.label) + "</option>").join("") + "</select>"
-                    + (cats.length ? "<select class=\"nxs-sel\" data-tplec>" + cats.map((s) => "<option value=\"" + esc(s) + "\"" + (s === e.scope ? " selected" : "") + ">" + esc(scopeLabel(s)) + "</option>").join("") + "</select>" : "<span class=\"nxs-dim\">No " + esc(f.label) + " categories seen yet</span>") + "</span></div>"
+                    + "<div class=\"nl2-tpl-g\">" + (NL.tplEdit2 ? scopeRow + nameRow : nameRow + scopeRow) + "</div>"
                     + "<div class=\"nl2-tpl-note\">" + (mine ? "Escorts per mining ship (decimals): the Mining dialog scales them by the miners sent." : "Every ship type is listed, not just what is home.") + "</div>"
                     + "<div class=\"nl2-tpl-ships\">" + (defs.length ? defs.map((x) => { const v = e.ships[x.key]; return "<label class=\"nl2-tpl-ship\"><span>" + esc(x.name) + "</span><input class=\"nxs-in\" inputmode=\"decimal\" data-tpls=\"" + esc(x.key) + "\" placeholder=\"\u2013\" value=\"" + (v > 0 ? (mine ? v : fmt(v)) : "") + "\"></label>"; }).join("") : "<span class=\"nxs-dim\">Loading ship types\u2026</span>") + "</div>"
-                    + "<div class=\"nl2-tpl-foot\"><span class=\"nl2-tpl-msg\" data-tplmsg></span><button type=\"button\" class=\"nxs-btn\" data-tplcancel>Cancel</button> <button type=\"button\" class=\"nxs-btn nl2-c-ok\" data-tplsave>Save</button></div></div>";
+                    + "<div class=\"nl2-tpl-foot\"><span class=\"nl2-tpl-msg\" data-tplmsg></span><button type=\"button\" class=\"nxs-btn" + (NL.tplEdit2 ? " nl2-c-red" : "") + "\" data-tplcancel>Cancel</button> <button type=\"button\" class=\"nxs-btn nl2-c-ok\" data-tplsave>Save</button></div></div>";
             }
             function openEditor(id) {
                 const t = id ? get(id) : null, scope = t ? t.scope : "wh:c4", f = featureOf(scope) || FEATURES[0];
-                V.edit = { id: t ? t.id : null, name: t ? t.name : "", scope, feat: f.k, ships: { ...(t ? t.ships : {}) } };
+                V.edit = { id: t ? t.id : null, name: t ? t.name : (NL.tplEdit2 ? autoName(scope) : ""), auto: !t && !!NL.tplEdit2, scope, feat: f.k, ships: { ...(t ? t.ships : {}) } };
                 paint();
                 if (!V.defs)
                     shipDefs().then(() => { if (V.edit) {
@@ -36930,7 +37053,7 @@ nxtSnap | 92_gl_task_data | retired
                     say("Pick a scope.");
                     return;
                 }
-                const name = String(e2.name || "").trim() || scopeLabel(e2.scope) + " Template";
+                const name = String(e2.name || "").trim() || (NL.tplEdit2 ? autoName(e2.scope) : scopeLabel(e2.scope) + " Template");
                 const t = e2.id ? update(e2.id, { name, scope: e2.scope, ships: e2.ships }) : add({ name, scope: e2.scope, ships: e2.ships });
                 if (!t) {
                     say(MAX_N + " templates is the most.");
@@ -36949,12 +37072,16 @@ nxtSnap | 92_gl_task_data | retired
                     V.edit.feat = f.k;
                     const cats = f.scopes.concat(list().map((x) => x.scope).filter((s) => f.re.test(s)));
                     V.edit.scope = cats[0] || "";
+                    if (V.edit.auto)
+                        V.edit.name = autoName(V.edit.scope);
                     paintEditor();
                     return;
                 }
                 if (t.hasAttribute("data-tplec")) {
                     readEditor();
                     V.edit.scope = t.value;
+                    if (V.edit.auto)
+                        V.edit.name = autoName(V.edit.scope);
                     paintEditor();
                     return;
                 }
@@ -36978,6 +37105,8 @@ nxtSnap | 92_gl_task_data | retired
                         edClick(e); });
                     el.addEventListener("change", (e) => { if (V.edBox && V.edBox.contains(e.target))
                         edChange(e); });
+                    el.addEventListener("input", (e) => { if (V.edit && e.target && e.target.hasAttribute && e.target.hasAttribute("data-tpln"))
+                        V.edit.auto = false; });
                     window.addEventListener("nexus:templates", onSaved);
                 }
                 paint();
@@ -36996,7 +37125,9 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-tpl-ship{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid rgba(120,200,255,.06)}
     .nl2-tpl-ship input{width:84px;text-align:center}
     .nl2-tpl-foot{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
-    .nl2-tpl-msg{margin-right:auto;font-size:13px}`);
+    .nl2-tpl-msg{margin-right:auto;font-size:13px}
+    table.nl2-t-tbl>tbody>tr.nl2-tpl-on>td{background:rgba(56,189,248,.08)}
+    table.nl2-t-tbl tr.nl2-t-det .nl2-tpl-ed{margin:0}`);
         })();
     }
     {
@@ -55884,6 +56015,7 @@ table.nl2-t-tbl tr>td.nl2-t-z,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-z{color:var(
             const planetLink = (name, o) => {
                 if (!name)
                     return document.createTextNode("\u2014");
+                css();
                 const lab = (o && o.label) || name;
                 const go = (e, fn) => { e.preventDefault(); e.stopPropagation(); fn(); };
                 if (o && o.own === false) {
