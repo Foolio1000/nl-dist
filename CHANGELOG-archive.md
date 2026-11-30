@@ -1,5 +1,18 @@
 # Release notes archive
 
+## v0.5.168 · Nov 27, 2026
+
+**🏗 Buildings**
+- The Buildings table has its own look: no stripes, no tint on rows that are building or queued, and the Building / Queued pill spans all five resource columns (BU-051)
+
+**⚙ Behind the scenes**
+- A new build check keeps every game read, timer and storage write going through one shared place, so new features can't add hidden background work (GL-467)
+- The rules for what the script keeps in memory are written down in one place (GL-458), and the list of the script's timers is now generated from the code (GL-345)
+
+**🐞 Fixes**
+- The Buildings Energy column, its RSS per energy hover and the cheapest-energy highlight work again after the 26 Nov game update (BU-050)
+- The memory clean-up's console message now says it removed our own sim results, not the game's (GL-466)
+
 ## v0.5.167 · Nov 27, 2026
 
 **⚙ Speed and memory**

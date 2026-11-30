@@ -2,6 +2,19 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.188 · Nov 30, 2026
+
+**🚀 Fleet templates**
+- New Fleet > Templates tab: save fleets as named templates and manage them in one place. Your old templates carry over (FL-652, FL-653)
+- PVE launch dialogs and the Mining dialog pick from the same named templates instead of Template A/B and Copy (FL-654)
+
+**🐛 Fixes**
+- The countdown bar on the game's spy and salvage dialogs only shows once the game names the target, so it never guesses from the dialog's text (FL-592)
+- When the fuel room trims a collection's hydrogen cargo, the transports are fitted again to what's actually carried, so you no longer send one too many (FL-593)
+
+**🎨 Look and feel**
+- Fleet tab tables drop the alternating row stripes and highlight the row under your mouse instead (FL-650)
+
 ## v0.5.187 · Nov 30, 2026
 
 **🐛 Fixes**
@@ -340,16 +353,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🐞 Fixes**
 - On NF2, building energy shows in the Energy column again instead of Effect, along with the RSS per energy hover and the cheapest-energy highlight (BU-052)
-
-## v0.5.168 · Nov 27, 2026
-
-**🏗 Buildings**
-- The Buildings table has its own look: no stripes, no tint on rows that are building or queued, and the Building / Queued pill spans all five resource columns (BU-051)
-
-**⚙ Behind the scenes**
-- A new build check keeps every game read, timer and storage write going through one shared place, so new features can't add hidden background work (GL-467)
-- The rules for what the script keeps in memory are written down in one place (GL-458), and the list of the script's timers is now generated from the code (GL-345)
-
-**🐞 Fixes**
-- The Buildings Energy column, its RSS per energy hover and the cheapest-energy highlight work again after the 26 Nov game update (BU-050)
-- The memory clean-up's console message now says it removed our own sim results, not the game's (GL-466)

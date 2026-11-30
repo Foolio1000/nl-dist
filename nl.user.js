@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.187
+// @version      0.5.188
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.187", features: [] };
+    const NL = window.__nl2 = { version: "0.5.188", features: [] };
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -475,6 +475,7 @@ nxsInvFilters | 90_pve | own
 nxsInvLog | 90_pve | own
 nxsInvSeen | 90_pve | own
 nxsInvTemplates | 90_pve | own
+nl2.fl-tpl.* | 69_fl_templates | own | cap=60000
 nxsLastSrc | 90_pve | own
 nxsLoadLog | 90_pve | own
 nxsLossIgnore | 90_pve | own
@@ -1610,6 +1611,10 @@ nxtSnap | 92_gl_task_data | retired
             h.amount = c;
             return true;
         };
+        NL.fleetRefitCut = true;
+        const shipSig = (st) => st.ships.map((x) => x.key + ":" + x.qty).join(",");
+        const refitCut = (st, fitFn) => { if (!NL.fleetRefitCut)
+            return false; const b = shipSig(st); fitState(st, fitFn); return shipSig(st) !== b; };
         NL.fleetInfoAfter = true;
         NL.fleetPlink = true;
         NL.fleetPlinkMoon = true;
@@ -1994,8 +1999,8 @@ nxtSnap | 92_gl_task_data | retired
                             st.est = await o.estimate(snapshot(st), new AbortController().signal).catch(() => null);
                         if (transfer)
                             trimTransfer(st, o.hydrogenReserve, true);
-                        else
-                            fuelRoom(st);
+                        else if (fuelRoom(st) && collection && refitCut(st, fitFn) && wantEst)
+                            st.est = await o.estimate(snapshot(st), new AbortController().signal).catch(() => null);
                     }
                 }
             }
@@ -2336,8 +2341,14 @@ nxtSnap | 92_gl_task_data | retired
                         st.est = r || null;
                         st.estPending = false;
                         estCtl = null;
-                        if (transfer ? trimTransfer(st, o.hydrogenReserve) : fuelRoom(st))
+                        if (transfer ? trimTransfer(st, o.hydrogenReserve) : fuelRoom(st)) {
+                            if (!transfer && collection && refitCut(st, fitFn)) {
+                                draw();
+                                reEstimate();
+                                return;
+                            }
                             draw();
+                        }
                         else
                             refresh();
                     }, 300);
@@ -2494,7 +2505,16 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         else if (NL.fleetFuelRoom) {
                             next.est = est;
-                            fuelRoom(next);
+                            if (fuelRoom(next) && collection && refitCut(next, fitFn) && wantEst) {
+                                try {
+                                    est = next.est = await o.estimate(snapshot(next), new AbortController().signal);
+                                }
+                                catch (e) {
+                                    est = next.est = null;
+                                }
+                                if (!open)
+                                    return false;
+                            }
                         }
                         if (NL.fleetCombat && o.lastSource)
                             NL.storeSet("nl2-fleet-src:" + o.lastSource, String(id));
@@ -27647,7 +27667,7 @@ nxtSnap | 92_gl_task_data | retired
       ${D} table.nl2-spt-t{font:500 14px Rajdhani,"Exo 2",sans-serif;font-variant-numeric:tabular-nums;--nl2-rowh:30px}
       ${D} table.nl2-spt-t th{height:24px;text-align:left;font-size:12px;font-weight:600;color:#94a3b8;padding:0 10px;border-bottom:1px solid #19526b}
       ${D} table.nl2-spt-t td{text-align:left;padding:0 10px;border-bottom:1px solid rgba(255,255,255,.06);color:var(--text-primary,#e2e8f0)}
-      ${D} table.nl2-spt-t tbody tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+      
       ${D} table.nl2-spt-t td img{width:20px;height:20px;vertical-align:middle;margin-right:6px}
       ${D} table.nl2-spt-t td.nl2-spt-grp{color:#7dd3fc;font-weight:600}
       ${D} table.nl2-spt-t td.nl2-spt-up{color:#4ade80;font-weight:600}
@@ -29544,7 +29564,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-ftr th,.nl2-ftr td{padding:5px 9px;border-bottom:1px solid rgba(120,200,255,.1);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .nl2-ftr th{color:#8fb3d9;font-weight:600;font-size:12px;cursor:pointer}.nl2-ftr th.nl2-ftr-nos{cursor:default}
       .nl2-ftr th + th,.nl2-ftr td + td{border-left:1px solid rgba(120,200,255,.1)}
-      .nl2-ftr tbody tr:nth-child(even) td{background:rgba(255,255,255,.035)}
+      ${NL.flZebra === true ? ".nl2-ftr tbody tr:nth-child(even) td{background:rgba(255,255,255,.035)}" : ""}  
       .nl2-ftr .nl2-ftr-r{text-align:right}
       ${NL.fl174 ? ".nl2-ftr .nl2-ftr-box .nl2-ftr-r{text-align:left}.nl2-ftr .nl2-ftr-cov{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}" : ""}
       .nl2-ftr a.nl2-ftr-l{color:#7fd4ff;text-decoration:none;cursor:pointer}.nl2-ftr a.nl2-ftr-l:hover{text-decoration:underline}
@@ -31704,6 +31724,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.salvHwOff = true;
         NL.salvHwRes = true;
         NL.salvGreyOff = true;
+        NL.atkBarNoGuess = true;
         NL.salvGo = true;
         NL.salvRelWhite = true;
         NL.atkRows = true;
@@ -32290,6 +32311,12 @@ nxtSnap | 92_gl_task_data | retired
                     let bar = modal.querySelector(".nl2-atkbar");
                     if (!bar) {
                         const nm = modal.querySelector(".spy-target-info strong");
+                        if (NL.atkBarNoGuess && !(nm && nm.textContent.trim())) {
+                            modal.nl2AbNm = (modal.nl2AbNm || 0) + 1;
+                            if (modal.nl2AbNm <= 20)
+                                setTimeout(() => gameAtkBar(modal), 500);
+                            return;
+                        }
                         bar = NL.h("div", { class: "nl2-atkbar", hidden: "" });
                         bar.nl2Ab = NL.atkCountdown(bar, { text: nm && nm.textContent.trim() ? nm.textContent.trim() : modal.textContent }, { travel: () => travelOf(modal), want: /Pre-position/i.test(title) && !NL.salvRelWhite ? "after" : null });
                     }
@@ -33524,7 +33551,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-pbr-table th .game-resource-icon{width:18px;height:18px;vertical-align:-4px}
       .nl2-pbr-table td{font:500 15px Rajdhani,"Exo 2",sans-serif;color:#d9e6f7;padding:0 8px;height:34px;box-sizing:border-box;border-bottom:1px solid rgba(120,200,255,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-variant-numeric:tabular-nums}
       .nl2-pbr-table td + td,.nl2-pbr-table th + th{border-left:1px solid rgba(120,200,255,.1)}
-      .nl2-pbr-table tbody tr:nth-child(even){background:rgb(15,27,46)}
+      
       .nl2-pbr-table tr.nl2-pbr-new td{background:rgba(56,189,248,.07)}
       .nl2-pbr-table tr.nl2-pbr-new td:nth-child(2){font-weight:700;color:#fff}
       .nl2-pbr-table td.nl2-pbr-act{text-align:right;overflow:visible}
@@ -33965,13 +33992,14 @@ nxtSnap | 92_gl_task_data | retired
                 const TABS = [
                     { k: "mining", on: () => NL.fl164, label: "Mining", after: (n) => n.startsWith("surveys"), mount: (el) => NL.pve.mountMining(el), unmount: () => NL.pve.unmountMining() },
                     { k: "ruins", on: () => NL.fl165, label: "Ruins", after: (n, b) => b.classList.contains("nl2-fstn-tab"), mount: (el) => NL.pve.mountRuins(el), unmount: () => NL.pve.unmountRuins() },
+                    { k: "templates", on: () => NL.tplTab && NL.tplStore, label: "Templates", after: (n) => n.startsWith("xenoarchaeology"), mount: (el) => NL.tpls && NL.tpls.mount(el), unmount: () => NL.tpls && NL.tpls.unmount() },
                 ].filter((t) => t.on());
                 if (!TABS.length)
                     return;
                 NL.css("fl-pve-tabs2", `
       .fleet-page[data-nl2-fpx] > .fleet-tab-content > :not(.nl2-fpx){display:none!important}
       .fleet-page .nl2-fpx{display:none}
-      .fleet-page[data-nl2-fpx="mining"] .nl2-fpx[data-k="mining"],.fleet-page[data-nl2-fpx="ruins"] .nl2-fpx[data-k="ruins"]{display:block}
+      .fleet-page[data-nl2-fpx="mining"] .nl2-fpx[data-k="mining"],.fleet-page[data-nl2-fpx="ruins"] .nl2-fpx[data-k="ruins"],.fleet-page[data-nl2-fpx="templates"] .nl2-fpx[data-k="templates"]{display:block}
       .fleet-page[data-nl2-fpx] .fleet-command-navigation .fleet-tab.active:not(.nl2-fpx-tab){color:rgb(241,246,255)!important;background:rgba(8,16,32,.94)!important;border-color:rgb(25,82,107)!important;box-shadow:none!important;font-weight:600!important}
       .fleet-page .fleet-command-navigation .fleet-tab.nl2-fpx-tab.active{color:rgb(140,220,255)!important;background:rgba(126,212,255,.16)!important;border-color:rgb(92,217,246)!important;box-shadow:inset 0 -2px 0 rgb(92,217,246)!important;font-weight:700!important}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-wrap{margin:0}
@@ -34436,7 +34464,7 @@ nxtSnap | 92_gl_task_data | retired
       ${T} th{${HEAD};cursor:pointer;user-select:none}
       ${T} th:last-child{cursor:default}
       .nl2-ru3-table .nl2-mt-ar{color:#7fd4ff}
-      .nl2-ru3-table tbody tr:nth-child(even){background:rgb(15,27,46)}
+      
       .nl2-ru3-table td + td,.nl2-ru3-table th + th{border-left:1px solid rgba(120,200,255,.1)}
       .nl2-ru3-c1{width:auto}.nl2-ru3-c2{width:160px}.nl2-ru3-c3{width:110px}.nl2-ru3-c4{width:112px}
       .nl2-ru3 .nxs-ruinpg{margin-right:0}`);
@@ -34505,7 +34533,7 @@ nxtSnap | 92_gl_task_data | retired
       .nxs-table:is(.nl2-mt3-table,.nl2-sv3-table) :is(th,td):last-child{width:112px}
       :is(.nl2-mt3-table,.nl2-sv3-table) th:last-child{cursor:default}
       :is(.nl2-mt3-table,.nl2-sv3-table) .nl2-mt-ar{color:#7fd4ff}
-      :is(.nl2-mt3-table,.nl2-sv3-table) tbody tr:nth-child(even){background:rgb(15,27,46)}
+      ${NL.flZebra === true ? ":is(.nl2-mt3-table,.nl2-sv3-table) tbody tr:nth-child(even){background:rgb(15,27,46)}" : ""}
       :is(.nl2-mt3-table,.nl2-sv3-table) td + td,:is(.nl2-mt3-table,.nl2-sv3-table) th + th{border-left:1px solid rgba(120,200,255,.1)}
       .nl2-mt3-c1{width:170px}.nl2-mt3-c2{width:110px}.nl2-mt3-c3{width:100px}.nl2-mt3-c4{width:120px}.nl2-mt3-c5{width:120px}.nl2-mt3-c6{width:auto}.nl2-mt3-c7{width:112px}
       .nl2-mt3-table .nxs-pill{display:inline-block;width:46px;text-align:center;box-sizing:border-box;line-height:20px}
@@ -36554,6 +36582,422 @@ nxtSnap | 92_gl_task_data | retired
                 }
             },
         });
+    }
+    {
+        NL.tplStore = true;
+        NL.tplTab = true;
+        (function fleetTemplates() {
+            if (!NL.tplStore)
+                return;
+            const OLD = "nxsInvTemplates", MAX_N = 200, MAX_NAME = 40;
+            const T = NL.store("fl-tpl.");
+            const num = (v) => { const n = Number(String(v == null ? "" : v).replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
+            const cap1 = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
+            const EXP = { dead: "Dead Zone", rift: "Rift" }, ZONE = { sentinel: "Sentinel space", open: "Open space", dead: "Dead space" };
+            const FEATURES = [
+                { k: "inv", label: "Investigate", re: /^(sentinel|open|dead)$/, scopes: ["sentinel", "open", "dead"] },
+                { k: "pc", label: "Pirate camps", re: /^pc:/, scopes: ["pc:raider", "pc:scavenger", "pc:marauder", "pc:dread"] },
+                { k: "wh", label: "Wormholes", re: /^wh:/, scopes: ["wh:c1", "wh:c2", "wh:c3", "wh:c4"] },
+                { k: "pt", label: "Patrols", re: /^pt:/, scopes: ["pt:salvage"] },
+                { k: "ex", label: "Expeditions", re: /^ex:/, scopes: ["dead", "rift"].flatMap((z) => [1, 2, 3, 4].map((d) => "ex:" + z + ":" + d)) },
+                { k: "gen", label: "Genesis", re: /^gen:/, scopes: [] },
+                { k: "mine", label: "Mining", re: /^mine:/, scopes: ["mine:all"] },
+            ];
+            const featureOf = (scope) => FEATURES.find((f) => f.re.test(String(scope))) || null;
+            function scopeLabel(scope) {
+                const s = String(scope || ""), p = s.split(":");
+                if (ZONE[s])
+                    return ZONE[s];
+                if (p[0] === "pc")
+                    return cap1(p[1]) + " camp";
+                if (p[0] === "wh")
+                    return String(p[1] || "").toUpperCase();
+                if (s === "pt:salvage")
+                    return "Salvage patrol";
+                if (p[0] === "ex")
+                    return (EXP[p[1]] || cap1(p[1])) + " depth " + p[2];
+                if (p[0] === "gen")
+                    return NL.genType ? NL.genType(...String(p[1] || "").split(" ")) : cap1(p[1]);
+                if (s === "mine:all")
+                    return "Mining";
+                return s;
+            }
+            const isMining = (scope) => /^mine:/.test(String(scope));
+            const cleanShips = (o, dec) => { const out = {}; for (const [k, v] of Object.entries(o || {})) {
+                const n = dec ? Math.round(num(v) * 100) / 100 : Math.floor(num(v));
+                if (n > 0)
+                    out[k] = n;
+            } return out; };
+            const newId = () => "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+            let D = null;
+            function migrate() {
+                const d = { v: 1, list: [], last: {}, names: {}, mig: { at: Date.now(), from: OLD, n: 0 } };
+                let old = null;
+                try {
+                    old = JSON.parse(localStorage.getItem(OLD) || "null");
+                }
+                catch (e) {
+                    old = null;
+                }
+                if (!old || typeof old !== "object")
+                    return d;
+                for (const k of Object.keys(old)) {
+                    if (k === "names" || k === "sel" || k.startsWith("B~") || !old[k] || typeof old[k] !== "object")
+                        continue;
+                    const lab = scopeLabel(k), ids = {};
+                    for (const [slot, src] of [["A", old[k]], ["B", old["B~" + k]]]) {
+                        const ships = cleanShips(src, isMining(k));
+                        if (!Object.keys(ships).length || d.list.length >= MAX_N)
+                            continue;
+                        const t = { id: newId(), name: (lab + " Template " + slot).slice(0, MAX_NAME), scope: k, ships, used: 0 };
+                        d.list.push(t);
+                        ids[slot] = t.id;
+                    }
+                    const pick = old.sel && old.sel[k] === "B" ? ids.B || ids.A : ids.A || ids.B;
+                    if (pick)
+                        d.last[k] = pick;
+                }
+                const used = new Set(d.list.flatMap((t) => Object.keys(t.ships)));
+                for (const [k, v] of Object.entries(old.names || {}))
+                    if (used.has(k) && typeof v === "string")
+                        d.names[k] = v;
+                d.mig.n = d.list.length;
+                return d;
+            }
+            function load() {
+                if (D)
+                    return D;
+                const s = T.get("v", null);
+                if (s && s.v === 1 && Array.isArray(s.list)) {
+                    D = s;
+                    D.last = D.last || {};
+                    D.names = D.names || {};
+                    return D;
+                }
+                D = migrate();
+                save();
+                return D;
+            }
+            function save() {
+                if (!D)
+                    return false;
+                const used = new Set(D.list.flatMap((t) => Object.keys(t.ships || {})));
+                for (const k of Object.keys(D.names))
+                    if (!used.has(k))
+                        delete D.names[k];
+                const ok = T.set("v", D);
+                try {
+                    window.dispatchEvent(new CustomEvent("nexus:templates"));
+                }
+                catch (e) { }
+                return ok;
+            }
+            const get = (id) => load().list.find((t) => t.id === id) || null;
+            const list = (scope) => load().list.filter((t) => scope == null || t.scope === scope);
+            function add(o) {
+                const d = load();
+                if (d.list.length >= MAX_N)
+                    return null;
+                const scope = String(o.scope || ""), t = { id: newId(), name: String(o.name || scopeLabel(scope) + " Template").trim().slice(0, MAX_NAME) || "Template", scope, ships: cleanShips(o.ships, isMining(scope)), used: 0 };
+                d.list.push(t);
+                save();
+                return t;
+            }
+            function update(id, p) {
+                const t = get(id);
+                if (!t)
+                    return null;
+                if (p.name != null)
+                    t.name = String(p.name).trim().slice(0, MAX_NAME) || t.name;
+                if (p.scope != null && p.scope !== t.scope) {
+                    if (D.last[t.scope] === id)
+                        delete D.last[t.scope];
+                    t.scope = String(p.scope);
+                }
+                if (p.ships)
+                    t.ships = cleanShips(p.ships, isMining(t.scope));
+                save();
+                return t;
+            }
+            function remove(id) {
+                const d = load(), i = d.list.findIndex((t) => t.id === id);
+                if (i < 0)
+                    return false;
+                const [t] = d.list.splice(i, 1);
+                if (d.last[t.scope] === id)
+                    delete d.last[t.scope];
+                save();
+                return true;
+            }
+            function cur(scope) {
+                const d = load(), l = list(scope);
+                let t = l.find((x) => x.id === d.last[scope]) || l[0];
+                if (!t) {
+                    t = add({ scope, name: scopeLabel(scope) + " Template A", ships: {} });
+                    if (!t)
+                        return { id: null, name: "", scope, ships: {} };
+                }
+                if (d.last[scope] !== t.id) {
+                    d.last[scope] = t.id;
+                    save();
+                }
+                return t;
+            }
+            function select(scope, id) { const d = load(); if (!get(id))
+                return false; if (d.last[scope] !== id) {
+                d.last[scope] = id;
+                save();
+            } return true; }
+            function touch(scope) { const t = cur(scope); if (t && t.id) {
+                t.used = Date.now();
+                save();
+            } }
+            function setNames(rows) { const d = load(); let ch = false; for (const r of rows || [])
+                if (r && r.key && r.name && d.names[r.key] !== r.name) {
+                    d.names[r.key] = String(r.name);
+                    ch = true;
+                } if (ch)
+                save(); }
+            function picker(scope, onChange) {
+                const s = NL.h("select", { class: "nxs-sel nl2-tpl-pick", "data-nl2-tplpick": scope });
+                const fill = () => { const c = cur(scope); s.textContent = ""; for (const t of list(scope))
+                    s.append(NL.h("option", { value: t.id, ...(t.id === c.id ? { selected: "" } : {}) }, t.name)); };
+                fill();
+                s.addEventListener("change", () => { if (select(scope, s.value) && onChange)
+                    onChange(get(s.value)); });
+                s.refresh = fill;
+                return s;
+            }
+            NL.tpls = { load, save, list, get, add, update, remove, cur, select, touch, setNames, picker, scopeLabel, featureOf, isMining, FEATURES, MAX_N, MAX_NAME, names: () => load().names };
+            const esc = NL.esc, fmt = (n) => (NL.fmt ? NL.fmt(n) : String(n));
+            const V = { el: null, feat: "", q: "", edit: null, del: "", defs: null, t: null, edBox: null, bar: null };
+            async function shipDefs() {
+                if (V.defs)
+                    return V.defs;
+                const out = new Map();
+                try {
+                    const ps = await NL.getJson("/api/planets"), arr = Array.isArray(ps) ? ps : (ps && (ps.planets || ps.data)) || [];
+                    if (arr[0] && arr[0].id != null) {
+                        const y = await NL.getJson("/api/planets/" + arr[0].id + "/shipyard"), ships = (y && (y.ships || y.shipDefinitions || y.data)) || [];
+                        for (const x of ships) {
+                            const k = x.key || (x.definition && x.definition.key), n = x.name || (x.definition && x.definition.name);
+                            if (k && !out.has(k))
+                                out.set(k, n || k);
+                        }
+                    }
+                }
+                catch (e) { }
+                for (const [k, n] of Object.entries(load().names))
+                    if (!out.has(k))
+                        out.set(k, n);
+                for (const t of list())
+                    for (const k of Object.keys(t.ships))
+                        if (!out.has(k))
+                            out.set(k, k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()));
+                if (out.size)
+                    V.defs = [...out].map(([key, name]) => ({ key, name }));
+                return V.defs || [];
+            }
+            const shipName = (k) => ((V.defs || []).find((x) => x.key === k) || {}).name || load().names[k] || k;
+            const shipsText = (t) => { const e = Object.entries(t.ships); return e.length ? e.map(([k, n]) => fmt(n) + " " + shipName(k)).join(", ") : "\u2014"; };
+            const when = (ms) => (ms ? NL.ago(Math.max(0, Math.round((Date.now() - ms) / 1000))) : "\u2014");
+            function build() {
+                const el = V.el;
+                el.replaceChildren();
+                const feat = NL.h("select", { class: "nxs-sel", "data-tplfeat": "" }, NL.h("option", { value: "" }, "All features"), ...FEATURES.map((f) => NL.h("option", { value: f.k }, f.label)));
+                feat.value = V.feat;
+                feat.addEventListener("change", () => { V.feat = feat.value; paint(); });
+                const q = NL.h("input", { class: "nxs-in", type: "search", "data-tplq": "", placeholder: "Search templates" });
+                q.value = V.q;
+                q.addEventListener("input", () => { V.q = q.value; paint(); });
+                const nb = NL.h("button", { type: "button", class: "nxs-btn nl2-c-ok", "data-tplnew": "" }, "New template");
+                nb.addEventListener("click", () => { V.del = ""; openEditor(null); });
+                V.newBtn = nb;
+                V.bar = NL.h("div", { class: "nl2-tpl-bar" }, NL.h("span", { class: "nl2-tpl-ctl" }, feat, q), nb);
+                V.edBox = NL.h("div", { class: "nl2-tpl-edbox" });
+                const host = NL.h("div", { class: "nl2-tpl-host" });
+                el.append(NL.h("div", { class: "nxs-wrap nl2-tpl" }, V.bar, V.edBox, host));
+                V.t = NL.table.mount(host, {
+                    id: "fl-tpl",
+                    cols: [
+                        { k: "name", l: "Name", w: 240, name: true },
+                        { k: "scope", l: "Scope", w: 160 },
+                        { k: "ships", l: "Ships", w: "flex" },
+                        { k: "used", l: "Last used", w: 150 },
+                    ],
+                    actions: { w: 84, list: [
+                            { k: "edit", label: "Edit", run: (r) => { V.del = ""; openEditor(r.key); } },
+                            { k: "del", label: (r) => (V.del === r.key ? "Confirm" : "Delete"), cls: (r) => (V.del === r.key ? "nl2-t-b-bad" : ""), tip: (r) => (V.del === r.key ? "Click again to delete " + r.name : ""), run: (r) => delClick(r.key) },
+                        ] },
+                    empty: () => (load().list.length ? "No templates match." : "No templates yet. New template makes one; a launch dialog makes one too the first time it opens."),
+                });
+            }
+            function paint() {
+                if (!V.el)
+                    return;
+                if (!V.t || !V.el.contains(V.bar))
+                    build();
+                const d = load(), q = V.q.trim().toLowerCase();
+                if (V.newBtn) {
+                    V.newBtn.disabled = d.list.length >= MAX_N;
+                    NL.tip && NL.tip(V.newBtn, V.newBtn.disabled ? MAX_N + " templates is the most" : "");
+                }
+                const rows = d.list.filter((t) => (!V.feat || (featureOf(t.scope) || {}).k === V.feat) && (!q || (t.name + " " + scopeLabel(t.scope)).toLowerCase().includes(q)));
+                const row = (t) => ({ key: t.id, name: t.name, vals: { name: t.name, scope: scopeLabel(t.scope), ships: shipsText(t), used: when(t.used) }, sortVals: { used: t.used || 0 }, tips: t.used ? { used: NL.clock(t.used) } : {} });
+                const secs = FEATURES.map((f) => ({ id: f.k, label: f.label + " (" + rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).length + ")", rows: rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).map(row) }))
+                    .concat([{ id: "other", label: "Other", rows: rows.filter((t) => !featureOf(t.scope)).map(row) }]).filter((s) => s.rows.length);
+                V.t.update(secs);
+                paintEditor();
+            }
+            function delClick(id) {
+                if (V.del !== id) {
+                    V.del = id;
+                    paint();
+                    clearTimeout(V.delT);
+                    V.delT = setTimeout(() => { if (V.del === id) {
+                        V.del = "";
+                        paint();
+                    } }, 5000);
+                    return;
+                }
+                V.del = "";
+                remove(id);
+                if (V.edit && V.edit.id === id)
+                    V.edit = null;
+                paint();
+            }
+            function paintEditor() {
+                const box = V.edBox;
+                if (!box)
+                    return;
+                if (!V.edit) {
+                    box.replaceChildren();
+                    return;
+                }
+                const e = V.edit, f = FEATURES.find((x) => x.k === e.feat) || FEATURES[0];
+                const cats = [...new Set(f.scopes.concat(list().map((t) => t.scope).filter((s) => f.re.test(s))).concat(f.re.test(e.scope) ? [e.scope] : []))];
+                const mine = isMining(e.scope), defs = V.defs || [];
+                box.innerHTML = "<div class=\"nl2-tpl-ed\" data-tpled>"
+                    + "<div class=\"nl2-tpl-g\"><span class=\"nxs-dim\">Name</span><input class=\"nxs-in\" data-tpln maxlength=\"" + MAX_NAME + "\" value=\"" + esc(e.name) + "\">"
+                    + "<span class=\"nxs-dim\">Scope</span><span class=\"nl2-tpl-ctl\"><select class=\"nxs-sel\" data-tplef>" + FEATURES.map((x) => "<option value=\"" + x.k + "\"" + (x.k === f.k ? " selected" : "") + ">" + esc(x.label) + "</option>").join("") + "</select>"
+                    + (cats.length ? "<select class=\"nxs-sel\" data-tplec>" + cats.map((s) => "<option value=\"" + esc(s) + "\"" + (s === e.scope ? " selected" : "") + ">" + esc(scopeLabel(s)) + "</option>").join("") + "</select>" : "<span class=\"nxs-dim\">No " + esc(f.label) + " categories seen yet</span>") + "</span></div>"
+                    + "<div class=\"nl2-tpl-note\">" + (mine ? "Escorts per mining ship (decimals): the Mining dialog scales them by the miners sent." : "Every ship type is listed, not just what is home.") + "</div>"
+                    + "<div class=\"nl2-tpl-ships\">" + (defs.length ? defs.map((x) => { const v = e.ships[x.key]; return "<label class=\"nl2-tpl-ship\"><span>" + esc(x.name) + "</span><input class=\"nxs-in\" inputmode=\"decimal\" data-tpls=\"" + esc(x.key) + "\" placeholder=\"\u2013\" value=\"" + (v > 0 ? (mine ? v : fmt(v)) : "") + "\"></label>"; }).join("") : "<span class=\"nxs-dim\">Loading ship types\u2026</span>") + "</div>"
+                    + "<div class=\"nl2-tpl-foot\"><span class=\"nl2-tpl-msg\" data-tplmsg></span><button type=\"button\" class=\"nxs-btn\" data-tplcancel>Cancel</button> <button type=\"button\" class=\"nxs-btn nl2-c-ok\" data-tplsave>Save</button></div></div>";
+            }
+            function openEditor(id) {
+                const t = id ? get(id) : null, scope = t ? t.scope : "wh:c4", f = featureOf(scope) || FEATURES[0];
+                V.edit = { id: t ? t.id : null, name: t ? t.name : "", scope, feat: f.k, ships: { ...(t ? t.ships : {}) } };
+                paint();
+                if (!V.defs)
+                    shipDefs().then(() => { if (V.edit) {
+                        readEditor();
+                        paintEditor();
+                    } });
+            }
+            function readEditor() {
+                const el = V.edBox && V.edBox.querySelector("[data-tpled]");
+                if (!el || !V.edit)
+                    return;
+                const n = el.querySelector("[data-tpln]");
+                if (n)
+                    V.edit.name = n.value;
+                for (const i of el.querySelectorAll("[data-tpls]")) {
+                    const v = num(i.value);
+                    if (v > 0)
+                        V.edit.ships[i.getAttribute("data-tpls")] = v;
+                    else
+                        delete V.edit.ships[i.getAttribute("data-tpls")];
+                }
+            }
+            function edClick(e) {
+                const b = e.target.closest && e.target.closest("button");
+                if (!b)
+                    return;
+                if (b.hasAttribute("data-tplcancel")) {
+                    V.edit = null;
+                    paint();
+                    return;
+                }
+                if (!b.hasAttribute("data-tplsave"))
+                    return;
+                readEditor();
+                const e2 = V.edit, msg = V.edBox.querySelector("[data-tplmsg]"), say = (t) => { if (msg) {
+                    msg.textContent = t;
+                    msg.className = "nl2-tpl-msg nxs-r";
+                } };
+                if (!e2.scope || !(FEATURES.find((x) => x.k === e2.feat) || {}).re.test(e2.scope)) {
+                    say("Pick a scope.");
+                    return;
+                }
+                const name = String(e2.name || "").trim() || scopeLabel(e2.scope) + " Template";
+                const t = e2.id ? update(e2.id, { name, scope: e2.scope, ships: e2.ships }) : add({ name, scope: e2.scope, ships: e2.ships });
+                if (!t) {
+                    say(MAX_N + " templates is the most.");
+                    return;
+                }
+                V.edit = null;
+                paint();
+            }
+            function edChange(e) {
+                const t = e.target;
+                if (!V.edit)
+                    return;
+                if (t.hasAttribute("data-tplef")) {
+                    readEditor();
+                    const f = FEATURES.find((x) => x.k === t.value);
+                    V.edit.feat = f.k;
+                    const cats = f.scopes.concat(list().map((x) => x.scope).filter((s) => f.re.test(s)));
+                    V.edit.scope = cats[0] || "";
+                    paintEditor();
+                    return;
+                }
+                if (t.hasAttribute("data-tplec")) {
+                    readEditor();
+                    V.edit.scope = t.value;
+                    paintEditor();
+                    return;
+                }
+                if (t.hasAttribute("data-tpls") && t.value) {
+                    const v = num(t.value);
+                    t.value = v > 0 ? (isMining(V.edit.scope) ? Math.round(v * 100) / 100 : fmt(Math.floor(v))) : "";
+                }
+            }
+            const onSaved = () => { if (V.el && V.t)
+                paint(); };
+            NL.tpls.mount = function (el) {
+                if (V.el !== el) {
+                    V.el = el;
+                    V.t = null;
+                }
+                V.edit = null;
+                V.del = "";
+                if (!el.__nlTpl) {
+                    el.__nlTpl = true;
+                    el.addEventListener("click", (e) => { if (V.edBox && V.edBox.contains(e.target))
+                        edClick(e); });
+                    el.addEventListener("change", (e) => { if (V.edBox && V.edBox.contains(e.target))
+                        edChange(e); });
+                    window.addEventListener("nexus:templates", onSaved);
+                }
+                paint();
+                shipDefs().then(() => paint());
+            };
+            NL.tpls.unmount = function () { V.edit = null; V.del = ""; };
+            NL.css("fl-templates", `
+    .nl2-tpl-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+    .nl2-tpl-ctl{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .nl2-tpl-ctl input[type=search]{width:220px}
+    .nl2-tpl-ed{border:1px solid rgba(56,189,248,.35);border-radius:8px;padding:12px;margin:0 0 12px;background:var(--bg-card,rgba(8,16,32,.98))}
+    .nl2-tpl-g{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px 12px;align-items:center;max-width:640px}
+    .nl2-tpl-g input[data-tpln]{width:280px}
+    .nl2-tpl-note{font-size:13px;color:var(--nl2-dim);margin:8px 0}
+    .nl2-tpl-ships{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px}
+    .nl2-tpl-ship{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid rgba(120,200,255,.06)}
+    .nl2-tpl-ship input{width:84px;text-align:center}
+    .nl2-tpl-foot{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
+    .nl2-tpl-msg{margin-right:auto;font-size:13px}`);
+        })();
     }
     {
         NL.flUnsupplied = true;
@@ -42605,6 +43049,7 @@ nxtSnap | 92_gl_task_data | retired
     }
     {
         NL.tplInline = true;
+        NL.pveTplList = true;
         NL.pveSlots = true;
         NL.stnFresh = true;
         NL.fl382 = true;
@@ -45250,7 +45695,22 @@ nxtSnap | 92_gl_task_data | retired
                     const sl = slotsNow();
                     return sl ? "<span class=\"" + (sl.max != null && sl.used >= sl.max ? "nxs-r" : "") + "\">" + sl.used + (sl.max != null ? " / " + sl.max : "") + "</span>" : "<span class=\"nxs-dim\">\u2014</span>";
                 }
+                const tplStore = () => !!(NL.pveTplList && NL.tpls);
+                const tplSave = (t) => (tplStore() ? NL.tpls.save() : lsSet(TEMPLATE_KEY, t));
+                function tplBar(el, t, k, reload, bindOn) {
+                    if (tplStore()) {
+                        el.innerHTML = "<span class=\"nxs-lc\"></span>";
+                        el.firstChild.append(NL.tpls.picker(k, () => reload()));
+                        return;
+                    }
+                    el.innerHTML = tplBarHtml(t, k);
+                    if (el.firstChild)
+                        el.firstChild.remove();
+                    bindTplBar(el, bindOn, k, reload);
+                }
                 function loadTemplates() {
+                    if (tplStore())
+                        return { names: NL.tpls.names(), sel: {}, sentinel: {}, open: {}, dead: {}, store: true };
                     const t = lsGet(TEMPLATE_KEY, null) || {};
                     for (const z of ["sentinel", "open", "dead"])
                         if (!t[z] || typeof t[z] !== "object")
@@ -45262,7 +45722,8 @@ nxtSnap | 92_gl_task_data | retired
                     return t;
                 }
                 const tplSel = (t, k) => (t.sel && t.sel[k] === "B" ? "B" : "A");
-                function tplCur(t, k) { const sk = tplSel(t, k) === "B" ? "B~" + k : k; if (!t[sk] || typeof t[sk] !== "object")
+                function tplCur(t, k) { if (tplStore())
+                    return NL.tpls.cur(k).ships || {}; const sk = tplSel(t, k) === "B" ? "B~" + k : k; if (!t[sk] || typeof t[sk] !== "object")
                     t[sk] = {}; return t[sk]; }
                 const tplCopyLabel = (cur) => (cur === "A" ? "Copy A \u2192 B" : "Copy B \u2192 A");
                 function tplBarHtml(t, k) {
@@ -45635,7 +46096,7 @@ nxtSnap | 92_gl_task_data | retired
                                 ships.sort((a, b) => cfg.wantShips.indexOf(a.key) - cfg.wantShips.indexOf(b.key));
                             for (const x of ships)
                                 T.tpl.names[x.key] = x.name;
-                            lsSet(TEMPLATE_KEY, T.tpl);
+                            tplSave(T.tpl);
                             st.ships = ships;
                             st.act = {};
                             st.plan = null;
@@ -45692,13 +46153,8 @@ nxtSnap | 92_gl_task_data | retired
                         hangar: cfg.hangar ? { level: () => num(S.carrierLv), shuttles: true } : null,
                         templates: cfg.noTpl ? null : {
                             get: (k) => num(tplZone()[k]),
-                            set: (k, n) => { tplZone()[k] = Math.max(0, Math.floor(num(n))); lsSet(TEMPLATE_KEY, T.tpl); },
-                            bar: (el, reload) => {
-                                el.innerHTML = tplBarHtml(T.tpl, tplKey);
-                                if (el.firstChild)
-                                    el.firstChild.remove();
-                                bindTplBar(el, T, tplKey, reload);
-                            },
+                            set: (k, n) => { tplZone()[k] = Math.max(0, Math.floor(num(n))); tplSave(T.tpl); },
+                            bar: (el, reload) => tplBar(el, T.tpl, tplKey, reload, T),
                         },
                         check: (sn, est) => {
                             hook();
@@ -45795,6 +46251,12 @@ nxtSnap | 92_gl_task_data | retired
                                 catch (e2) {
                                     console.warn("[pve] log", e2);
                                 }
+                                if (tplStore() && !cfg.noTpl && tplKey) {
+                                    try {
+                                        NL.tpls.touch(tplKey);
+                                    }
+                                    catch (e2) { }
+                                }
                                 last = { ctx, mission };
                                 return { ok: true, message: "Launched.", mission, missionId: mission && mission.id };
                             }
@@ -45847,7 +46309,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const logLaunch = (kind, targetId) => (ctx, mission) => {
                     const log = lsGet(FLOG_KEY, []);
-                    log.push({ kind, at: Date.now(), targetId, missionId: mission && mission.id != null ? mission.id : null, tplKey: ctx.tplKey, tpl: ctx.tpl, sig: tplSig(ctx.tplKey, ctx.tpl), ships: ctx.ships.map((x) => ({ id: x.shipDefId, n: x.quantity })), ...(kind === "gen" && ctx.tplKey ? { slot: tplSel(loadTemplates(), ctx.tplKey) } : {}) });
+                    log.push({ kind, at: Date.now(), targetId, missionId: mission && mission.id != null ? mission.id : null, tplKey: ctx.tplKey, tpl: ctx.tpl, sig: tplSig(ctx.tplKey, ctx.tpl), ships: ctx.ships.map((x) => ({ id: x.shipDefId, n: x.quantity })), ...(kind === "gen" && ctx.tplKey ? (tplStore() ? (() => { const c = NL.tpls.cur(ctx.tplKey); return { tplId: c.id, tplName: c.name }; })() : { slot: tplSel(loadTemplates(), ctx.tplKey) }) : {}) });
                     lsSet(FLOG_KEY, log.slice(-200));
                 };
                 const GEN_COUNTER_N = 3, GEN_COUNTER_MAX = 0.05;
@@ -45856,7 +46318,15 @@ nxtSnap | 92_gl_task_data | retired
                     if (!log.length)
                         return null;
                     const last = log[log.length - 1], t = loadTemplates(), same = (a) => tplSig(key, a) === last.sig;
-                    const slot = last.slot || (same(t[key]) ? "A" : same(t["B~" + key]) ? "B" : null), name = slot ? "Template " + slot : "Template";
+                    let name;
+                    if (tplStore()) {
+                        const byId = last.tplId && NL.tpls.get(last.tplId), bySig = NL.tpls.list(key).find((x) => same(x.ships));
+                        name = (byId && byId.name) || (bySig && bySig.name) || last.tplName || (last.slot ? "Template " + last.slot : "Template");
+                    }
+                    else {
+                        const slot = last.slot || (same(t[key]) ? "A" : same(t["B~" + key]) ? "B" : null);
+                        name = slot ? "Template " + slot : "Template";
+                    }
                     const glog = NL.genesisLog ? NL.genesisLog() : [], runs = [];
                     const lead = (l) => (Array.isArray(l) ? l : []).filter((x) => x && x.key !== LEADER_SHIP_KEY);
                     for (const L of log.filter((x) => x.sig === last.sig).reverse()) {
@@ -49514,6 +49984,8 @@ nxtSnap | 92_gl_task_data | retired
                     return { n, target, act, cy };
                 }
                 function mt3Tpl() {
+                    if (tplStore())
+                        return NL.tpls.cur("mine:all").ships || {};
                     const t = loadTemplates();
                     if (tplSel(t, "mine:all") === "B")
                         return t["B~mine:all"] && typeof t["B~mine:all"] === "object" ? t["B~mine:all"] : {};
@@ -49986,7 +50458,7 @@ nxtSnap | 92_gl_task_data | retired
                     return z;
                 }
                 NL.pve = {
-                    tpl: { load: () => loadTemplates(), save: (t) => lsSet(TEMPLATE_KEY, t), cur: (t, k) => tplCur(t, k), sel: (t, k) => tplSel(t, k), names: (t) => (t && t.names) || {}, lossNote: (k, t) => lossNote(k, t), badFor: (k, t) => badFor(k, t) },
+                    tpl: { load: () => loadTemplates(), save: (t) => tplSave(t), cur: (t, k) => tplCur(t, k), sel: (t, k) => tplSel(t, k), names: (t) => (t && t.names) || {}, lossNote: (k, t) => lossNote(k, t), badFor: (k, t) => badFor(k, t) },
                     mountMining(el) {
                         if (S.mineRoot === el && el.querySelector(".nxs-mtab")) {
                             paintMineTab();
@@ -50626,7 +51098,7 @@ nxtSnap | 92_gl_task_data | retired
                     const dOf = (p) => { const d = nearestPlanet(num(sys.systemX), num(sys.systemY), [p]); return d ? d.dist : Infinity; };
                     const tplKey = "mine:all";
                     const st = { src: srcs.some((p) => p.id === defaultSrcId) ? defaultSrcId : lastSrc("mine", srcs).id, ships: [], act: {}, est: null, tpl: loadTemplates(), pin: new Set(), mult: Math.max(1, Math.min(20, Math.round(num(opts && opts.mult)) || 1)), over: null, notes: [], sizing: null, mrep: null, leader: false };
-                    if (!st.tpl[tplKey] || typeof st.tpl[tplKey] !== "object") {
+                    if (!tplStore() && (!st.tpl[tplKey] || typeof st.tpl[tplKey] !== "object")) {
                         const old = MINE_RES.map((r) => st.tpl["mine:" + r.key]).find((t) => t && typeof t === "object" && Object.keys(t).length);
                         st.tpl[tplKey] = old ? { ...old } : {};
                     }
@@ -50770,10 +51242,7 @@ nxtSnap | 92_gl_task_data | retired
                         const sz = st.sizing, miner = shipOf(R.miner);
                         rows.push(["Needed", miner && sz ? fmt(st.act[R.miner] || 0) + " of " + fmt(sz.target) + " " + miner.name + (sz.hand ? " (set by hand)" : st.mult > 1 ? " (" + st.mult + "x)" : "") : "\u2014"]);
                         const bar = h("span", { class: "nl2-mt2-tpl" });
-                        bar.innerHTML = tplBarHtml(st.tpl, tplKey);
-                        if (bar.firstChild)
-                            bar.firstChild.remove();
-                        bindTplBar(bar, st, tplKey, resize);
+                        tplBar(bar, st.tpl, tplKey, () => { st.over = null; resize(); }, st);
                         rows.push(["Template", bar]);
                         const shown = escorts().filter((x) => rr(x.key) > 0 || st.pin.has(x.key));
                         for (const x of shown) {
@@ -50789,7 +51258,7 @@ nxtSnap | 92_gl_task_data | retired
                                 if (dot >= 0)
                                     raw = raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, "").slice(0, 2);
                                 tpl()[x.key] = Math.round(num(raw) * 100) / 100;
-                                lsSet(TEMPLATE_KEY, st.tpl);
+                                tplSave(st.tpl);
                                 if (!(tpl()[x.key] > 0))
                                     st.pin.delete(x.key);
                                 st.over = null;
@@ -50837,7 +51306,7 @@ nxtSnap | 92_gl_task_data | retired
                                 return null;
                             for (const x of ships)
                                 st.tpl.names[x.key] = x.name;
-                            lsSet(TEMPLATE_KEY, st.tpl);
+                            tplSave(st.tpl);
                             st.ships = ships;
                             recalc();
                             lastSized = { ...st.act };
@@ -50960,6 +51429,12 @@ nxtSnap | 92_gl_task_data | retired
                                 NL.minePlanSave(mission && mission.id != null ? mission.id : null, { c: cy, rem: num(f.remaining), hold: n * num(mn && mn.mc) + (st.act.excavator && ex ? num(ex.mc) : 0), field: f.id, type: R.type, ship: R.miner, miners: n, exc: !!st.act.excavator, rich: num(f.richness) });
                             }
                             toast("Mining fleet launched: " + f.name + " from " + srcName());
+                            if (tplStore()) {
+                                try {
+                                    NL.tpls.touch(tplKey);
+                                }
+                                catch (e) { }
+                            }
                             const have = S.fleets.get(st.src);
                             if (have) {
                                 for (const x of st.ships)
@@ -53693,6 +54168,8 @@ nxtSnap | 92_gl_task_data | retired
     }
     {
         NL.tblStd = true;
+        NL.flZebra = false;
+        NL.flHover = true;
         NL.feature({
             id: "gl-table-std",
             set: "Global",
@@ -53761,8 +54238,13 @@ nxtSnap | 92_gl_task_data | retired
                 ].join("\n"));
                 NL.css("gl-table-std-layer", `@layer nl2std {
       ${S}>tbody>tr>td{color:var(--nl2-text,#d9e6f7)}
-      ${S}:not(.nl2-emx table)>tbody>tr:nth-child(even)>td{box-shadow:inset 0 0 0 999px ${ZEB}}
+      ${S}:not(.nl2-emx table)${NL.flZebra === true ? "" : ":not(.fleet-page table)"}>tbody>tr:nth-child(even)>td{box-shadow:inset 0 0 0 999px ${ZEB}}
     }`);
+                {
+                    const FT = ".fleet-page :is(table.nl2-t-tbl,table.nxs-table,table[class*=\"nl2-\"],[class*=\"nl2-\"] table):not(td table)>tbody", BAND = "box-shadow:inset 0 0 0 999px rgba(255,255,255,.06)!important";
+                    NL.css("fl-row-hover", (NL.flZebra === true ? "" : ".fleet-page " + RW + "[data-nl2-tstd-z]{box-shadow:none!important}")
+                        + (NL.flHover === false ? "" : `${FT}>tr:not(.nl2-t-sec):not(.nl2-t-det):hover>td,${FT}>tr:not(.nl2-t-sec):hover+tr.nl2-t-det>td,${FT}>tr.nl2-t-det:hover>td,${FT}>tr:not(.nl2-t-sec):has(+tr.nl2-t-det:hover)>td,.fleet-page ${RW}:hover{${BAND}}`));
+                }
                 const vis = (e) => !!(e && e.offsetParent);
                 const txt = (e) => (e ? (e.textContent || "") : "").replace(/[▲▼]/g, "").replace(/\s+/g, " ").trim();
                 const SUF = { k: 1000, m: 1000000, b: 1000000000 };
@@ -54491,7 +54973,7 @@ table.nl2-t-tbl>tbody:has(>tr.nl2-t-sec.nl2-t-hid):not(:has(>tr[data-key]:not([h
 table.nl2-t-tbl thead th{font:600 12.8px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-head,#8fb3d9);height:28px;border-bottom:1px solid rgba(120,200,255,.12);user-select:none}
 table.nl2-t-tbl thead th[data-k]:not([data-nosort]){cursor:pointer}
 table.nl2-t-tbl thead th .nl2-t-ar{margin-left:3px;font-size:10px}
-table.nl2-t-tbl tr.nl2-t-z>td{background:rgba(255,255,255,.035)}
+table.nl2-t-tbl${NL.flZebra === true ? "" : ":not(.fleet-page table)"} tr.nl2-t-z>td{background:rgba(255,255,255,.035)}   
 table.nl2-t-tbl td.nl2-t-wrap{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3;padding-top:4px;padding-bottom:4px}
 table.nl2-t-tbl td.nl2-t-name{font-weight:700}
 table.nl2-t-tbl .nl2-t-link{cursor:pointer}
