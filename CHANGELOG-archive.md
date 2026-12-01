@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.171 · Nov 27, 2026
+
+**🏗 Buildings**
+- The Table View box sits in the Buildings tab bar, and the queue section's subtitle is gone, so the list starts higher on the page (BU-056)
+
+**⚙ Behind the scenes**
+- Evacuate, Recall and Transfer read your fleets back through the shared data helper after a send, so each send triggers only one refresh (GL-471, second part)
+
 ## v0.5.170 · Nov 27, 2026
 
 **🏗 Buildings**

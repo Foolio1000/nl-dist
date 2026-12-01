@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.190
+// @version      0.5.191
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.190", features: [] };
+    const NL = window.__nl2 = { version: "0.5.191", features: [] };
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -2234,7 +2234,7 @@ nxtSnap | 92_gl_task_data | retired
                                 catch (e) {
                                     console.warn("[NL fleet] check action", e);
                                 } refresh(); } }, c.action.label || "OK") : null;
-                            chk.append(NL.h("div", { class: "nl2-fleet-chk nl2-" + (c.level === "red" ? "red" : "yel") }, (c.level === "red" ? "\u2716 " : "\u26A0 ") + c.text, a ? " " : null, a));
+                            chk.append(NL.h("div", { class: "nl2-fleet-chk nl2-" + (c.level === "red" ? "red" : "yel") }, (c.level === "red" ? "\u2716 " : "\u26A0 "), c.node instanceof Node ? c.node : c.text, a ? " " : null, a));
                         }
                         if (armKey)
                             armMark();
@@ -36709,6 +36709,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplTab = true;
         NL.tplEdit2 = true;
         NL.tplGrid2 = true;
+        NL.tplCurName = true;
         (function fleetTemplates() {
             if (!NL.tplStore)
                 return;
@@ -36748,6 +36749,7 @@ nxtSnap | 92_gl_task_data | retired
                 return s;
             }
             const isMining = (scope) => /^mine:/.test(String(scope));
+            function autoNameOf(scope) { const f = featureOf(scope), c = scopeLabel(scope), w = f ? f.label.split(" ")[0].replace(/s$/i, "").toLowerCase() : ""; return (!f || c.toLowerCase().startsWith(w) ? c : f.label + " " + c).slice(0, MAX_NAME); }
             const cleanShips = (o, dec) => { const out = {}; for (const [k, v] of Object.entries(o || {})) {
                 const n = dec ? Math.round(num(v) * 100) / 100 : Math.floor(num(v));
                 if (n > 0)
@@ -36858,7 +36860,7 @@ nxtSnap | 92_gl_task_data | retired
                 const d = load(), l = list(scope);
                 let t = l.find((x) => x.id === d.last[scope]) || l[0];
                 if (!t) {
-                    t = add({ scope, name: scopeLabel(scope) + " Template A", ships: {} });
+                    t = add({ scope, name: NL.tplCurName ? autoNameOf(scope) : scopeLabel(scope) + " Template A", ships: {} });
                     if (!t)
                         return { id: null, name: "", scope, ships: {} };
                 }
@@ -36926,7 +36928,7 @@ nxtSnap | 92_gl_task_data | retired
             const shipName = (k) => ((V.defs || []).find((x) => x.key === k) || {}).name || load().names[k] || k;
             const dec2 = (n) => (Math.round(num(n) * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
             const shipsText = (t) => { const e = Object.entries(t.ships), m = NL.tplEdit2 && isMining(t.scope); return e.length ? e.map(([k, n]) => (m ? dec2(n) : fmt(n)) + " " + shipName(k)).join(", ") : "\u2014"; };
-            const autoName = (scope) => { const f = featureOf(scope), c = scopeLabel(scope), w = f ? f.label.split(" ")[0].replace(/s$/i, "").toLowerCase() : ""; return (!f || c.toLowerCase().startsWith(w) ? c : f.label + " " + c).slice(0, MAX_NAME); };
+            const autoName = autoNameOf;
             const inPlace = () => !!(NL.tplEdit2 && V.edit && V.edit.id);
             const when = (ms) => (ms ? NL.ago(Math.max(0, Math.round((Date.now() - ms) / 1000))) : "\u2014");
             function build() {
@@ -40471,6 +40473,7 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-mtt-host tr.nl2-mtt-none-row>td{color:var(--nl2-dim);padding-left:12px}",
                     ".nl2-t-pill.nl2-mtt-fx{display:inline-flex;align-items:center;gap:4px;padding-top:1.5px;margin:1px 4px 1px 0;white-space:nowrap}",
                     ".nl2-mtt-fx img{width:14px;height:14px;flex:0 0 14px;display:block}",
+                    ".nl2-t-pill.nl2-mtt-blk{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
                     ".nl2-t-pill.nl2-mtt-st{display:block;box-sizing:border-box;width:100%;text-align:center}",
                     ".nl2-mtt-pw{display:inline-flex;align-items:center;gap:4px}",
                     ".nl2-mtt-pw input{width:56px;text-align:right}",
@@ -40628,7 +40631,10 @@ nxtSnap | 92_gl_task_data | retired
                     ["up", "bring", "cancel", "demolish"].forEach((k) => { btn[k] = btnOf(card, k); });
                     sig.btn = ["up", "bring", "cancel", "demolish"].map((k) => (btn[k] ? k + (btn[k].disabled ? "0" : "1") + txt(btn[k]) : "")).join("|");
                     const row = { key, vals, tips, cellCls, sig, btn, by, rare, fxs, enBest, roiBest, power, hid };
-                    const st = up ? { t: "Building", cls: "nl2-t-pill-ok", tip: txt(up.querySelector(":scope > span")) || txt(up) } : max ? { t: "Max Level", cls: "" } : null;
+                    const blockEl = NL.moTblBlocked !== false && !up && !max && !card.querySelector(".moon-bcard-upgrade, .entity-bcard-costs")
+                        ? [...card.querySelectorAll(".moon-bcard-footer > div")].find((d) => !d.className && !d.querySelector("button") && txt(d)) : null;
+                    const blocked = blockEl ? txt(blockEl) : "";
+                    const st = up ? { t: "Building", cls: "nl2-t-pill-ok", tip: txt(up.querySelector(":scope > span")) || txt(up) } : max ? { t: "Max Level", cls: "" } : blocked ? { t: blocked, cls: "nl2-mtt-blk", tip: blocked } : null;
                     if (st) {
                         row.span = { from: "ore", to: "rare", cell: () => pill(st.t, st.cls + " nl2-mtt-st", st.tip) };
                         sig._span = st.t;
@@ -43208,6 +43214,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplInline = true;
         NL.pveTplList = true;
         NL.pveSlots = true;
+        NL.genTplFill = true;
         NL.stnFresh = true;
         NL.fl382 = true;
         NL.fl404 = true;
@@ -46209,6 +46216,8 @@ nxtSnap | 92_gl_task_data | retired
                             i.dispatchEvent(new Event("input", { bubbles: true }));
                     };
                     cfg.srcNow = () => st.src;
+                    cfg.redraw = () => { if (api && typeof api.redraw === "function")
+                        api.redraw(); };
                     let info = null;
                     const infoRows = () => {
                         hook();
@@ -46328,7 +46337,7 @@ nxtSnap | 92_gl_task_data | retired
                                     out.push({ level: "yellow", text: "Last run with this fleet ran out of cargo space and left loot behind: " + Object.entries(cg.short).map(([k, v]) => fmt(v) + " " + k.replace(/_/g, " ")).join(", ") + " (" + fmtAgo(Date.now() - cg.at) + " ago). Add cargo ships to carry more." });
                             }
                             if (cfg.notes) {
-                                const c = htmlCheck(cfg.notes(st));
+                                const n = cfg.notes(st), c = n && typeof n === "object" ? n : htmlCheck(n);
                                 if (c)
                                     out.push(c);
                             }
@@ -47782,6 +47791,17 @@ nxtSnap | 92_gl_task_data | retired
                     return rs.filter((r) => r && r.tier === tier).reduce((a, r) => Math.max(a, num(r.stored)), 0);
                 }
                 NL.genStoresMax = genStoresMax;
+                const GEN_OWN_RUNS = 3, GEN_MEAN_X = 1.3;
+                function genNeed(tier, variant) {
+                    const seen = new Map();
+                    for (const r of [].concat((S.genData && Array.isArray(S.genData.reports)) ? S.genData.reports : [], NL.genesisLog ? NL.genesisLog() : []))
+                        if (r && r.tier === tier && num(r.stored) > 0)
+                            seen.set(r.id != null ? String(r.id) : seen.size + ":x", r);
+                    const all = [...seen.values()], own = all.filter((r) => String(r.variant) === String(variant)), use = own.length >= GEN_OWN_RUNS ? own : all;
+                    const mx = use.reduce((a, r) => Math.max(a, num(r.stored)), 0), mean = num((GEN_TIERS[tier] || {}).mean);
+                    return { need: mx > 0 ? mx : Math.ceil(mean * GEN_MEAN_X), mx, own: use === own && own.length > 0, n: use.length, mean };
+                }
+                NL.genNeed = genNeed;
                 const genBaseNow = (id) => ((S.genData && Array.isArray(S.genData.bases)) ? S.genData.bases : []).find((b) => b && String(b.id) === String(id)) || null;
                 const genShipsKV = (list) => (Array.isArray(list) ? list : []).filter((x) => x && num(x.quantity) > 0).map((x) => fmt(num(x.quantity)) + " " + genUnit(x.key)).join(", ");
                 const genUnit = (k) => String(k || "").replace(/^genesis_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bAi\b/, "AI");
@@ -47810,10 +47830,26 @@ nxtSnap | 92_gl_task_data | retired
                     const cp = others.reduce((a, x) => a + num(st.act[x.key]) * num(x.hp), 0), hpH = num(haul.hp);
                     return cp > 0 && hpH > 0 ? { [haul.key]: Math.max(1, Math.ceil(cp * GEN_CP_SHARE / (1 - GEN_CP_SHARE) / hpH)) } : null;
                 }
-                function genShortNote(st, b) {
+                function genAdd(st, b) {
+                    const g = genNeed(b.tier, b.variant), short = g.need - genHold(st);
+                    if (!(short > 0))
+                        return null;
+                    const h = GEN_HAUL.map((k) => st.ships.find((x) => x.key === k && x.id != null && x.qty > num(st.act[x.key]))).filter(Boolean)[0];
+                    const capH = h ? num(h.cap) || num(FALLBACK_CAP[h.key]) : 0;
+                    return capH > 0 ? { ship: h, n: Math.min(Math.ceil(short / capH), h.qty - num(st.act[h.key])) } : null;
+                }
+                function genShortNote(st, b, html) {
                     const mx = genStoresMax(b.tier), hold = genHold(st);
                     if (!st.ships.some((x) => num(st.act[x.key]) > 0))
                         return "";
+                    if (NL.genTplFill) {
+                        const g = genNeed(b.tier, b.variant), a = genAdd(st, b);
+                        if (!(g.need > 0) || hold >= g.need)
+                            return "";
+                        const why = g.mx > 0 ? "largest " + (g.own ? genType(b.tier, b.variant) : cap1(b.tier)) + " stores seen " + fmt(g.mx) : "no " + cap1(b.tier) + " stores seen yet: the game\u2019s average " + fmt(g.mean) + " \u00D7 1.3";
+                        const E = html ? esc : (x) => x, nd = html && !(g.mx > 0) ? "<i>" + fmt(g.need) + "</i>" : fmt(g.need);
+                        return E("Fleet hold " + fmt(hold) + " is under ") + nd + E(" (" + why + ")." + (a ? " Add " + fmt(a.n) + " " + a.ship.name + (a.n === 1 || /s$/.test(a.ship.name) ? "" : "s") + "." : " Loot that does not fit burns."));
+                    }
                     if (mx > 0) {
                         const need = Math.ceil(mx * GEN_MARGIN);
                         return hold < need ? "Fleet hold " + fmt(hold) + " is under " + fmt(need) + " (largest " + cap1(b.tier) + " stores seen " + fmt(mx) + " + 20%). Loot that does not fit burns." : "";
@@ -47877,7 +47913,23 @@ nxtSnap | 92_gl_task_data | retired
                     if (![null, 0.3, 0.5].includes(rt))
                         rt = null;
                     const rtSel = "<select class=\"nxs-sel\" data-grt>" + [[null, "Off"], [0.3, "30%"], [0.5, "50%"]].map(([v, l]) => "<option value=\"" + (v == null ? "" : v) + "\"" + (v === rt ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
-                    const mx = genStoresMax(b.tier);
+                    const mx = genStoresMax(b.tier), gNeed = genNeed(b.tier, b.variant);
+                    const storesTxt = NL.genTplFill
+                        ? (gNeed.mx > 0 ? "largest " + esc(gNeed.own ? genType(b.tier, b.variant) : cap1(b.tier)) + " seen " + fmt(gNeed.mx) : "none seen yet; average " + fmt(gNeed.mean) + " \u00D7 1.3") + " \u00B7 need " + (gNeed.mx > 0 ? fmt(gNeed.need) : "<i>" + fmt(gNeed.need) + "</i>")
+                        : (mx ? "largest " + esc(cap1(b.tier)) + " seen " + fmt(mx) + "; haulers filled for " + fmt(Math.ceil(mx * GEN_MARGIN)) : "none seen yet; haulers filled to 10% of CP");
+                    let gOv = null;
+                    const genAddRun = () => {
+                        const a = dst && genAdd(dst, b);
+                        if (!a || !gOv)
+                            return;
+                        const k = [...gOv.querySelectorAll(".nl2-fleet-row .nl2-fleet-k")].find((e) => (e.firstChild && e.firstChild.nodeValue) === a.ship.name);
+                        const i = k && k.closest(".nl2-fleet-row").querySelector(".nl2-fleet-qty:not(.nl2-fleet-tplq) input");
+                        if (!i)
+                            return;
+                        i.value = String(num(dst.act[a.ship.key]) + a.n);
+                        i.dispatchEvent(new Event("input", { bubbles: true }));
+                        cfg.redraw();
+                    };
                     const massV = document.createElement("span"), massL = document.createElement("span");
                     massL.textContent = "Mass";
                     massV.textContent = "\u2014";
@@ -47896,9 +47948,9 @@ nxtSnap | 92_gl_task_data | retired
                         hangar: true,
                         sumExtra: () => [["Mass", massV]],
                         title: "Attack \u00B7 " + label + (b.sectorName ? " (" + NL.sectorShort(b.sectorName, b.sectorId) + ")" : ""),
-                        infoHtml: genInfo(b, "<span class=\"nxs-dim\">Stores</span><span class=\"nxs-dim\">" + (mx ? "largest " + esc(cap1(b.tier)) + " seen " + fmt(mx) + "; haulers filled for " + fmt(Math.ceil(mx * GEN_MARGIN)) : "none seen yet; haulers filled to 10% of CP") + "</span>"
+                        infoHtml: genInfo(b, "<span class=\"nxs-dim\">Stores</span><span class=\"nxs-dim\">" + storesTxt + "</span>"
                             + "<span class=\"nxs-dim\">Retreat</span><span>" + rtSel + " <span class=\"nxs-dim\">leaves after losing this share of its hull, empty-handed</span></span>"),
-                        onOpen: (ov) => { ov.addEventListener("change", (e) => { const t = e.target; if (!t.hasAttribute("data-grt"))
+                        onOpen: (ov) => { gOv = ov; ov.addEventListener("change", (e) => { const t = e.target; if (!t.hasAttribute("data-grt"))
                             return; rt = t.value === "" ? null : Number(t.value); lsSet(GEN_RT_KEY, rt); }); },
                         allowed: S.planets.slice(),
                         distTo: null,
@@ -47911,7 +47963,7 @@ nxtSnap | 92_gl_task_data | retired
                         cp: null,
                         shipOk: (x) => sizes.includes(x.size || "small"),
                         wantShips: null,
-                        autoFill: (st) => { dst = st; return genHaulFill(st, mx > 0 ? Math.ceil(mx * GEN_MARGIN) : 0) || {}; },
+                        autoFill: NL.genTplFill ? null : (st) => { dst = st; return genHaulFill(st, mx > 0 ? Math.ceil(mx * GEN_MARGIN) : 0) || {}; },
                         estimate: async (st, ships) => {
                             dst = st;
                             massPaint(null, true);
@@ -47920,11 +47972,22 @@ nxtSnap | 92_gl_task_data | retired
                             massPaint(j && typeof j === "object" ? j : null, false);
                             return j && typeof j === "object" ? { ...j, fuelCost: num(j.fuelCost), travelTime: num(j.travelTimeSeconds != null ? j.travelTimeSeconds : j.travelTime) } : null;
                         },
-                        notes: (st) => { if (!st.ships.some((x) => num(st.act[x.key]) > 0))
-                            massPaint(null, false);
-                        else
-                            massPaint(st.est, false); const t = genShortNote(st, b); return t ? "<span class=\"nxs-y\">" + esc(t) + "</span>" : ""; },
-                        preLaunch: (st) => { const t = genShortNote(st, b); return t ? { title: "Small fleet hold", html: "<p class=\"nxs-y\">" + esc(t) + "</p>" } : null; },
+                        notes: (st) => {
+                            dst = st;
+                            if (!st.ships.some((x) => num(st.act[x.key]) > 0))
+                                massPaint(null, false);
+                            else
+                                massPaint(st.est, false);
+                            const t = genShortNote(st, b);
+                            if (!t)
+                                return "";
+                            const a = NL.genTplFill ? genAdd(st, b) : null;
+                            const node = NL.genTplFill ? document.createElement("span") : null;
+                            if (node)
+                                node.innerHTML = genShortNote(st, b, true);
+                            return NL.genTplFill ? { level: "yellow", text: t, node, action: a ? { label: "Add " + fmt(a.n), title: "Adds them to this launch only; the template stays as it is", run: genAddRun } : null } : "<span class=\"nxs-y\">" + esc(t) + "</span>";
+                        },
+                        preLaunch: (st) => { const t = genShortNote(st, b); return t ? { title: "Small fleet hold", html: "<p class=\"nxs-y\">" + (NL.genTplFill ? genShortNote(st, b, true) : esc(t)) + "</p>" } : null; },
                         check: genCheck(() => dst, b, "attack"),
                         send: (x) => genPost("/api/rogue-bases/" + b.id + "/attack", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}), retreatThreshold: rt, hangarAssignments: x.hangar || {} }),
                         logLaunch: logLaunch("gen", b.id),
