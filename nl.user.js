@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.191
+// @version      0.5.192
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,15 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.191", features: [] };
+    const NL = window.__nl2 = { version: "0.5.192", features: [] };
+    try {
+        for (let i = 0; i < localStorage.length; i++)
+            if (/^nl2\./.test(localStorage.key(i) || "")) {
+                NL.hadKeys = true;
+                break;
+            }
+    }
+    catch (e) { }
     (function tee() {
         const latest = new Map();
         const subs = [];
@@ -1151,15 +1159,7 @@ nxtSnap | 92_gl_task_data | retired
     function keepForExisting() {
         if (cfg.get("defOffSeen", false))
             return;
-        let existing = false;
-        try {
-            for (let i = 0; i < localStorage.length; i++)
-                if (/^nl2\./.test(localStorage.key(i) || "")) {
-                    existing = true;
-                    break;
-                }
-        }
-        catch (e) { }
+        const existing = !!NL.hadKeys;
         NL.existingInstall = existing;
         if (existing)
             for (const f of NL.features)
@@ -8733,28 +8733,28 @@ nxtSnap | 92_gl_task_data | retired
         NL.badgeReg = { "/overview": true, "/buildings": true, "/research": true, "/shipyard": true, "#moons": true, "#outposts": true, "/leadership": true, "/alliance": true, "/alliance/station-operations": true, "/fleet": true, promoteAttack: true, storageRules: true, leaderFleet: true, bldRepairOverview: true };
         const FLEET_TAB = (re) => () => ({ page: "/fleet", tab: re });
         const BG_TYPES = [
-            { re: /^Station attacks?:/, rank: 0, go: () => ({ page: "/alliance/station-operations", tab: /^Defense2$/ }) },
-            { re: /^Our attacks\b/, rank: 0, go: () => ({ page: "/alliance/station-operations", tab: /^Offense2$/ }) },
-            { re: /^Storage full:/, rank: 1, go: () => ({ transfer: true }) },
-            { re: /^Leader idle:/, rank: 2, go: () => (NL.badgeReg.leaderFleet ? { page: "/fleet", tab: /^active\b/i } : { page: "/leadership" }) },
-            { re: /^(Build|Research|Planetary Shipyard|Orbital Shipyard|Moon Dockyard|Shipyard) idle:/, rank: 2, go: () => ({ place: true }) },
-            { re: /^Building repairs:/, rank: 3, go: () => (NL.badgeReg.bldRepairOverview ? { place: true, path: "/overview" } : { place: true }) },
-            { re: /^(Ship repairs|Ship maintenance|Energy):/, rank: 3, go: () => ({ place: true }) },
-            { re: /^(Storage|Collect|Move out|Bring in|Supply hydrogen):/, rank: 4, go: () => ({ transfer: true }) },
-            { re: /^(Relocate|Upgrade ready):/, rank: 4, go: () => ({ outpost: true }) },
-            { re: /^Station:/, rank: 4, go: () => ({ page: "/fleet", tab: /^Stations/i, ours: ".nl2-fstn-tab" }) },
-            { re: /^(Artifacts|Artifact study):/, rank: 5, go: () => ({ research: "artifacts", tab: /^\s*artifacts/i }) },
-            { re: /^Trader: summon ready/, rank: 5, go: () => ({ research: "recycling", tab: /^\s*recycling/i, then: "trader" }) },
-            { re: /^Fire Sale open:/, rank: 5, go: () => ({ place: true }) },
-            { re: /^Wormhole:/, rank: 5, go: FLEET_TAB(/^wormhole/i) },
-            { re: /^Contracts:/, rank: 5, go: FLEET_TAB(/^pirates?\b/i) },
-            { re: /^Expedition slot:/, rank: 5, go: FLEET_TAB(/^expedition/i) },
-            { re: /^Patrol slot:/, rank: 5, go: FLEET_TAB(/^patrol/i) },
-            { re: /^Genesis:/, rank: 5, go: FLEET_TAB(/^genesis/i) },
-            { re: /^Xenoarchaeology:/, rank: 6, go: FLEET_TAB(/^xeno/i) },
-            { re: /^Perks:/, rank: 5, go: () => ({ page: "/leadership", tab: /^perks?\b/i }) },
-            { re: /^Crew:/, rank: 5, go: () => ({ page: "/leadership", tab: /^crew\b/i }) },
-            { re: /^[A-Z][A-Za-z ]*: \d+ unread$/, rank: 6, go: (line) => ({ page: "/fleet", tab: new RegExp("^" + line.slice(0, line.indexOf(":")).replace(/[^A-Za-z ]/g, ""), "i") }) },
+            { re: /^Station attacks?:/, rank: 0, go: () => ({ page: "/alliance/station-operations", tab: /^Defense2$/ }), clear: { none: "the attack ends on its own (18_gl_defense2)" } },
+            { re: /^Our attacks\b/, rank: 0, go: () => ({ page: "/alliance/station-operations", tab: /^Offense2$/ }), clear: { none: "our attack ends on its own (18_gl_offense2)" } },
+            { re: /^Storage full:/, rank: 1, go: () => ({ transfer: true }), clear: { rule: "/api/fleet/dispatch" } },
+            { re: /^Leader idle:/, rank: 2, go: () => (NL.badgeReg.leaderFleet ? { page: "/fleet", tab: /^active\b/i } : { page: "/leadership" }), clear: { store: "/api/fleet/dispatch" } },
+            { re: /^(Build|Research|Planetary Shipyard|Orbital Shipyard|Moon Dockyard|Shipyard) idle:/, rank: 2, go: () => ({ place: true }), clear: [{ game: "a queue start: the game re-reads activity-summary" }, { rule: "/api/research/x/start" }] },
+            { re: /^Building repairs:/, rank: 3, go: () => (NL.badgeReg.bldRepairOverview ? { place: true, path: "/overview" } : { place: true }), clear: { rule: "/api/buildings/planets/1/buildings/2/repair" } },
+            { re: /^(Ship repairs|Ship maintenance|Energy):/, rank: 3, go: () => ({ place: true }), clear: [{ rule: "/api/planets/1/shipyard/repair" }, { rule: "/api/planets/1/maintenance-repair" }, { game: "Energy: a building change, the game re-reads the planet" }] },
+            { re: /^(Storage|Collect|Move out|Bring in|Supply hydrogen):/, rank: 4, go: () => ({ transfer: true }), clear: [{ store: "/api/fleet/dispatch" }, { rule: "/api/moons/1/dispatch" }] },
+            { re: /^(Relocate|Upgrade ready):/, rank: 4, go: () => ({ outpost: true }), clear: [{ rule: "/api/outposts/1/relocate" }, { rule: "/api/outposts/1/buildings/x/upgrade" }] },
+            { re: /^Station:/, rank: 4, go: () => ({ page: "/fleet", tab: /^Stations/i, ours: ".nl2-fstn-tab" }), clear: { write: "/api/stations/1/send", file: "90_pve.js" } },
+            { re: /^(Artifacts|Artifact study):/, rank: 5, go: () => ({ research: "artifacts", tab: /^\s*artifacts/i }), clear: [{ rule: "/api/artifacts/1/study" }, { rule: "/api/artifacts/1/activate" }] },
+            { re: /^Trader: summon ready/, rank: 5, go: () => ({ research: "recycling", tab: /^\s*recycling/i, then: "trader" }), clear: { rule: "/api/artifacts/trader/summon" } },
+            { re: /^Fire Sale open:/, rank: 5, go: () => ({ place: true }), clear: { none: "game side: the order fills" } },
+            { re: /^Wormhole:/, rank: 5, go: FLEET_TAB(/^wormhole/i), clear: { write: "/api/fleet/wormhole-runs/1/continue", file: "60_fl_wormholes.js" } },
+            { re: /^Contracts:/, rank: 5, go: FLEET_TAB(/^pirates?\b/i), clear: { rule: "/api/fleet/bounties/1/claim" } },
+            { re: /^Expedition slot:/, rank: 5, go: FLEET_TAB(/^expedition/i), clear: { act: "/api/fleet/expedition" } },
+            { re: /^Patrol slot:/, rank: 5, go: FLEET_TAB(/^patrol/i), clear: { act: "/api/fleet/patrol" } },
+            { re: /^Genesis:/, rank: 5, go: FLEET_TAB(/^genesis/i), clear: [{ rule: "/api/rogue-bases/1/attack" }, { hook: "genesisUnreadChanged", file: "69_fl_genesis.js" }] },
+            { re: /^Xenoarchaeology:/, rank: 6, go: FLEET_TAB(/^xeno/i), clear: { rule: "/api/xeno/reports/read" } },
+            { re: /^Perks:/, rank: 5, go: () => ({ page: "/leadership", tab: /^perks?\b/i }), clear: { write: "/api/leadership/perks/x", file: "16_gl_core_badge.js" } },
+            { re: /^Crew:/, rank: 5, go: () => ({ page: "/leadership", tab: /^crew\b/i }), clear: { write: "/api/leadership/crew/x", file: "16_gl_core_badge.js" } },
+            { re: /^[A-Z][A-Za-z ]*: \d+ unread$/, rank: 6, go: (line) => ({ page: "/fleet", tab: new RegExp("^" + line.slice(0, line.indexOf(":")).replace(/[^A-Za-z ]/g, ""), "i") }), clear: { game: "the game re-reads its unread count when a report is opened" } },
         ];
         NL.bgOwnClose = true;
         const BG_OTHER = 5;
@@ -42179,6 +42179,7 @@ nxtSnap | 92_gl_task_data | retired
             || P.showColonies || P.showStations || P.showHubs || P.showAlliance || P.showSurveyCooldowns);
         NL.feature({
             id: "ga-table",
+            defaultOff: true,
             set: "Galaxy",
             name: "Galaxy Map Table tab",
             desc: "GA-001: Galaxy | Table tabs on the Galaxy Map. Table lists what the map shows under the current filters, or every visible system when none are on.",
@@ -42470,6 +42471,7 @@ nxtSnap | 92_gl_task_data | retired
         }
         NL.feature({
             id: "ga-filters",
+            defaultOff: true,
             set: "Galaxy",
             name: "Galaxy Map filter menu",
             desc: "GA-004: one Filters menu at top left of the Galaxy Map with every map filter, replacing the game's scattered filter buttons and drawer.",
@@ -42649,6 +42651,7 @@ nxtSnap | 92_gl_task_data | retired
         }
         NL.feature({
             id: "ga-tags",
+            defaultOff: true,
             set: "Galaxy",
             name: "Galaxy System panel alliance tags",
             desc: "GA-007: the owner's alliance tag, as grey [TAG], after the player name on planet and moon rows in the Galaxy System panel.",
@@ -42850,6 +42853,7 @@ nxtSnap | 92_gl_task_data | retired
         const geEm = () => NL.h("em", { class: "nl2-ge-none" }, "none");
         NL.feature({
             id: "ga-enemies",
+            defaultOff: true,
             set: "Galaxy",
             name: "Enemies: none option",
             desc: "GA-008: adds \"none\" (players with no alliance) at the top of the Galaxy Map Enemies alliance list, shown as one chip.",

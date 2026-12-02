@@ -1,5 +1,15 @@
 # Release notes archive
 
+## v0.5.172 · Nov 27, 2026
+
+**🏗 Buildings**
+- The Buildings banner shows only the Slots chip. It turns gold when the slots are full, and "one slot left" shows as plain text with a faint gold border (BU-057, BU-058)
+- Energy use and short costs are gold instead of red. Cancel, Demolish and ROI stay red (BU-057)
+- The queue bar no longer shows its "Construction Queue" title or the "Queue n/n" badge (BU-059)
+
+**⚙ Behind the scenes**
+- Spy launches, Recall in Espionage and the Targets page read through the shared data helper, with the same number of reads as before (GL-471, third part)
+
 ## v0.5.171 · Nov 27, 2026
 
 **🏗 Buildings**

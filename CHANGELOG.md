@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.192 · Dec 2, 2026
+
+**🌌 Galaxy**
+- The Galaxy table, filters, tags and enemy marks now start switched off. Turn any of them on in settings. If you've already switched one on, it stays on. The PVP page's enemy list still works (GA-012)
+
+**🔔 Badges**
+- Every menu badge now records what clears it, and a new check makes sure each one still points at working code. Nothing changes on screen (GL-525)
+
+**🐛 Fixes**
+- A brand-new install now starts with off-by-default features actually off. Before, it was mistaken for an existing install and switched them on (GL-529)
+
 ## v0.5.191 · Dec 1, 2026
 
 **🧭 Genesis**
@@ -337,13 +348,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⚙ Behind the scenes**
 - After Call Ships, moon Evacuate and Outposts Collect, the script reads your fleets back through the shared data helper, so each send triggers only one refresh (GL-471, fourth part)
-
-## v0.5.172 · Nov 27, 2026
-
-**🏗 Buildings**
-- The Buildings banner shows only the Slots chip. It turns gold when the slots are full, and "one slot left" shows as plain text with a faint gold border (BU-057, BU-058)
-- Energy use and short costs are gold instead of red. Cancel, Demolish and ROI stay red (BU-057)
-- The queue bar no longer shows its "Construction Queue" title or the "Queue n/n" badge (BU-059)
-
-**⚙ Behind the scenes**
-- Spy launches, Recall in Espionage and the Targets page read through the shared data helper, with the same number of reads as before (GL-471, third part)
