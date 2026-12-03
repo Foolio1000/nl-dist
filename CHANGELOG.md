@@ -2,6 +2,21 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.195 · Dec 3, 2026
+
+**🏗 Buildings, Research and Shipyard**
+- The Hide box on the Buildings and Research banners now sits inside the banner, as it does on Shipyard, instead of being placed by hand. The shared header code has its own file. Nothing should look different (GL-540, GL-541)
+- Buildings page clean-up from the 3 Dec review: old code removed and the build-time sizing shared, with no change on screen (BU-069, BU-070, GL-539)
+- Seven old on/off switches are retired and their features stay on: five in the Buildings table, the build-time format, and the planet picker order (planets in the game's order, nearest one preselected) (BU-071)
+
+**🛰 Stations**
+- The Fleet > Stations tables are always on, and the old Stations table switches are retired (FL-674)
+- When you delete a station route, its station no longer shows as routed until you reload (FL-669)
+- Stations tab code tidied into clearer parts, with no change in behaviour (FL-670, FL-671, FL-672, FL-673, FL-675)
+
+**🔧 Under the hood**
+- Every file that types into the game's boxes or waits for the page now uses the shared helpers from v0.5.194 (GL-542, GL-543)
+
 ## v0.5.194 · Dec 3, 2026
 
 **🛰 Salvage Patrol**
@@ -324,23 +339,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⚙ Behind the scenes**
 - The fleet slots line, the inbound strip, the delivery re-read, Station defense and PVE all read missions through the shared data helper (GL-471, owners 7 to 10)
-
-## v0.5.175 · Nov 28, 2026
-
-**🌌 Galaxy**
-- The Galaxy map should feel much faster. The script no longer decodes the game's map replies, and it only looks at the ones it actually uses (GL-475)
-- The Filters toolbar and Table view share one pass over the map instead of two each, and they skip work when nothing changed (GA-011)
-
-**👑 Leader**
-- The crew table's buttons show what you can do: green Assign, gold Unassign, and grey when the game won't allow a change. They update right away (GL-473)
-- Changing one crew row no longer affects another row with the same name. With two or more copies, Assign goes to the exact copy you clicked, and the page reloads to show it (GL-473)
-- The table title reads "Crew" and the banner shows only Crew slots. The Sell menu and "Sold only" are gone, and "Hide sold" now reads "Hide sell (N)" (GL-473)
-
-**🏗 Buildings**
-- The Resource building with the lowest ROI shows it in a pill (BU-062)
-
-**🔬 Research**
-- Short costs and Needs (n) are gold instead of red (RE-052)
-
-**⚙ Behind the scenes**
-- The missions check after an expedition launch goes through the shared data helper (GL-471, sixth part)
