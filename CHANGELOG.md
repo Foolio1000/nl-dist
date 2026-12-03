@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.194 · Dec 3, 2026
+
+**🛰 Salvage Patrol**
+- Salvage Patrol templates are now saved separately for each Coverage: Orbital, System and Route. Switching Coverage in the dialog switches the template list, and your existing Salvage Patrol templates move to System (FL-676, FL-677)
+
+**🔧 Under the hood**
+- Saved game data is looked up through an index by address, so pages read it faster. The PVE page also keeps its seen-list short and its debug notes off (GL-462)
+- One shared way to fill in the game's input boxes and one shared way to wait for something to appear on the page, replacing copies in several files. Nothing changes on screen (GL-542, GL-543)
+
 ## v0.5.193 · Dec 3, 2026
 
 **🔧 Under the hood**
@@ -335,16 +344,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⚙ Behind the scenes**
 - The missions check after an expedition launch goes through the shared data helper (GL-471, sixth part)
-
-## v0.5.174 · Nov 28, 2026
-
-**👑 Leader**
-- The Crew tab's Table View is now one table with a row for each crew copy. Effects show as pills, and all the filters and a Sell menu sit in one row. The banner holds slots, marked and hiring points, plus Table View. The right panel is hidden, and the Sell box marks that exact copy for Transfer to the Guild (GL-473)
-
-**🏗 Buildings**
-- Every section header uses the Resource blue. Hidden stays grey (BU-060)
-- Lines inside the table are lighter, and the last row of a section has no bottom line (BU-061)
-- "Unhide all" shows only while the Hidden section is open (BU-063)
-
-**⚙ Behind the scenes**
-- Gather Fleets reads docked ships and missions through the shared data helper. It still waits its usual second between reads, so it's never faster than before (GL-471, fifth part)
