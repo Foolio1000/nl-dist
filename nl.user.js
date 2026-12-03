@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.192
+// @version      0.5.193
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.192", features: [] };
+    const NL = window.__nl2 = { version: "0.5.193", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1653,7 +1653,7 @@ nxtSnap | 92_gl_task_data | retired
         const homeBy = (t) => NL.clock(t);
         const arriveAt = (t) => { const d = new Date(t); return Number.isFinite(d.getTime()) ? d.toISOString().slice(11, 16) + " UTC" : ""; };
         const ONE_WAY = /transfer|deploy|relocat|coloni/i;
-        const vPend = (st) => !!st.estPending && !(NL.fleetSteady && st.est);
+        const vPend = (st) => !!st.estPending && !st.est;
         const tripNodes = (st, which) => {
             const e = st.est, d = vPend(st) ? "\u2026" : "\u2014";
             if (vPend(st) || !e || e.travelSec == null)
@@ -1669,25 +1669,15 @@ nxtSnap | 92_gl_task_data | retired
                     est = true;
                 }
             }
-            const at = which === "trip" && (e.homeSec != null || !st.oneWay) ? homeBy(Date.now() + sec * 1000) : (NL.arrTime ? arriveAt : homeBy)(e.arrivesAt || Date.now() + e.travelSec * 1000);
+            const at = which === "trip" && (e.homeSec != null || !st.oneWay) ? homeBy(Date.now() + sec * 1000) : arriveAt(e.arrivesAt || Date.now() + e.travelSec * 1000);
             const c = (x) => x + (est ? " nl2-fleet-est" : "");
-            return [NL.h("span", { class: c(NL.fleetKeyVals ? "nl2-fleet-key" : "nl2-fleet-dur") }, gameDur(sec)), " ", NL.h("span", { class: c("nl2-fleet-when") }, "(" + at + ")")];
+            return [NL.h("span", { class: c("nl2-fleet-key") }, gameDur(sec)), " ", NL.h("span", { class: c("nl2-fleet-when") }, "(" + at + ")")];
         };
         let open = null;
         const { gameDur, gold, TRANSPORTS, loadGameFit, fitState, fitToNeed, trimTransfer, hCap, fuelRoom, refitCut, fitShips } = NL._fl;
         NL.qtyDash = true;
-        NL.arrTime = true;
-        NL.fleetShield = true;
-        NL.fleetStd = true;
         NL.fleetCombat = true;
-        NL.fleetCaps = true;
-        NL.fleetOnce = true;
-        NL.fleetSecBar = true;
-        NL.fleetFit = true;
-        NL.fleetAtkKit = true;
-        NL.fleetInstant = true;
         NL.fleetHw = true;
-        NL.fleetKeyVals = true;
         NL.fleetHwMem = true;
         NL.fleetGateLabel = true;
         NL.fleetHwLabel = () => (NL.fleetGateLabel ? "Gateway" : "Galactic Highway");
@@ -1720,16 +1710,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.fleetGold = true;
         NL.fdData = true;
         NL.fleetFuelRoom = true;
-        NL.fleetInfoAfter = true;
-        NL.fleetPlink = true;
-        NL.fleetPlinkMoon = true;
-        NL.fleetTrip = true;
-        NL.fleetSound = true;
-        NL.fleetTplDrop = true;
         NL.fleetArm = true;
         NL.fleetFitTools = true;
-        NL.fleetShortBox = true;
-        NL.fleetSteady = true;
         NL.launchCheck = true;
         if (NL.launchCheck) {
             const ROUTES = [
@@ -1767,8 +1749,6 @@ nxtSnap | 92_gl_task_data | retired
             };
         }
         NL.hwMem = { get: (k) => { const v = hwMem.get(String(k), null); return typeof v === "boolean" ? v : null; }, set: (k, v) => hwMem.set(String(k), !!v) };
-        NL.fleetHold = true;
-        NL.noShipsRed = true;
         const SPEEDS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10];
         NL.fleetSpeeds = SPEEDS.slice();
         const css = () => NL.css("fleet", gold(`
@@ -1840,7 +1820,6 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-fleet-colsf{display:grid;grid-template-columns:1fr 2fr;align-items:center;gap:8px;margin:2px 0 0}.nl2-fleet-colsf>span,.nl2-fleet-colh{font:600 12px Rajdhani,sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--nl2-dim, var(--text-muted))}
     .nl2-fleet-colh{display:inline-block;width:82px;text-align:center}`);
         const cssBar = () => NL.css("fleet-secbar", `.nl2-fleet .nl2-fleet-sec{background:var(--nl2-sec-bg, rgba(255,255,255,.06));margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}`);
-        NL.gl249 = true;
         const speedFor = (type) => {
             if (!type || !NL.cache)
                 return 0;
@@ -1853,11 +1832,10 @@ nxtSnap | 92_gl_task_data | retired
         };
         function applyPrep(st, prep) {
             st.ships = (prep.ships || []).map((s) => ({ key: s.key, type: s.type || null, allowedCargo: s.allowedCargo || [], damaged: !!s.damaged, group: s.group ? String(s.group) : null, name: (s.name || label(s.type || s.key)) + (s.damaged ? " (damaged)" : ""), have: Math.max(0, Number(s.have) || 0), qty: Math.max(0, Number(s.qty) || 0), cargo: s.damaged ? 0 : Math.max(0, Number(s.cargo) || 0), hp: Math.max(0, Number(s.hp) || 0), groupColor: s.groupColor || null, warn: s.warn || "" }));
-            if (NL.gl249)
-                for (let i = 0; i < st.ships.length; i++) {
-                    const s = (prep.ships || [])[i] || {};
-                    st.ships[i].speed = Number(s.speed) > 0 ? Number(s.speed) : speedFor(st.ships[i].type);
-                }
+            for (let i = 0; i < st.ships.length; i++) {
+                const s = (prep.ships || [])[i] || {};
+                st.ships[i].speed = Number(s.speed) > 0 ? Number(s.speed) : speedFor(st.ships[i].type);
+            }
             if (st.collection)
                 st.ships = st.ships.filter((s) => TRANSPORTS.includes(s.type) && s.cargo > 0 && s.have > 0);
             st.resources = {};
@@ -1871,7 +1849,7 @@ nxtSnap | 92_gl_task_data | retired
         const CAPITALS = NL.capitals;
         const isCapital = (s) => CAPITALS.includes(String(s.type || s.key || "").toLowerCase());
         async function capRule(o, target) {
-            if (!NL.fleetCaps || typeof o.capitalRule !== "function")
+            if (typeof o.capitalRule !== "function")
                 return null;
             try {
                 const r = await o.capitalRule(target);
@@ -1882,7 +1860,7 @@ nxtSnap | 92_gl_task_data | retired
             }
         }
         async function holdKeys(o, target) {
-            if (!NL.fleetHold || typeof o.holdShips !== "function")
+            if (typeof o.holdShips !== "function")
                 return [];
             try {
                 const r = await o.holdShips(target);
@@ -1916,7 +1894,7 @@ nxtSnap | 92_gl_task_data | retired
             ...(st.hangarOn ? { hangar: hangarBody(st) } : {}),
         });
         const WINGS = [["fighter", "fighter", "Fighters"], ["bomber", "bomber", "Bombers"], ["shuttle", "assault_shuttle", "Assault Shuttles"]];
-        const hangShuttles = (st) => (NL.fleetAtkKit && typeof st.hangarOn.shuttles === "function" ? !!st.hangarOn.shuttles() : !!st.hangarOn.shuttles);
+        const hangShuttles = (st) => (typeof st.hangarOn.shuttles === "function" ? !!st.hangarOn.shuttles() : !!st.hangarOn.shuttles);
         const shipCount = (st, k) => st.ships.reduce((a, s) => a + (String(s.type || s.key) === k ? s.qty : 0), 0);
         function hangPlan(st) {
             const lv = Math.max(0, Math.floor(Number(typeof st.hangarOn.level === "function" ? st.hangarOn.level() : st.hangarOn.level) || 0));
@@ -1940,22 +1918,18 @@ nxtSnap | 92_gl_task_data | retired
             if (open)
                 return { sent: false };
             const PENDING = {};
-            if (NL.fleetOnce) {
-                open = PENDING;
-                setTimeout(() => { if (open === PENDING)
-                    open = null; }, 30000);
-            }
+            open = PENDING;
+            setTimeout(() => { if (open === PENDING)
+                open = null; }, 30000);
             const fields = new Set(o.fields || ["source", "target", "ships", "resources"]);
             if (NL.fleetHw && o.hwChoice)
                 fields.add("highway");
             let hwHidden = false;
             let ph = null, phGone = false, phKey = null;
-            if (NL.fleetInstant && !(NL.fleetCombat && o.oneClick)) {
+            if (!(NL.fleetCombat && o.oneClick)) {
                 css();
-                if (NL.fleetSecBar)
-                    cssBar();
-                if (NL.fleetFit)
-                    cssFit();
+                cssBar();
+                cssFit();
                 const phClose = () => { if (phGone || !ph)
                     return; phGone = true; ph.remove(); document.removeEventListener("keydown", phKey, true); if (open === ph)
                     open = null; };
@@ -2033,10 +2007,8 @@ nxtSnap | 92_gl_task_data | retired
             if (btn)
                 btn.removeAttribute("data-nl2-busy");
             css();
-            if (NL.fleetSecBar)
-                cssBar();
-            if (NL.fleetFit)
-                cssFit();
+            cssBar();
+            cssFit();
             if (ph) {
                 if (phGone)
                     return { sent: false };
@@ -2093,7 +2065,7 @@ nxtSnap | 92_gl_task_data | retired
                 const ask = (q) => NL.fleetArm ? armAsk(q) : new Promise((res) => {
                     reveal();
                     const box = NL.h("div", { class: "nl2-fleet-ask" }, q.title ? NL.h("b", null, q.title) : null, NL.h("div", null, q.text || ""));
-                    const done = (v) => { box.remove(); sendBtn.disabled = !!problem() || (NL.fleetAtkKit && st.sending); res(v); };
+                    const done = (v) => { box.remove(); sendBtn.disabled = !!problem() || st.sending; res(v); };
                     box.append(NL.h("div", { class: "nl2-fleet-askb" }, NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: () => done(false) }, "Back"), NL.h("button", { type: "button", class: "nl2-fleet-btn", onclick: () => done(true) }, q.go || "Launch anyway")));
                     sendBtn.disabled = true;
                     msg.before(box);
@@ -2108,19 +2080,19 @@ nxtSnap | 92_gl_task_data | retired
                     catch (e) { }
                 } };
                 const body = NL.h("div");
-                const goLabel = NL.fleetStd ? ((NL.fleetGoWord && o.goWord) || "Launch") : (o.sendLabel || "Send");
+                const goLabel = (NL.fleetGoWord && o.goWord) || "Launch";
                 const sendBtn = NL.h("button", { type: "button", class: "nl2-fleet-btn" }, goLabel);
                 const tplBtn = useTpl && fields.has("ships") ? NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", title: "Save this ship mix as the " + (o.title || o.kind) + " template" }, "Save as template") : null;
                 let gone = false;
-                const close = () => { if (NL.fleetOnce ? gone : !open)
+                const close = () => { if (gone)
                     return; gone = true; clearTimeout(estTimer); if (estCtl)
-                    estCtl.abort(); ov.remove(); document.removeEventListener("keydown", onKey, true); if (!NL.fleetOnce || open === ov)
+                    estCtl.abort(); ov.remove(); document.removeEventListener("keydown", onKey, true); if (open === ov)
                     open = null; resolve({ sent, result }); };
                 const onKey = (e) => { if (e.key === "Escape") {
                     e.stopPropagation();
                     close();
                 } };
-                const panel = NL.h("div", { class: "nl2-fleet" + (NL.fleetCombat && (o.templates || o.wide) ? " nl2-fleet-wide" : "") + (NL.fleetSteady ? " nl2-fleet-steady" : ""), role: "dialog", "aria-label": o.title || "Fleet" }, NL.h("div", { class: "nl2-fleet-head" }, NL.h("h3", null, o.title || "Send fleet"), NL.h("button", { type: "button", class: "nl2-fleet-x", title: "Close", onclick: close }, "\u00D7")), body, chk, msg, NL.h("div", { class: "nl2-fleet-foot" }, tplBtn, NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: close }, "Cancel"), sendBtn));
+                const panel = NL.h("div", { class: "nl2-fleet" + (NL.fleetCombat && (o.templates || o.wide) ? " nl2-fleet-wide" : "") + " nl2-fleet-steady", role: "dialog", "aria-label": o.title || "Fleet" }, NL.h("div", { class: "nl2-fleet-head" }, NL.h("h3", null, o.title || "Send fleet"), NL.h("button", { type: "button", class: "nl2-fleet-x", title: "Close", onclick: close }, "\u00D7")), body, chk, msg, NL.h("div", { class: "nl2-fleet-foot" }, tplBtn, NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: close }, "Cancel"), sendBtn));
                 const ov = NL.h("div", { class: "nl2-fleet-ov" + (hidden ? " nl2-fleet-oc" : "") }, panel);
                 ov.addEventListener("mousedown", (e) => { if (e.target === ov)
                     close(); });
@@ -2204,11 +2176,8 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     hb.textContent = "";
                     const hTitle = "Carrier hangars" + (carriers ? " \u00B7 " + fmt(used) + " of " + fmt(carriers) + " carrier" + (carriers === 1 ? "" : "s") + " used" : "");
-                    const hl = NL.fleetSecBar ? NL.h("div", { class: "nl2-fleet-hlist" }) : hb;
-                    if (NL.fleetSecBar)
-                        hb.append(...section("hangar", hTitle, hl));
-                    else
-                        hb.append(NL.h("div", { class: "nl2-fleet-sec" }, hTitle));
+                    const hl = NL.h("div", { class: "nl2-fleet-hlist" });
+                    hb.append(...section("hangar", hTitle, hl));
                     if (!carriers) {
                         hl.append(NL.h("div", { class: "nl2-fleet-note2" }, "Add Carriers above to put fighters and bombers" + (hangShuttles(st) ? " and assault shuttles" : "") + " in their hangars."));
                         return;
@@ -2268,11 +2237,7 @@ nxtSnap | 92_gl_task_data | retired
                         const e = st.est, d = vPend(st) ? "\u2026" : "\u2014";
                         const over = !!(e && e.hydrogenAvailable != null && e.fuel > e.hydrogenAvailable);
                         line.textContent = "";
-                        line.append("Fuel: ", NL.h("span", { class: over ? "nl2-bad" : null }, !vPend(st) && e && e.fuel != null ? fmt(e.fuel) + " H\u2082" : d), !vPend(st) && e && e.hydrogenAvailable != null ? " (" + fmt(e.hydrogenAvailable) + " available)" : "", ...(NL.fleetTrip ? [" \u00B7 Travel: ", tripNodes(st, "travel"), " \u00B7 Trip Time: ", tripNodes(st, "trip")].flat() : [
-                            " \u00B7 Travel: " + (!vPend(st) && e && e.travelSec != null ? gameDur(e.travelSec) : d),
-                            fields.has("home") ? " \u00B7 Home by " + (!vPend(st) && e && e.homeSec != null ? homeBy(Date.now() + e.homeSec * 1000) : d) : "",
-                            fields.has("arrive") ? " \u00B7 Arrives " + (!vPend(st) && e && e.travelSec != null ? (NL.arrTime ? arriveAt : homeBy)(e.arrivesAt || Date.now() + e.travelSec * 1000) : d) : ""
-                        ]));
+                        line.append("Fuel: ", NL.h("span", { class: over ? "nl2-bad" : null }, !vPend(st) && e && e.fuel != null ? fmt(e.fuel) + " H\u2082" : d), !vPend(st) && e && e.hydrogenAvailable != null ? " (" + fmt(e.hydrogenAvailable) + " available)" : "", ...[" \u00B7 Travel: ", tripNodes(st, "travel"), " \u00B7 Trip Time: ", tripNodes(st, "trip")].flat());
                     }
                     const sum = body.querySelector("[data-nl2-sum]");
                     if (sum) {
@@ -2284,7 +2249,7 @@ nxtSnap | 92_gl_task_data | retired
                         set("Fleet slots", (NL.fleetSlotsText && NL.fleetSlotsText()) || "\u2014");
                         set("Ships", n ? fmt(n) + " selected" + (cg ? " \u00B7 " + fmt(cg) + " cargo" : "") : "\u2014");
                         const over = !!(e && e.hydrogenAvailable != null && e.fuel > e.hydrogenAvailable);
-                        const hEl = NL.fleetKeyVals && sum.querySelector("[data-k=\"Hydrogen\"]");
+                        const hEl = sum.querySelector("[data-k=\"Hydrogen\"]");
                         if (hEl) {
                             const has = !vPend(st) && e && e.fuel != null;
                             hEl.textContent = "";
@@ -2296,14 +2261,9 @@ nxtSnap | 92_gl_task_data | retired
                             set("Hydrogen", !vPend(st) && e && e.fuel != null ? fmt(e.fuel) + " H\u2082" + (e.hydrogenAvailable != null ? " \u00B7 " + fmt(e.hydrogenAvailable - e.fuel) + " left" : "") : d, over);
                         const fill = (k, which) => { const el = sum.querySelector("[data-k=\"" + k + "\"]"); if (el)
                             el.replaceChildren(...tripNodes(st, which)); };
-                        if (NL.fleetTrip) {
-                            st.oneWay = oneWayOf();
-                            fill("Travel", "travel");
-                            fill("Trip Time", "trip");
-                        }
-                        else
-                            set("Travel", !vPend(st) && e && e.travelSec != null ? gameDur(e.travelSec) : d);
-                        set("Arrives", !vPend(st) && e && e.travelSec != null ? (NL.arrTime ? arriveAt : homeBy)(e.arrivesAt || Date.now() + e.travelSec * 1000) : d);
+                        st.oneWay = oneWayOf();
+                        fill("Travel", "travel");
+                        fill("Trip Time", "trip");
                         set("Home by", !vPend(st) && e && e.homeSec != null ? (e.homeEst ? "\u2248 " : "") + homeBy(Date.now() + e.homeSec * 1000) : d);
                     }
                     const aboveEl = body.querySelector(".nl2-fleet-above");
@@ -2329,7 +2289,7 @@ nxtSnap | 92_gl_task_data | retired
                             noteEl.textContent = text;
                         noteEl.classList.toggle("nl2-bad", !!(n && n.bad));
                     }
-                    if (NL.fleetSteady) {
+                    {
                         const stale = !!st.estPending && !vPend(st);
                         for (const el of [line, aboveEl, noteEl])
                             if (el)
@@ -2404,7 +2364,7 @@ nxtSnap | 92_gl_task_data | retired
                     const dash = NL.qtyDash && ship, shown = () => (dash && !get() ? "" : fmt(get()));
                     const inp = NL.h("input", { type: "text", inputmode: "numeric", value: shown(), ...(dash ? { placeholder: "\u2013" } : {}), ...(held ? { disabled: "" } : {}) });
                     const qbox = NL.h("div", { class: "nl2-fleet-qty" }, inp);
-                    const markShort = () => qbox.classList.toggle("nl2-fleet-short", !!(NL.fleetShortBox && tplv && Number(tplv.get()) > have));
+                    const markShort = () => qbox.classList.toggle("nl2-fleet-short", !!(tplv && Number(tplv.get()) > have));
                     markShort();
                     const put = (v, retype) => { set(Math.max(0, v)); if (retype)
                         inp.value = shown(); inp.classList.toggle("nl2-bad", get() > have); markShort(); refresh(); extra && extra(); };
@@ -2459,7 +2419,7 @@ nxtSnap | 92_gl_task_data | retired
                         catch (e) {
                             rows = [];
                         }
-                        const isLate = (r) => NL.fleetInfoAfter && r[2] && r[2].after === "source";
+                        const isLate = (r) => r[2] && r[2].after === "source";
                         lateRows = rows.filter(isLate);
                         for (const [k, v] of rows.filter((r) => !isLate(r)))
                             body.append(row(k, typeof v === "string" ? NL.h("span", { class: "nl2-fleet-ro" }, v) : v));
@@ -2468,7 +2428,7 @@ nxtSnap | 92_gl_task_data | retired
                         const tsel = NL.h("select", null, targets.map((t, i) => NL.h("option", { value: i, selected: t === st.target }, t.label || String(t.id))));
                         tsel.addEventListener("change", async () => {
                             const t = st.target = targets[+tsel.value];
-                            if (NL.fleetHold && typeof o.holdShips === "function") {
+                            if (typeof o.holdShips === "function") {
                                 const keys = await holdKeys(o, t);
                                 if (!open || st.target !== t)
                                     return;
@@ -2481,7 +2441,7 @@ nxtSnap | 92_gl_task_data | retired
                                 }
                                 draw();
                             }
-                            if (NL.fleetCaps && typeof o.capitalRule === "function") {
+                            if (typeof o.capitalRule === "function") {
                                 const rule = await capRule(o, t);
                                 if (!open || st.target !== t)
                                     return;
@@ -2494,7 +2454,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     else if (fields.has("target") && st.target) {
                         const t = st.target, lab = t.label || t.name || String(t.id), nm = t.name || lab, moonT = t.kind === "moon" || t.type === "moon";
-                        const own = NL.fleetPlink && NL.planetLink && (!moonT || NL.fleetPlinkMoon) && (t.own === true || st.sources.some((x) => x.name === nm));
+                        const own = NL.planetLink && (t.own === true || st.sources.some((x) => x.name === nm));
                         const rest = own && lab.startsWith(nm) ? lab.slice(nm.length) : "";
                         body.append(row("Target", NL.h("span", { class: "nl2-fleet-ro" }, own && (rest || lab === nm) ? [NL.planetLink(nm, moonT ? { moon: true } : undefined), rest] : lab)));
                     }
@@ -2653,7 +2613,7 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         const list = NL.h("div", { class: "nl2-fleet-list" });
                         leaderRow();
-                        if (NL.fleetAtkKit && o.selectTools && st.ships.length) {
+                        if (o.selectTools && st.ships.length) {
                             const tb = (text, run) => NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: () => { run(); draw(); reEstimate(); } }, text);
                             body.append(NL.h("div", { class: "nl2-fleet-tools" }, tb("Select all", () => { for (const x of st.ships)
                                 if (!x.held)
@@ -2666,12 +2626,12 @@ nxtSnap | 92_gl_task_data | retired
                                 const gl = NL.h("div", { class: "nl2-fleet-list" });
                                 const sh = section("ships:" + g, g, gl);
                                 body.append(...sh);
-                                const gc = NL.fleetAtkKit && (st.ships.find((x) => x.group === g) || {}).groupColor;
+                                const gc = (st.ships.find((x) => x.group === g) || {}).groupColor;
                                 if (gc)
                                     sh[0].style.color = gc;
                                 for (const s of st.ships.filter((x) => x.group === g)) {
-                                    const rw = qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; }, () => s.have, reEstimate, NL.gl249 ? s.speed : 0, true, s.held);
-                                    if (NL.fleetAtkKit && s.warn) {
+                                    const rw = qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; }, () => s.have, reEstimate, s.speed, true, s.held);
+                                    if (s.warn) {
                                         const dd = rw.querySelector(".nl2-fleet-d");
                                         if (dd)
                                             dd.append(NL.h("span", { class: "nl2-fleet-warn" }, s.warn));
@@ -2683,13 +2643,12 @@ nxtSnap | 92_gl_task_data | retired
                         else {
                             body.append(...section("ships", collection ? "Transport ships" : "Ships", list));
                             if (!st.ships.length)
-                                list.append(NL.noShipsRed ? NL.h("div", { class: "nl2-fleet-noships" }, collection ? "No transport ships on this planet." : "No suitable ships on this planet.")
-                                    : NL.h("div", { class: "nl2-fleet-row" }, NL.h("span", { class: "nl2-fleet-k" }, collection ? "No transport ships on this planet." : "No suitable ships on this planet.")));
+                                list.append(NL.h("div", { class: "nl2-fleet-noships" }, collection ? "No transport ships on this planet." : "No suitable ships on this planet."));
                             const T = NL.fleetCombat && o.templates ? o.templates : null;
                             const tv = (s) => (T ? { get: () => Math.max(0, Number(T.get(s.key)) || 0), set: (v) => { T.set(s.key, v); if (v > 0)
                                     st.pin.add(s.key); } } : null);
                             const mk = (s) => qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; if (v > 0)
-                                st.pin.add(s.key); }, () => s.have, reEstimate, NL.gl249 ? s.speed : 0, true, s.held, tv(s));
+                                st.pin.add(s.key); }, () => s.have, reEstimate, s.speed, true, s.held, tv(s));
                             if (T) {
                                 const bar = NL.h("div", { class: "nl2-fleet-d" });
                                 try {
@@ -2697,21 +2656,18 @@ nxtSnap | 92_gl_task_data | retired
                                 }
                                 catch (e) { }
                                 list.before(row("Template", bar));
-                                if (NL.fleetFit) {
+                                {
                                     const ghost = NL.h("button", { type: "button", class: "nl2-fleet-step nl2-fleet-minus", tabindex: "-1", "aria-hidden": "true", style: "visibility:hidden" }, "-");
                                     list.append(NL.h("div", { class: "nl2-fleet-colsf" }, NL.h("span", null, "Ship"), NL.h("div", { class: "nl2-fleet-d" }, NL.h("span", { class: "nl2-fleet-colh nl2-fleet-tplq" }, "Template"), ghost, NL.h("span", { class: "nl2-fleet-colh" }, "Launch"))));
                                 }
-                                else
-                                    list.append(NL.h("div", { class: "nl2-fleet-cols" }, NL.h("span", null, "Ship"), NL.h("span", null, "Template"), NL.h("span", null, "Launch")));
-                                const top = st.ships.filter((x) => tv(x).get() > 0 || x.qty > 0 || (!NL.fleetTplDrop && st.pin.has(x.key))), rest = st.ships.filter((x) => !top.includes(x));
+                                const top = st.ships.filter((x) => tv(x).get() > 0 || x.qty > 0), rest = st.ships.filter((x) => !top.includes(x));
                                 for (const x of top)
                                     list.append(mk(x));
-                                if (NL.fleetTplDrop)
-                                    list.addEventListener("focusout", () => setTimeout(() => { if (!open || list.contains(document.activeElement))
-                                        return; if (top.some((x) => !(tv(x).get() > 0) && !(x.qty > 0))) {
-                                        draw();
-                                        refresh();
-                                    } }, 0));
+                                list.addEventListener("focusout", () => setTimeout(() => { if (!open || list.contains(document.activeElement))
+                                    return; if (top.some((x) => !(tv(x).get() > 0) && !(x.qty > 0))) {
+                                    draw();
+                                    refresh();
+                                } }, 0));
                                 if (rest.length) {
                                     const det = NL.h("details", { class: "nl2-fleet-more", ...(st.moreOpen ? { open: "" } : {}), ontoggle: (e) => { st.moreOpen = e.currentTarget.open; } }, NL.h("summary", null, rest.length + " more ship" + (rest.length === 1 ? "" : "s") + " on this planet"));
                                     for (const x of rest)
@@ -2749,10 +2705,7 @@ nxtSnap | 92_gl_task_data | retired
                             const show = () => { car.textContent = st.rareOpen ? "\u25BE" : "\u25B8"; head.setAttribute("aria-expanded", String(st.rareOpen)); rare.style.display = st.rareOpen ? "" : "none"; };
                             head.addEventListener("click", () => { st.rareOpen = !st.rareOpen; show(); });
                             show();
-                            if (NL.fleetSecBar)
-                                body.append(...section("resources", "Resources", norm), head, rare);
-                            else
-                                body.append(NL.h("div", { class: "nl2-fleet-sec" }, "Resources"), norm, head, rare);
+                            body.append(...section("resources", "Resources", norm), head, rare);
                         }
                         else {
                             const list = NL.h("div", { class: "nl2-fleet-list" });
@@ -2766,7 +2719,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     if (NL.fleetCombat && o.cp)
                         body.append(row("Fleet CP", NL.h("span", { class: "nl2-fleet-v nl2-fleet-ro", "data-nl2-cp": "" })));
-                    const sumRows = (NL.fleetCombat && o.summary) || (NL.fleetStd && wantEst && o.summary !== false);
+                    const sumRows = (NL.fleetCombat && o.summary) || (wantEst && o.summary !== false);
                     if (!sumRows && !(NL.fleetCombat && o.noSlots) && NL.enabled("gl-fleetslots")) {
                         body.append(row("Fleet slots", NL.h("span", { class: "nl2-fleet-v nl2-fleet-ro nl2-fslots-v" }, (NL.fleetSlotsText && NL.fleetSlotsText()) || "\u2014")));
                     }
@@ -2785,12 +2738,11 @@ nxtSnap | 92_gl_task_data | retired
                         body.append(NL.h("div", { class: "nl2-fleet-eta nl2-fleet-above" }));
                     if (sumRows) {
                         const g = NL.h("div", { class: "nl2-fleet-sum", "data-nl2-sum": "" });
-                        const lab = (NL.fleetTrip ? ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"]
-                            : ["Fleet slots", "Ships", "Hydrogen", "Travel", "Arrives"].concat(fields.has("home") ? ["Home by"] : [])).filter((k) => !(k === "Fleet slots" && o.noSlots));
-                        const keyK = (k) => NL.fleetKeyVals && (k === "Hydrogen" || k === "Travel" || k === "Trip Time");
+                        const lab = ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"].filter((k) => !(k === "Fleet slots" && o.noSlots));
+                        const keyK = (k) => (k === "Hydrogen" || k === "Travel" || k === "Trip Time");
                         for (const k of lab)
-                            g.append(NL.h("span", keyK(k) ? { class: "nl2-fleet-keyk" } : null, k), NL.h("span", { "data-k": k, class: NL.fleetKeyVals && k === "Travel" && !NL.fleetTrip ? "nl2-fleet-key" : null }, "\u2014"));
-                        if (NL.fleetAtkKit && typeof o.sumExtra === "function") {
+                            g.append(NL.h("span", keyK(k) ? { class: "nl2-fleet-keyk" } : null, k), NL.h("span", { "data-k": k }, "\u2014"));
+                        if (typeof o.sumExtra === "function") {
                             let ex = [];
                             try {
                                 ex = o.sumExtra() || [];
@@ -2807,7 +2759,7 @@ nxtSnap | 92_gl_task_data | retired
                         body.append(NL.h("div", { class: "nl2-fleet-eta" }));
                     if (wantEst && typeof o.etaNote === "function")
                         body.append(NL.h("div", { class: "nl2-fleet-note" }));
-                    if (NL.fleetAtkKit && Array.isArray(o.order)) {
+                    if (Array.isArray(o.order)) {
                         const top = [];
                         for (const el of body.children) {
                             if (!el.classList.contains("nl2-fleet-row"))
@@ -2840,8 +2792,7 @@ nxtSnap | 92_gl_task_data | retired
                     sendBtn.disabled = true;
                     msg.className = "nl2-fleet-msg";
                     msg.textContent = "Sending\u2026";
-                    if (NL.fleetStd)
-                        sendBtn.textContent = "Launching\u2026";
+                    sendBtn.textContent = "Launching\u2026";
                     const sn0 = snapshot(st);
                     if (NL.fleetCombat && typeof o.onGo === "function") {
                         try {
@@ -2852,8 +2803,7 @@ nxtSnap | 92_gl_task_data | retired
                         }
                     }
                     const ctl = { hide: () => { ov.style.visibility = "hidden"; }, show: () => { ov.style.visibility = ""; } };
-                    if (NL.fleetAtkKit)
-                        ctl.ask = (q) => ask(q);
+                    ctl.ask = (q) => ask(q);
                     let r = null;
                     try {
                         r = await o.send(sn0, ctl);
@@ -2884,7 +2834,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (!(r && r.ok))
                             reveal();
                     }
-                    if (r && r.ok && NL.fleetSound && typeof NL.launchSound === "function") {
+                    if (r && r.ok && typeof NL.launchSound === "function") {
                         try {
                             NL.launchSound();
                         }
@@ -2929,7 +2879,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     else {
                         const why = (r && r.message) || "";
-                        if (NL.fleetShield && NL.onShieldRefusal && /sleep shield/i.test(why)) {
+                        if (NL.onShieldRefusal && /sleep shield/i.test(why)) {
                             const t = st.target || {}, moon = t.type === "moon" || t.kind === "moon" || !!t.moon;
                             try {
                                 NL.onShieldRefusal({ planetId: t.planetId != null ? t.planetId : moon ? undefined : t.id, moonId: t.moonId != null ? t.moonId : moon ? t.id : undefined, ownerId: t.ownerId, ownerName: t.ownerName || t.owner, text: why });
@@ -2957,7 +2907,7 @@ nxtSnap | 92_gl_task_data | retired
                         setTimeout(() => { msg.className = "nl2-fleet-msg"; refresh(); }, 1500);
                     });
                 (o.host && o.host.isConnected ? o.host : document.body).appendChild(ov);
-                if (NL.fleetSteady && typeof NL._kick === "function")
+                if (typeof NL._kick === "function")
                     NL._kick();
                 draw();
                 if (NL.fleetCombat && typeof o.ready === "function") {
@@ -31419,10 +31369,7 @@ nxtSnap | 92_gl_task_data | retired
     }
     {
         NL.flLaunchSound = true;
-        NL.launchSignal = true;
         NL.launched = function (d) {
-            if (!NL.launchSignal)
-                return;
             const detail = Object.assign({ from: "nl", kind: null, srcId: null, target: null, mission: null, ships: [], missionId: null, path: null }, d || {});
             detail.ships = (detail.ships || []).map((s) => ({ key: s.key != null ? String(s.key) : s.shipDefId != null ? String(s.shipDefId) : null, quantity: Number(s.quantity != null ? s.quantity : s.qty) || 0 })).filter((s) => s.quantity > 0);
             try {
@@ -31459,7 +31406,7 @@ nxtSnap | 92_gl_task_data | retired
             name: "Launch sound on moon sends",
             desc: "FL-284: the game's fleet launch sound plays after a successful Dispatch Fleet to or from a moon (the game only plays it for planet sends).",
             init() {
-                if (NL.launchSignal && NL.onWrite)
+                if (NL.onWrite)
                     NL.onWrite(GAME_LAUNCH, (path, method) => {
                         if (String(method || "POST").toUpperCase() === "POST")
                             NL.launched({ from: "game", path });
@@ -31735,11 +31682,7 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
-        NL.flAttack = true;
-        NL.atkFill = true;
-        NL.atkNoCargoFill = true;
         NL.atkSharedZone = true;
-        NL.atkRaidShuttles = true;
         NL.atkAlcRes = true;
         NL.atkNoSpeed = true;
         NL.atkCvQuiet = true;
@@ -31752,28 +31695,23 @@ nxtSnap | 92_gl_task_data | retired
         NL.salvShared = true;
         NL.salvGo = true;
         NL.salvRelWhite = true;
-        NL.atkRows = true;
-        NL.atkShield = true;
-        NL.atkPlink = true;
-        const tName = (r, moon) => (NL.atkPlink && !(moon && !NL.fleetPlinkMoon) && NL.planetLink && r && r.sid != null ? NL.planetLink(r.name, { own: false, systemId: r.sid }) : document.createTextNode(r ? String(r.name) : ""));
+        const tName = (r, moon) => (NL.planetLink && r && r.sid != null ? NL.planetLink(r.name, { own: false, systemId: r.sid }) : document.createTextNode(r ? String(r.name) : ""));
         NL.feature({
             id: "fl-attack",
             set: "Fleet",
             name: "PVP attack dialog",
             desc: "FL-330 / FL-331: the PVP page's Attack button opens our own attack dialog (all the game's attack options, nearest planet first, Sentinel blocked), and the game's Send fleet dialog shows the current UTC time.",
             init(ctx) {
-                if (!NL.flAttack)
-                    return;
                 const n0 = (v) => (Number.isFinite(+v) ? +v : 0);
                 const fmt = (n) => Math.round(n0(n)).toLocaleString("en-US");
                 const utc = (t) => new Date(t).toISOString().slice(11, 19);
-                const utcDay = (t) => NL.atkRows ? utc(t) + " UTC" : (NL.clock ? NL.clock(t).replace(/\d\d:\d\d UTC$/, utc(t) + " UTC") : utc(t) + " UTC");
+                const utcDay = (t) => utc(t) + " UTC";
                 const dur = (sec) => {
                     const a = Math.max(0, Math.ceil(n0(sec))), d = Math.floor(a / 86400), h = Math.floor(a % 86400 / 3600), m = Math.floor(a % 3600 / 60), r = a % 60;
                     return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(r).padStart(2, "0")}s`;
                 };
                 const RES = [["ore", "Ore"], ["silicates", "Silicates"], ["hydrogen", "Hydrogen"], ["alloys", "Alloys"], ["cryo_ice", "Cryo-Ice"], ["plasma_core", "Plasma Core"], ["bio_extract", "Bio-Extract"], ["quantum_dust", "Quantum Dust"], ["dark_matter", "Dark Matter"], ["antimatter", "Antimatter"]];
-                const GROUPS = [["combat", "Combat Ships", NL.atkRows ? "#2dd4bf" : "#f87171"], ["utility", "Civil Ships", "#60a5fa"], ["recon", "Recon", "#22d3ee"], ["special", "Special Ships", "#c084fc"]];
+                const GROUPS = [["combat", "Combat Ships", "#2dd4bf"], ["utility", "Civil Ships", "#60a5fa"], ["recon", "Recon", "#22d3ee"], ["special", "Special Ships", "#c084fc"]];
                 const SCOUT_PRI = [["", "No priority"], ["carrier", "Carrier"], ["ew_ship", "EW Ship"], ["bomber", "Bomber"], ["battleship", "Battleship"], ["cruiser", "Cruiser"], ["missile_cruiser", "Missile Cruiser"], ["dreadnought", "Dreadnought"], ["titan", "Titan"]];
                 const atkZone = async (pid) => {
                     if (NL.atkSharedZone && NL.planetZone)
@@ -31849,11 +31787,6 @@ nxtSnap | 92_gl_task_data | retired
                 };
                 const carrierLevel = () => { const c = NL.cache.latest(/^\/api\/research$/), l = (c && c.data && (c.data.research || c.data.researchList || c.data)) || []; const x = Array.isArray(l) ? l.find((r) => r && r.key === "carrier_operations") : null; return x ? n0(x.level != null ? x.level : x.currentLevel) : 0; };
                 const qtyIn = (val, max, on, label) => {
-                    if (!NL.atkRows) {
-                        const i = NL.h("input", { type: "number", min: "0", max: String(max), value: String(val) });
-                        i.addEventListener("change", () => on(i.value));
-                        return i;
-                    }
                     const i = NL.h("input", { type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "\u2013", value: val ? fmt(val) : "", ...(label ? { "aria-label": label } : {}) });
                     const commit = () => { const n = n0(String(i.value).replace(/[^\d]/g, "")); i.value = n ? fmt(n) : ""; on(n); };
                     i.addEventListener("focus", () => { i.value = String(i.value).replace(/[^\d]/g, ""); });
@@ -31865,9 +31798,7 @@ nxtSnap | 92_gl_task_data | retired
                     return i;
                 };
                 const spdOf = (d) => (n0(d && d.displaySpeed) > 0 ? n0(d.displaySpeed) : 0);
-                const nameCell = (d, extra) => NL.atkRows
-                    ? NL.h("div", null, NL.h("b", null, d.name || d.key), spdOf(d) ? NL.h("span", { class: "nl2-atk-spd" }, " \u00B7 " + fmt(spdOf(d)) + " speed") : null, extra || null)
-                    : null;
+                const nameCell = (d, extra) => NL.h("div", null, NL.h("b", null, d.name || d.key), spdOf(d) ? NL.h("span", { class: "nl2-atk-spd" }, " \u00B7 " + fmt(spdOf(d)) + " speed") : null, extra || null);
                 async function openShared(btn, r, o) {
                     const near = ((o && o.near) || []).map((m) => +m.id), moon = r.kind === "moon";
                     if (btn)
@@ -31949,14 +31880,9 @@ nxtSnap | 92_gl_task_data | retired
                                     return; const s = defKey(key), have = s ? n0(s.quantity) : 0; if (have > 0)
                                     qty[key] = Math.min(want, have); if (want > have)
                                     A.short[key] = want - have; };
-                                if (NL.atkFill) {
-                                    put("scout", Math.ceil(n0(r.scouts)));
-                                    const b = defKey("bulk_carrier"), per = b ? cgo(A, b.definition) : 0;
-                                    if (!NL.atkNoCargoFill && n0(r.loot) > 0 && per > 0)
-                                        put("bulk_carrier", Math.ceil(n0(r.loot) / per));
-                                }
+                                put("scout", Math.ceil(n0(r.scouts)));
                             }
-                            if (A.mission === "raid" && NL.atkFill)
+                            if (A.mission === "raid")
                                 for (const [key, n] of [["carrier", 6], ["assault_shuttle", 24]]) {
                                     const s = defKey(key);
                                     if (!(qty[key] > 0) && s)
@@ -31969,7 +31895,7 @@ nxtSnap | 92_gl_task_data | retired
                                     h.textContent = title(); }, 0);
                             const ships = A.fleet.slice().sort((a, b) => GROUPS.indexOf(grpOf(a.definition)) - GROUPS.indexOf(grpOf(b.definition))).map((s) => {
                                 const d = s.definition, g = grpOf(d);
-                                return { key: d.key, type: d.key, name: d.name || d.key, have: n0(s.quantity), qty: qty[d.key] || 0, speed: spdOf(d), cargo: cgo(A, d), group: g[1], groupColor: g[2], warn: NL.atkFill && A.short[d.key] > 0 ? "short " + fmt(A.short[d.key]) : "" };
+                                return { key: d.key, type: d.key, name: d.name || d.key, have: n0(s.quantity), qty: qty[d.key] || 0, speed: spdOf(d), cargo: cgo(A, d), group: g[1], groupColor: g[2], warn: A.short[d.key] > 0 ? "short " + fmt(A.short[d.key]) : "" };
                             });
                             return { ships, leader: { value: false, available: lok, reason: "Not ready on this planet" }, mission: moon ? { value: "attack_moon", label: "Attack" } : { value: A.mission, options: [{ value: "attack", label: "Attack" }, { value: "raid", label: "Raid" }] } };
                         },
@@ -32010,8 +31936,8 @@ nxtSnap | 92_gl_task_data | retired
                                 out.push({ text: "Attacks are forbidden in Sentinel Space.", level: "red" });
                             if (A.est && A.est.inRange === false)
                                 out.push({ text: "Out of range.", level: "red" });
-                            if (snap.mission === "raid" && (NL.atkRaidShuttles ? !(cntK(snap, "assault_shuttle") > 0) : !(cntK(snap, "carrier") > 0 && cntK(snap, "assault_shuttle") > 0)))
-                                out.push({ text: NL.atkRaidShuttles ? "Raids require Assault Shuttles (ground combat). Hacker Ships speed up storage cracking." : "Raids require a Carrier (cargo extraction) and Assault Shuttles (ground combat). Hacker Ships speed up storage cracking.", level: "red" });
+                            if (snap.mission === "raid" && !(cntK(snap, "assault_shuttle") > 0))
+                                out.push({ text: "Raids require Assault Shuttles (ground combat). Hacker Ships speed up storage cracking.", level: "red" });
                             return out;
                         },
                         infoRows: (snap) => {
@@ -32895,7 +32821,6 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
-        NL.fillCargo = true;
         (function () {
             const KEY = { "ore": "ore", "silicates": "silicates", "hydrogen": "hydrogen", "alloys": "alloys", "cryo-ice": "cryoIce", "quantum dust": "quantumDust", "plasma core": "plasmaCore", "bio-extract": "bioExtract", "dark matter": "darkMatter", "antimatter": "antimatter" };
             const num = (t) => Number(String(t == null ? "" : t).replace(/[^\d.]/g, "")) || 0;
@@ -32953,8 +32878,6 @@ nxtSnap | 92_gl_task_data | retired
                 name: "Fill cargo button",
                 desc: "Fleet > Dispatch: \"Fill cargo\" fills the selected fleet's cargo with resources, highest RSS weight first.",
                 init() {
-                    if (!NL.fillCargo)
-                        return;
                     NL.css("fl-fill-cargo", ".gift-cargo-section > h3 > .nl2-fill-cargo{margin-left:auto;padding:3px 10px;border-radius:4px;font:600 12.5px Rajdhani,sans-serif;letter-spacing:.3px;cursor:pointer;text-transform:none}");
                     NL.watch(".gift-cargo-section", (sec) => {
                         const h = sec.querySelector(":scope > h3");

@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.193 · Dec 3, 2026
+
+**🔧 Under the hood**
+- Fleet dialogs drop 30 old on/off switches that have been on since 22 Nov or earlier, along with the old code behind them. Nothing changes in how the dialogs work (FL-591, FL-668)
+
 ## v0.5.192 · Dec 2, 2026
 
 **🌌 Galaxy**
@@ -343,8 +348,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⚙ Behind the scenes**
 - Gather Fleets reads docked ships and missions through the shared data helper. It still waits its usual second between reads, so it's never faster than before (GL-471, fifth part)
-
-## v0.5.173 · Nov 27, 2026
-
-**⚙ Behind the scenes**
-- After Call Ships, moon Evacuate and Outposts Collect, the script reads your fleets back through the shared data helper, so each send triggers only one refresh (GL-471, fourth part)

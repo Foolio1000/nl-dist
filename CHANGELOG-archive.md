@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.173 · Nov 27, 2026
+
+**⚙ Behind the scenes**
+- After Call Ships, moon Evacuate and Outposts Collect, the script reads your fleets back through the shared data helper, so each send triggers only one refresh (GL-471, fourth part)
+
 ## v0.5.172 · Nov 27, 2026
 
 **🏗 Buildings**
