@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.201
+// @version      0.5.202
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.201", features: [] };
+    const NL = window.__nl2 = { version: "0.5.202", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -34609,7 +34609,7 @@ nxtSnap | 92_gl_task_data | retired
             return Number.isFinite(t) ? t : null;
         };
         NL.ptgShieldEndWin = (endMins, now) => (endMins == null ? null : NL.ptgShieldWin((endMins - PTG_SHIELD_H * 60 + 1440) % 1440, now));
-        const PTG_FKEYS = ["player", "tag", "mil", "shield", "status", "spy", "dMin", "dMax", "sMin", "sMax", "rMin", "rMax"];
+        const PTG_FKEYS = ["player", "tag", "shield", "status", "spy", "dMin", "dMax", "rMin", "rMax"];
         NL.ptgFiltOn = (f) => !!f && PTG_FKEYS.some((k) => f[k] != null && f[k] !== "");
         NL.ptgNum = (s) => { const m = String(s == null ? "" : s).trim().replace(/,/g, "").match(/^(\d+(?:\.\d+)?)\s*([kmbt]?)$/i); if (!m)
             return null; return +m[1] * ({ "": 1, k: 1000, m: 1000000, b: 1000000000, t: 1000000000000 })[m[2].toLowerCase()]; };
@@ -34625,14 +34625,6 @@ nxtSnap | 92_gl_task_data | retired
                     return false;
                 if (f.tag && (f.tag === "-" ? !!r.tag : r.tag !== f.tag))
                     return false;
-                if (f.mil) {
-                    if (f.mil === "none") {
-                        if (r.military != null)
-                            return false;
-                    }
-                    else if (r.military == null || r.military > +f.mil)
-                        return false;
-                }
                 if (f.shield) {
                     const w = r.win, up = !!(w && w.start <= now && w.end > now);
                     if (f.shield === "up" && !up)
@@ -34666,7 +34658,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (f.spy === "none" && (r.spyId != null || air))
                         return false;
                 }
-                return rng(r.dist, f.dMin, f.dMax) && rng(r.scouts, f.sMin, f.sMax) && rng(r.res, f.rMin, f.rMax);
+                return rng(r.dist, f.dMin, f.dMax) && rng(r.res, f.rMin, f.rMax);
             };
             const out = [];
             let keep = false;
@@ -34762,16 +34754,21 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-ptg-toast{position:fixed;right:16px;bottom:16px;z-index:100000;background:rgba(8,16,32,.96);border:1px solid rgba(45,212,191,.5);color:#e2e8f0;padding:8px 12px;border-radius:8px;font:600 13px Rajdhani,"Exo 2",sans-serif}
       .nl2-ptg-pl.nl2-ptg-pl-inact{color:#94a3b8}
       .nl2-ptg-f{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 6px;font-size:14px}
-      .nl2-ptg select.nl2-ptg-fs{height:26px;font-size:14px;max-width:170px}
-      .nl2-ptg .nl2-on{border-color:#7fd4ff}
-      .nl2-ptg-fm{display:inline-flex;align-items:center;gap:4px;color:#8aa}
-      .nl2-ptg-fl{color:#8fb3d9;font-weight:600}
-      .nl2-ptg input.nl2-ptg-fi{width:58px;height:26px;padding:2px 6px;box-sizing:border-box}
-      .nl2-ptg input.nl2-ptg-fi.nl2-ptg-bad{border-color:#ef4444}
-      .nl2-ptg-fc{color:#8aa;margin-left:4px}
+      .nl2-ptg select.nl2-ptg-fs{height:26px;font-size:14px;width:140px;flex:none}      
+      .nl2-ptg .nl2-on{border-color:var(--nl2-info,#7fd4ff)}
+      .nl2-ptg-fm{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--nl2-dim,#94a3b8)}
+      .nl2-ptg-fl{color:var(--nl2-head,#8fb3d9);font-weight:600}.nl2-ptg-fm>.nl2-ptg-fl:first-child{width:78px;text-align:right}
+      .nl2-ptg input.nl2-ptg-fi{width:58px;height:26px;padding:2px 6px;box-sizing:border-box;flex:none}
+      .nl2-ptg input.nl2-ptg-fi.nl2-ptg-bad{border-color:var(--nl2-amber,#fbbf24)}      
+      .nl2-ptg-fc{color:var(--nl2-dim,#94a3b8);margin-left:auto;white-space:nowrap}.nl2-ptg-fx{white-space:nowrap}
       a.nl2-ptg-pl{color:inherit;text-decoration:none;cursor:pointer}a.nl2-ptg-pl:hover{color:#7dd3fc;text-decoration:underline}
       
       .nl2-ptg-std .nl2-t table.nl2-t-tbl thead th{white-space:normal;line-height:1.15;height:auto;padding-top:4px;padding-bottom:4px}      
+      .nl2-ptg-rc{margin-left:4px;width:20px;height:20px;padding:0;line-height:18px;font-size:12px;background:none;border:1px solid var(--nl2-bad,#f87171);border-radius:4px;color:var(--nl2-bad,#f87171);cursor:pointer;vertical-align:middle}.nl2-ptg-rc:hover{background:rgba(248,113,113,.15)}
+      .nl2-sptp.nl2-ptg-rcp{width:min(440px,calc(100vw - 24px))}.nl2-ptg-rcp .nl2-sptp-body>div{padding:3px 0}.nl2-ptg-rcf{color:var(--nl2-dim,#94a3b8)}.nl2-ptg-rcm{color:var(--nl2-bad,#f87171)}.nl2-ptg-rcm:empty{display:none}
+      .nl2-ptg-rca{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+      .nl2-ptg-rcb{height:28px;padding:0 14px;border-radius:4px;border:1px solid rgba(120,200,255,.3);background:none;color:var(--nl2-text,#d9e6f7);font:600 14px Rajdhani,"Exo 2",sans-serif;cursor:pointer}
+      .nl2-ptg-rcb.nl2-ptg-rcy{border-color:var(--nl2-bad,#f87171);background:rgba(248,113,113,.18);color:var(--nl2-bad,#f87171)}.nl2-ptg-rcb:disabled{opacity:.5;cursor:default}
       .nl2-sptp-ov{position:fixed;inset:0;background:rgba(2,6,14,.72);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}
       .nl2-sptp{width:min(760px,calc(100vw - 24px));max-height:92vh;overflow:auto;box-sizing:border-box;background:var(--bg-card,rgba(8,16,32,.98));border:1px solid rgba(56,189,248,.3);border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.6);color:var(--nl2-text,#d9e6f7);padding:14px 16px;font:500 14px Rajdhani,"Exo 2",sans-serif}
       .nl2-sptp-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}.nl2-sptp-head h3{margin:0;font-size:17px;font-weight:700}
@@ -34795,13 +34792,15 @@ nxtSnap | 92_gl_task_data | retired
             .nl2-ptg-std .nl2-t tr.nl2-t-sbar .nl2-ptg-f{margin:0}
       .nl2-ptg-std table.nl2-t-tbl tr.nl2-t-sec.nl2-ptg-fh>td{background:linear-gradient(to bottom,transparent 13px,var(--nl2-sec-band,rgba(56,189,248,.16)) 13px);padding-bottom:0}
       .nl2-ptg-std table.nl2-t-tbl tbody:first-of-type>tr.nl2-t-sec.nl2-ptg-fh:first-child>td{background:linear-gradient(to bottom,transparent 5px,var(--nl2-sec-band,rgba(56,189,248,.16)) 5px)}      
-      .nl2-ptg-std table.nl2-t-tbl tr.nl2-t-sec>td>.nl2-t-ctl.nl2-ptg-fhc{float:none;display:inline-flex;vertical-align:top;height:auto;min-height:34px;width:calc(100% - 230px);min-width:520px;margin-left:16px;font:500 14px Rajdhani,"Exo 2",sans-serif;letter-spacing:0;text-transform:none;color:var(--nl2-text,#d9e6f7);line-height:normal}
+      .nl2-ptg-std table.nl2-t-tbl tr.nl2-t-sec>td>.nl2-t-ctl.nl2-ptg-fhc{float:none;display:inline-flex;vertical-align:top;height:auto;min-height:34px;width:calc(100% - 250px);min-width:520px;margin-left:16px;font:500 14px Rajdhani,"Exo 2",sans-serif;letter-spacing:0;text-transform:none;color:var(--nl2-text,#d9e6f7);line-height:normal}
+      .nl2-ptg-std table.nl2-t-tbl tr.nl2-t-sec.nl2-ptg-fh>td>.nl2-t-lab{display:inline-block;width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:top}      
       .nl2-ptg-std .nl2-ptg-fhc > .nl2-ptg-f{flex:1;margin:0;padding:4px 0;row-gap:4px}.nl2-ptg-std .nl2-ptg-fhc .nl2-ptg-fc{margin-left:auto}
       .nl2-ptg-std table.nl2-t-tbl>tbody:not(:has(>tr[data-key]:not([hidden])))>tr.nl2-t-sec .nl2-ptg-fhc{display:none}
       .nl2-ptg-std .nl2-ptg-ib.nl2-ptg-spy{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.55);color:var(--nl2-info,#38bdf8)}
       .nl2-ptg-std .nl2-ptg-ib.nl2-ptg-atk{background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.55);color:var(--nl2-bad,#f87171)}
       .nl2-ptg-std .nl2-ptg-ib.nl2-ptg-ph{background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.55);color:var(--nl2-ok,#4ade80)}
       .nl2-php-bad{color:var(--nl2-bad,#f87171)}.nl2-sptp.nl2-php{width:min(1040px,calc(100vw - 24px))}
+      .nl2-php table.nl2-t-tbl td{white-space:normal;overflow:visible;text-overflow:clip;height:auto;padding-top:6px;padding-bottom:6px;line-height:1.35;overflow-wrap:anywhere}      
       .nl2-ptg-std .nl2-ptg-ib.nl2-ptg-sal{background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.55);color:var(--nl2-amber,#fbbf24)}
       .nl2-ptg-std .nl2-ptg-ib.nl2-ptg-x{background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.5);color:#cbd5e1}
       .nl2-ptg-std .nl2-ptg-ico-vac{color:#7dd3fc}
@@ -35482,6 +35481,11 @@ nxtSnap | 92_gl_task_data | retired
                         const hit = el.getAttribute("data-nl2-k") === "hit";
                         el.textContent = hit ? (left > 0 ? ptgDur(left) : "landing") : left > 0 ? "In air \u00B7 " + ptgDur(left) : "In air \u00B7 landing";
                         const mid = el.getAttribute("data-nl2-mid");
+                        if (hit && left <= 0) {
+                            const x = el.parentNode && el.parentNode.querySelector(".nl2-ptg-rc");
+                            if (x)
+                                x.remove();
+                        }
                         if (hit) {
                             if (left <= -3 && !landed.has("h" + mid)) {
                                 landed.add("h" + mid);
@@ -35520,6 +35524,54 @@ nxtSnap | 92_gl_task_data | retired
                     const v = m && m.leadershipVessel, ld = v ? (typeof v === "object" && (v.name || v.leaderName || v.commanderName) ? (v.name || v.leaderName || v.commanderName) + " (leader)" : "Leader") : null;
                     return [...(Array.isArray(m && m.fleetComposition) ? m.fleetComposition : []).filter((x) => x && +x.quantity > 0).map((x) => (x.shipName || x.name || x.shipKey || x.key) + " \u00D7" + NL.fmt(+x.quantity)), ...(ld ? [ld] : [])].join(", ");
                 };
+                const recalled = new Set();
+                const userNet = { id: "fl-targets:user", _net: { until: 0, backoff: 0 } };
+                function recallPop(a, r) {
+                    if (NL.ptgPopOv && NL.ptgPopOv.isConnected)
+                        return;
+                    const what = a.raid ? "Raid" : "Attack";
+                    const close = () => { if (!NL.ptgPopOv)
+                        return; NL.ptgPopOv.remove(); NL.ptgPopOv = null; document.removeEventListener("keydown", onKey, true); };
+                    const onKey = (e) => { if (e.key === "Escape") {
+                        e.stopPropagation();
+                        close();
+                    } };
+                    const left = Math.max(0, Math.round((a.t - Date.now()) / 1000));
+                    const msg = NL.h("div", { class: "nl2-ptg-rcm" });
+                    const no = NL.h("button", { type: "button", class: "nl2-ptg-rcb", onclick: close }, "Cancel");
+                    const yes = NL.h("button", { type: "button", class: "nl2-ptg-rcb nl2-ptg-rcy", onclick: async () => {
+                            yes.disabled = true;
+                            no.disabled = true;
+                            msg.textContent = "";
+                            let res = null;
+                            try {
+                                res = await NL.postJson("/api/fleet/missions/" + a.id + "/recall", {}, userNet);
+                            }
+                            catch (e) {
+                                res = { ok: false, data: { error: String((e && e.message) || e) } };
+                            }
+                            if (res && res.ok) {
+                                recalled.add(String(a.id));
+                                close();
+                                paint();
+                                return;
+                            }
+                            const d = (res && res.data) || {};
+                            msg.textContent = d.error || d.message || "The game refused the recall.";
+                            yes.disabled = false;
+                            no.disabled = false;
+                        } }, "Recall");
+                    const panel = NL.h("div", { class: "nl2-sptp nl2-ptg-rcp", role: "dialog", "aria-label": "Recall your " + what + "?" }, NL.h("div", { class: "nl2-sptp-head" }, NL.h("h3", null, "Recall your " + what + "?")), NL.h("div", { class: "nl2-sptp-body" }, NL.h("div", null, what + " on ", NL.h("b", null, r.name || "the target"), r.owner ? " (" + r.owner + ")" : "", " \u00B7 lands in ", NL.h("span", { "data-nl2-pharr": String(a.t), "data-nl2-phk": "arr" }, left > 0 ? ptgDur(left) : "arrived")), hitComp(a.m) ? NL.h("div", null, "Fleet: " + hitComp(a.m)) : null, NL.h("div", { class: "nl2-ptg-rcf" }, "The fleet turns around and flies home."), msg, NL.h("div", { class: "nl2-ptg-rca" }, no, yes)));
+                    NL.ptgPopOv = NL.h("div", { class: "nl2-sptp-ov" }, panel);
+                    NL.ptgPopOv.addEventListener("mousedown", (e) => { if (e.target === NL.ptgPopOv)
+                        close(); });
+                    panel.addEventListener("keydown", (e) => { if (e.key !== "Escape")
+                        e.stopPropagation(); });
+                    document.addEventListener("keydown", onKey, true);
+                    document.body.appendChild(NL.ptgPopOv);
+                    startTick();
+                    no.focus();
+                }
                 const hitsAir = (r, now) => {
                     if (!NL.ptgHitAir || !D.miss)
                         return [];
@@ -35530,7 +35582,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (r.kind === "moon" ? String(m.targetMoonId) !== String(r.id) : String(m.targetPlanetId) !== String(r.id) || m.targetMoonId != null)
                             continue;
                         const t = Date.parse(m.arrivesAt) || 0;
-                        if (t > now - 120000)
+                        if (t > now - 120000 && !recalled.has(String(m.id)))
                             out.push({ t, id: m.id, raid: /^raid/.test(m.missionType), m });
                     }
                     return out.sort((a, b) => a.t - b.t);
@@ -35825,7 +35877,10 @@ nxtSnap | 92_gl_task_data | retired
                     const air = hitsAir(r, Date.now());
                     if (air.length) {
                         const a = air[0], left = Math.round((a.t - Date.now()) / 1000);
-                        const el = NL.h("div", null, NL.h("span", { class: "nl2-ptg-air", "data-nl2-arr": String(a.t), "data-nl2-mid": String(a.id), "data-nl2-k": "hit" }, left > 0 ? ptgDur(left) : "landing"), air.length > 1 ? " +" + (air.length - 1) : null);
+                        const rc = left > 0 ? NL.h("button", { type: "button", class: "nl2-ptg-rc", "data-nl2-ex": "PVP Last hit recall \u2715 (David 4 Dec)", "aria-label": "Recall", "data-nl2-rc": String(a.id), onclick: (e) => { e.stopPropagation(); recallPop(a, r); } }, "\u2715") : null;
+                        if (rc)
+                            NL.tip(rc, "Recall this " + (a.raid ? "Raid" : "Attack"));
+                        const el = NL.h("div", null, NL.h("span", { class: "nl2-ptg-air", "data-nl2-arr": String(a.t), "data-nl2-mid": String(a.id), "data-nl2-k": "hit" }, left > 0 ? ptgDur(left) : "landing"), air.length > 1 ? " +" + (air.length - 1) : null, rc);
                         const line = (x) => (x.raid ? "Raid" : "Attack") + " \u00B7 arrives " + new Date(x.t).toISOString().slice(11, 19) + " UTC";
                         NL.tip(el, NL.ptgHitComp ? air.map((x) => line(x) + (hitComp(x.m) ? " \u00B7 " + hitComp(x.m) : "")).join("\n") : air.map(line).join(" \u00B7 "));
                         return el;
@@ -35935,7 +35990,6 @@ nxtSnap | 92_gl_task_data | retired
                     return NL.h("div", { class: cls, style: NL.ptgIsUtc() ? "grid-template-columns:" + GRID.split(" ").filter((x, i, a) => i !== PTE_I).join(" ") : null }, ...cells);
                 }
                 const fctx = (now) => ({ now, air: (r) => inAir(r, now), inact: (r) => { const ia = D.inact[String(r.ownerId)]; return !!(ia && Date.now() - ia.at < 12 * 3600000 && ia.i); }, vac: (r) => { const ia = D.inact[String(r.ownerId)]; return !!(ia && Date.now() - ia.at < 12 * 3600000 && ia.v); } });
-                const MIL_TOP = [10, 25, 50, 100, 250, 500];
                 function filterRow(sec, all, shown) {
                     const f = filtOf(sec), set = (k, v) => { const g = filtOf(sec); if (v === "" || v == null)
                         delete g[k];
@@ -35970,12 +36024,10 @@ nxtSnap | 92_gl_task_data | retired
                     const kids = [
                         dd("player", "Player", [...pl.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: "base" }))),
                         dd("tag", "Alliance", [...tags.map((t) => [t, "[" + t + "]"]), ["-", "No alliance"]]),
-                        dd("mil", "Military", [...MIL_TOP.map((n) => [String(n), "Top " + n]), ["none", "Unranked"]]),
                         dd("shield", "Shield", [["up", "Up"], ["down", "Down"], ["soon", "Ends within 60 min"], ["unset", "Not set"]]),
                         dd("status", "Status", [["sleep", "Sleep shield"], ["vac", "Vacation"], ["inact", "Inactive"], ["active", "None of these"]]),
                         dd("spy", "Spy", [["has", "Has a report"], ["air", "In air"], ["det", "Detected"], ["none", "No report"]]),
                         mm("dMin", "dMax", "Distance", "ly"),
-                        mm("sMin", "sMax", "Scouts"),
                         mm("rMin", "rMax", "Resources"),
                     ];
                     if (NL.ptgFiltOn(f)) {
@@ -36044,7 +36096,7 @@ nxtSnap | 92_gl_task_data | retired
                         C("res", "Resources", 90, (r) => { const el = resCell(r); if (el.classList.contains("nl2-ptg-est"))
                             el.setAttribute("data-nl2-ex", "FL-378 estimate"); return el; }),
                         C("spy", "Spy report", 130, (r, row) => spyCellOf(r, row.now)),
-                        C("hit", "Last hit", 110, (r) => hitCellOf(r)),
+                        C("hit", "Last hit", 120, (r) => hitCellOf(r)),
                         C("notes", "Notes", NL.ptgShCol ? (NL.ptgPhalanx ? 82 : 110) : (NL.ptgPhalanx ? 118 : 150), (r) => noteCell(r), { wrap: true, sort: false }),
                         C("x", "", 44, (r, row) => xCellT(r, row.sec), { sort: false }),
                     ];
@@ -36089,6 +36141,8 @@ nxtSnap | 92_gl_task_data | retired
                     for (const d of tblHost.querySelectorAll("td > .nl2-ptg-addr, td > .nl2-ptg-xc"))
                         if (!d.parentElement.hasAttribute("data-nl2-ex"))
                             d.parentElement.setAttribute("data-nl2-ex", d.getAttribute("data-nl2-ex"));
+                    for (const b of tblHost.querySelectorAll("td .nl2-ptg-rc"))
+                        b.closest("td").setAttribute("data-nl2-ex", b.getAttribute("data-nl2-ex"));
                     if (secs.length)
                         parts.push(tblHost);
                 }
