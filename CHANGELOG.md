@@ -2,6 +2,18 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.205 · Dec 4, 2026
+
+**🐛 Fixes**
+- The Leader box in launch dialogs is now greyed out and unticked while your leader is away on a mission, with "<name> is busy" beside it. If the leader leaves while a dialog is open, the box clears, and the launch goes out without a leader (FL-689)
+- Research's Time column now sorts by the time each row actually shows, including the Fragments pick, and rows showing "—" stay at the bottom (RE-067)
+
+**🎨 Look and feel**
+- In every table, rows with no value in the sorted column now stay at the bottom whichever way you sort. Only the rows with values change order (GL-550)
+
+**🚀 Fleet dialogs**
+- Templates gain a Copy button, and the template buttons now use the standard button styles (FL-690)
+
 ## v0.5.204 · Dec 4, 2026
 
 **⚔️ PVP attack and raid dialog**
@@ -190,29 +202,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - The salvage dialog's Send button turns grey when it can't send, like every other disabled button (FL-649)
 - The Shipyard banner no longer shows a blue panel spreading over the art. The buttons sit at the right end of the header (GL-509)
 - Banner buttons on Overview, Buildings, Research and Shipyard, and the Hide box, share the Fire Sale look: 32px tall, rounded corners, bold uppercase labels. The Hide box sits centred in the header (GL-510)
-
-## v0.5.185 · Nov 30, 2026
-
-**🐛 Fixes**
-- Rows stay where they are when you click a button in them. A row that moves to another section, like a crew member you Unassign, no longer drags the page along with it (GL-503)
-- The Shipyard header band is the same width as the rows, with its dividers and bottom border back (GL-504)
-- Repair and Maintain on the Shipyard no longer flash a dialog when you can afford them (SH-106)
-- The Dead Space shield icon in PVP's Enemy Colonies table is no longer clipped (FL-642)
-- Command Center Resources no longer shows 0s (OV-029)
-- Fleet > Active shows a trip time even when the game leaves it out (FL-640)
-
-**🚀 Gateway and dialogs**
-- The Gateway box always starts unticked and nothing remembers it, in every send dialog, Make route and Moon Recon. Sends with no Gateway box (Send Resources, PVE debris and station trips) go without it too (FL-645, FL-646, FL-647)
-- The salvage dialog lists only transport ships, plus the Salvaged Freighter when you have one, and has a fixed green Send button (FL-643, FL-644)
-
-**🎨 Look and feel**
-- With the block-images option on, blocked pictures are gone completely, with no broken boxes or leftover text. A button that was only a picture shows its name as a word (GL-505)
-- In our tables, a number that rounds to 0 shows as a dimmed dash (GL-506)
-- The dark overlay over the Shipyard banner art is gone (GL-507)
-- A hover that only repeats what the row already shows no longer pops up. The Phalanx pop-up's Fleet hover is just the ship list now (GL-508)
-- Links in Fleet's To column have their own colour (FL-641)
-
-**🏭 Pages**
-- Command Center Fleet: a Crew row under Orbital (OV-028)
-- Research Recycling cards list each stat that changes under "Replaces …", gains in green first, then losses in amber (RE-060)
-- The Shipyard remembers your chip and search between visits (SH-105)

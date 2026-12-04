@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.204
+// @version      0.5.205
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.204", features: [] };
+    const NL = window.__nl2 = { version: "0.5.205", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1711,6 +1711,12 @@ nxtSnap | 92_gl_task_data | retired
         }
         return { gameDur, gold, TRANSPORTS, loadGameFit, copyFit, fitState, fitToNeed, trimTransfer, hCap, fuelRoom, shipSig, refitCut, fitShips };
     })();
+    NL.fleetLeaderBusy = () => {
+        const d = NL.slots && typeof NL.slots.leaderData === "function" ? NL.slots.leaderData() : null, v = d && d.vessel;
+        if (!v || typeof v !== "object")
+            return "";
+        return v.status !== "ready" || v.assignedMissionId ? (v.callsign || "Leader") + " is busy" : "";
+    };
     NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
     NL.fleet = (() => {
         const tpls = NL.store("fleet.tpl.");
@@ -1759,6 +1765,10 @@ nxtSnap | 92_gl_task_data | retired
         NL.fleetOrder = true;
         NL.fleetGrpTpl = true;
         NL.fleetDashPlain = true;
+        NL.fleetLeaderLive = true;
+        let ldHook = null, ldOn = false;
+        const leaderGate = (L) => { const why = NL.fleetLeaderLive && L ? NL.fleetLeaderBusy() : ""; if (!why || !L.available)
+            return false; L.available = false; L.value = false; L.reason = why; return true; };
         NL.fleetHwRes = true;
         NL.hwResearched = async () => {
             const pick = (dd) => {
@@ -1920,6 +1930,7 @@ nxtSnap | 92_gl_task_data | retired
             st.mission = prep.mission || null;
             const ld = prep.leader;
             st.leader = ld ? { value: ld.available !== false && !!ld.value, available: ld.available !== false, reason: ld.reason || "" } : null;
+            leaderGate(st.leader);
             st.eta = prep.eta != null ? prep.eta : null;
         }
         const CAPITALS = NL.capitals;
@@ -1964,7 +1975,7 @@ nxtSnap | 92_gl_task_data | retired
             ships: st.ships.filter((s) => s.qty > 0).map((s) => (s.damaged ? { key: s.key, qty: s.qty, damaged: true } : { key: s.key, qty: s.qty })),
             resources: Object.fromEntries(Object.entries(st.resources).filter(([, r]) => r.amount > 0).map(([k, r]) => [k, r.amount])),
             mission: st.mission && st.mission.value,
-            leader: !!(st.leader && st.leader.value),
+            leader: !!(st.leader && st.leader.value) && !(NL.fleetLeaderLive && NL.fleetLeaderBusy()),
             speed: st.speed,
             ...(st.highway !== undefined ? { highway: !!st.highway } : {}),
             ...(st.hangarOn ? { hangar: hangarBody(st) } : {}),
@@ -2504,7 +2515,7 @@ nxtSnap | 92_gl_task_data | retired
                     cb.checked = L.value;
                     cb.disabled = !L.available;
                     cb.addEventListener("change", () => { L.value = cb.checked; reEstimate(); refresh(); });
-                    body.append(tagRow(row("Leader", NL.h("label", { class: L.available ? null : "nl2-fleet-off" }, cb, !L.available && L.reason ? " " + L.reason : "")), "leader"));
+                    body.append(tagRow(row("Leader", NL.h("label", { class: L.available ? null : "nl2-fleet-off", ...(!L.available && L.reason && NL.fleetLeaderLive ? { title: L.reason } : {}) }, cb, !L.available && L.reason ? " " + L.reason : "")), "leader"));
                 };
                 const secShape = {};
                 const draw = () => {
@@ -3062,6 +3073,20 @@ nxtSnap | 92_gl_task_data | retired
                 if (typeof NL._kick === "function")
                     NL._kick();
                 draw();
+                if (NL.fleetLeaderLive && NL.slots && typeof NL.slots.on === "function") {
+                    if (!ldOn) {
+                        ldOn = true;
+                        NL.slots.on(() => { if (ldHook)
+                            ldHook(); });
+                    }
+                    ldHook = () => { if (!ov.isConnected) {
+                        ldHook = null;
+                        return;
+                    } if (st.leader && leaderGate(st.leader)) {
+                        draw();
+                        reEstimate();
+                    } };
+                }
                 if (NL.fleetCombat && typeof o.ready === "function") {
                     try {
                         o.ready({ reEstimate, refresh, redraw: draw, reprepare: () => (reprepRef ? reprepRef(st.sourceId, st.mission ? st.mission.value : undefined) : Promise.resolve(false)) });
@@ -18787,7 +18812,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (c.s && !none)
                             cellCls[k] = "nl2-t-warn";
                     } });
-                    sortVals.time = tv ? d.sec : null;
+                    sortVals.time = tv && d.sec > 0 ? Math.round(d.sec * fragCut(Math.min(frags[d.key] || 0, d.fmax || 0))) : null;
                     const sg = {};
                     Object.keys(vals).forEach((k) => { sg[k] = vals[k] + "|" + (cellCls[k] || "") + "|" + (tips[k] || ""); });
                     sg.lab += "|" + !!d.labLow;
@@ -36416,6 +36441,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplCurName = true;
         NL.tplPatCov = true;
         NL.tplPvp = true;
+        NL.tplCopy = true;
+        NL.tplBtnStd = true;
         (function fleetTemplates() {
             if (!NL.tplStore)
                 return;
@@ -36563,6 +36590,15 @@ nxtSnap | 92_gl_task_data | retired
                 save();
                 return t;
             }
+            function copy(id) {
+                const d = load(), i = d.list.findIndex((t) => t.id === id);
+                if (i < 0 || d.list.length >= MAX_N)
+                    return null;
+                const o = d.list[i], t = { id: newId(), name: (o.name + " copy").slice(0, MAX_NAME), scope: o.scope, ships: { ...o.ships }, used: 0 };
+                d.list.splice(i + 1, 0, t);
+                save();
+                return t;
+            }
             function update(id, p) {
                 const t = get(id);
                 if (!t)
@@ -36628,7 +36664,7 @@ nxtSnap | 92_gl_task_data | retired
                 s.refresh = fill;
                 return s;
             }
-            NL.tpls = { load, save, list, get, add, update, remove, cur, select, touch, setNames, picker, scopeLabel, featureOf, isMining, FEATURES, MAX_N, MAX_NAME, names: () => load().names };
+            NL.tpls = { load, save, list, get, add, copy, update, remove, cur, select, touch, setNames, picker, scopeLabel, featureOf, isMining, FEATURES, MAX_N, MAX_NAME, names: () => load().names };
             const esc = NL.esc, fmt = (n) => (NL.fmt ? NL.fmt(n) : String(n));
             const V = { el: null, feat: "", q: "", edit: null, del: "", defs: null, t: null, edBox: null, bar: null };
             async function shipDefs() {
@@ -36673,7 +36709,7 @@ nxtSnap | 92_gl_task_data | retired
                 const q = NL.h("input", { class: "nxs-in", type: "search", "data-tplq": "", placeholder: "Search templates" });
                 q.value = V.q;
                 q.addEventListener("input", () => { V.q = q.value; paint(); });
-                const nb = NL.h("button", { type: "button", class: "nxs-btn nl2-c-ok", "data-tplnew": "" }, "New template");
+                const nb = NL.h("button", { type: "button", class: NL.tplBtnStd ? "nl2-tpl-b nl2-c-green" : "nxs-btn nl2-c-ok", "data-tplnew": "" }, "New template");
                 nb.addEventListener("click", () => { V.del = ""; openEditor(null); });
                 V.newBtn = nb;
                 V.bar = NL.h("div", { class: "nl2-tpl-bar" }, NL.h("span", { class: "nl2-tpl-ctl" }, feat, q), nb);
@@ -36690,13 +36726,15 @@ nxtSnap | 92_gl_task_data | retired
                         { k: "used", l: "Last used", w: 150 },
                     ],
                     actions: { w: 84, list: [
-                            { k: "edit", label: (r) => (NL.tplEdit2 && V.edit && V.edit.id === r.key ? "Cancel" : "Edit"), cls: (r) => (NL.tplEdit2 && V.edit && V.edit.id === r.key ? "nl2-t-b-bad" : ""), run: (r) => { V.del = ""; if (NL.tplEdit2 && V.edit && V.edit.id === r.key) {
+                            { k: "edit", label: (r) => (NL.tplEdit2 && V.edit && V.edit.id === r.key ? "Cancel" : "Edit"), cls: (r) => (NL.tplEdit2 && V.edit && V.edit.id === r.key ? "nl2-t-b-bad" : NL.tplBtnStd ? "nl2-t-b-ok" : ""), run: (r) => { V.del = ""; if (NL.tplEdit2 && V.edit && V.edit.id === r.key) {
                                     V.edit = null;
                                     paint();
                                 }
                                 else
                                     openEditor(r.key); } },
-                            { k: "del", label: (r) => (V.del === r.key ? "Confirm" : "Delete"), cls: (r) => (V.del === r.key ? "nl2-t-b-bad" : ""), tip: (r) => (V.del === r.key ? "Click again to delete " + r.name : ""), run: (r) => delClick(r.key) },
+                            ...(NL.tplCopy ? [{ k: "copy", label: "Copy", cls: "nl2-t-b-info", enabled: () => load().list.length < MAX_N, tip: () => (load().list.length < MAX_N ? "Copy this template and open the copy" : "Template limit reached (" + MAX_N + ")"), run: (r) => { V.del = ""; const t = copy(r.key); if (t)
+                                        openEditor(t.id); } }] : []),
+                            { k: "del", label: (r) => (V.del === r.key ? "Confirm" : "Delete"), cls: (r) => (V.del === r.key || NL.tplBtnStd ? "nl2-t-b-bad" : ""), tip: (r) => (V.del === r.key ? "Click again to delete " + r.name : ""), run: (r) => delClick(r.key) },
                         ] },
                     empty: () => (load().list.length ? "No templates match." : "No templates yet. New template makes one; a launch dialog makes one too the first time it opens."),
                 });
@@ -36756,7 +36794,7 @@ nxtSnap | 92_gl_task_data | retired
                     + "<div class=\"nl2-tpl-g\">" + (NL.tplEdit2 ? scopeRow + nameRow : nameRow + scopeRow) + "</div>"
                     + "<div class=\"nl2-tpl-note\">" + (mine ? "Escorts per mining ship (decimals): the Mining dialog scales them by the miners sent." : "Every ship type is listed, not just what is home.") + "</div>"
                     + "<div class=\"nl2-tpl-ships" + (NL.tplGrid2 ? " nl2-tpl-g2" : "") + "\">" + (defs.length ? defs.map((x) => { const v = e.ships[x.key]; return "<label class=\"nl2-tpl-ship" + (NL.tplGrid2 && v > 0 ? " nl2-tpl-has" : "") + "\"><span>" + esc(x.name) + "</span><input class=\"nxs-in\" inputmode=\"decimal\" data-tpls=\"" + esc(x.key) + "\" placeholder=\"\u2013\" value=\"" + (v > 0 ? (mine ? v : fmt(v)) : "") + "\"></label>"; }).join("") : "<span class=\"nxs-dim\">Loading ship types\u2026</span>") + "</div>"
-                    + "<div class=\"nl2-tpl-foot\"><span class=\"nl2-tpl-msg\" data-tplmsg></span><button type=\"button\" class=\"nxs-btn" + (NL.tplEdit2 ? " nl2-c-red" : "") + "\" data-tplcancel>Cancel</button> <button type=\"button\" class=\"nxs-btn nl2-c-ok\" data-tplsave>Save</button></div></div>";
+                    + "<div class=\"nl2-tpl-foot\"><span class=\"nl2-tpl-msg\" data-tplmsg></span><button type=\"button\" class=\"" + (NL.tplBtnStd ? "nl2-tpl-b nl2-c-red" : "nxs-btn" + (NL.tplEdit2 ? " nl2-c-red" : "")) + "\" data-tplcancel>Cancel</button> <button type=\"button\" class=\"" + (NL.tplBtnStd ? "nl2-tpl-b nl2-c-green" : "nxs-btn nl2-c-ok") + "\" data-tplsave>Save</button></div></div>";
             }
             function openEditor(id) {
                 const t = id ? get(id) : null, scope = t ? t.scope : "wh:c4", f = featureOf(scope) || FEATURES[0];
@@ -36869,6 +36907,7 @@ nxtSnap | 92_gl_task_data | retired
             };
             NL.tpls.unmount = function () { V.edit = null; V.del = ""; };
             NL.css("fl-templates", `
+    .nl2-tpl .nl2-tpl-b{min-width:110px;height:24px;padding:0 10px;box-sizing:border-box;border-radius:6px;font:600 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap;text-align:center}   
     .nl2-tpl-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
     .nl2-tpl-ctl{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
     .nl2-tpl-ctl input[type=search]{width:220px}
@@ -43823,8 +43862,10 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     catch (e) { }
                 }
+                NL.pveLeaderLive = true;
+                const ldL = () => (NL.pveLeaderLive !== false && NL.slots && NL.slots.leaderData && NL.slots.leaderData()) || S.leader;
                 function leaderAt(planetId) {
-                    const L = S.leader, v = L && L.enabled && L.vessel;
+                    const L = ldL(), v = L && L.enabled && L.vessel;
                     return v && v.status === "ready" && !v.assignedMissionId && v.currentPlanetId === planetId ? v : null;
                 }
                 async function loadScans() {
@@ -45809,7 +45850,7 @@ nxtSnap | 92_gl_task_data | retired
                         const v = leaderAt(sid);
                         if (v)
                             return { value: false, available: true };
-                        const L = S.leader && S.leader.vessel, nm = (L && L.callsign) || "Leader";
+                        const LD = ldL(), L = LD && LD.vessel, nm = (L && L.callsign) || "Leader";
                         return { value: false, available: false, reason: !L ? "no leader" : (L.status !== "ready" || L.assignedMissionId) ? nm + " is busy" : nm + " is on " + ((S.planets.find((p) => p.id === L.currentPlanetId) || {}).name || "another planet") };
                     };
                     let prepared = false, ov = null, api = null;
@@ -51095,8 +51136,8 @@ nxtSnap | 92_gl_task_data | retired
                         const v = leaderAt(sid);
                         if (v)
                             return { value: false, available: true };
-                        const L = S.leader && S.leader.vessel, nm = (L && L.callsign) || "Leader";
-                        return { value: false, available: false, reason: !S.leader ? "leader data not loaded yet" : !L ? "no leader" : (L.status !== "ready" || L.assignedMissionId) ? nm + " is busy" : nm + " is not on " + srcName() };
+                        const LD = ldL(), L = LD && LD.vessel, nm = (L && L.callsign) || "Leader";
+                        return { value: false, available: false, reason: !LD ? "leader data not loaded yet" : !L ? "no leader" : (L.status !== "ready" || L.assignedMissionId) ? nm + " is busy" : nm + " is not on " + srcName() };
                     };
                     const h = (tag, attrs, ...kids) => NL.h(tag, attrs, ...kids);
                     const infoRows = () => {
@@ -54895,6 +54936,7 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
             const txtOf = (v) => (v == null || v === "" || isZ(v) ? "\u2014" : typeof v === "number" ? (NL.fmt ? NL.fmt(v) : String(v)) : String(v));
             const zMark = (el, v) => { if (el.classList.contains("nl2-t-zero") !== isZ(v))
                 el.classList.toggle("nl2-t-zero", isZ(v)); };
+            const blank = (v) => NL.tblBlankLast !== false && (v == null || v === "" || v === "\u2014" || v === "\u2013" || v === "-");
             const cmp = (a, b) => {
                 const na = typeof a === "number" ? a : (a !== "" && a != null && !isNaN(+a) ? +a : null), nb = typeof b === "number" ? b : (b !== "" && b != null && !isNaN(+b) ? +b : null);
                 if (na != null && nb != null)
@@ -55502,6 +55544,9 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                         if (ss) {
                             const chain = [ss, ...(ss.prev || [])];
                             rows = rows.map((r, i) => ({ r, i, v: chain.map((x) => sortKey(r, x)) })).sort((a, z) => { for (let j = 0; j < chain.length; j++) {
+                                const ba = blank(a.v[j]), bz = blank(z.v[j]);
+                                if (ba !== bz)
+                                    return ba ? 1 : -1;
                                 const c = cmp(a.v[j], z.v[j]) * chain[j].d;
                                 if (c)
                                     return c;

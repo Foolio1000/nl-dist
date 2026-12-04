@@ -1,5 +1,31 @@
 # Release notes archive
 
+## v0.5.185 · Nov 30, 2026
+
+**🐛 Fixes**
+- Rows stay where they are when you click a button in them. A row that moves to another section, like a crew member you Unassign, no longer drags the page along with it (GL-503)
+- The Shipyard header band is the same width as the rows, with its dividers and bottom border back (GL-504)
+- Repair and Maintain on the Shipyard no longer flash a dialog when you can afford them (SH-106)
+- The Dead Space shield icon in PVP's Enemy Colonies table is no longer clipped (FL-642)
+- Command Center Resources no longer shows 0s (OV-029)
+- Fleet > Active shows a trip time even when the game leaves it out (FL-640)
+
+**🚀 Gateway and dialogs**
+- The Gateway box always starts unticked and nothing remembers it, in every send dialog, Make route and Moon Recon. Sends with no Gateway box (Send Resources, PVE debris and station trips) go without it too (FL-645, FL-646, FL-647)
+- The salvage dialog lists only transport ships, plus the Salvaged Freighter when you have one, and has a fixed green Send button (FL-643, FL-644)
+
+**🎨 Look and feel**
+- With the block-images option on, blocked pictures are gone completely, with no broken boxes or leftover text. A button that was only a picture shows its name as a word (GL-505)
+- In our tables, a number that rounds to 0 shows as a dimmed dash (GL-506)
+- The dark overlay over the Shipyard banner art is gone (GL-507)
+- A hover that only repeats what the row already shows no longer pops up. The Phalanx pop-up's Fleet hover is just the ship list now (GL-508)
+- Links in Fleet's To column have their own colour (FL-641)
+
+**🏭 Pages**
+- Command Center Fleet: a Crew row under Orbital (OV-028)
+- Research Recycling cards list each stat that changes under "Replaces …", gains in green first, then losses in amber (RE-060)
+- The Shipyard remembers your chip and search between visits (SH-105)
+
 ## v0.5.184 · Nov 29, 2026
 
 **🐛 Fixes**
