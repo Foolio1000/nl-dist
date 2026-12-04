@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.200
+// @version      0.5.201
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.200", features: [] };
+    const NL = window.__nl2 = { version: "0.5.201", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1754,6 +1754,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.fleetHwNever = true;
         NL.fleetGoWord = true;
         NL.fleetHangComp = true;
+        NL.fleetTplStep = true;
+        NL.fleetHullRow = true;
         NL.fleetHwRes = true;
         NL.hwResearched = async () => {
             const pick = (dd) => {
@@ -1886,7 +1888,10 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-fleet .nl2-fleet-have{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .nl2-fleet .nl2-fleet-d>*{flex-shrink:0}.nl2-fleet .nl2-fleet-d>.nl2-fleet-have{flex-shrink:1}
     .nl2-fleet-colsf{display:grid;grid-template-columns:1fr 2fr;align-items:center;gap:8px;margin:2px 0 0}.nl2-fleet-colsf>span,.nl2-fleet-colh{font:600 12px Rajdhani,sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--nl2-dim, var(--text-muted))}
-    .nl2-fleet-colh{display:inline-block;width:82px;text-align:center}`);
+    .nl2-fleet-colh{display:inline-block;width:82px;text-align:center}
+    .nl2-fleet-grp{display:inline-flex;align-items:stretch;flex:none}.nl2-fleet .nl2-fleet-grp>.nl2-fleet-qty{border-radius:0}.nl2-fleet .nl2-fleet-grp>.nl2-fleet-tplq{margin-right:0}.nl2-fleet .nl2-fleet-tplg,.nl2-fleet-colg.nl2-fleet-tplq{margin-right:10px}.nl2-fleet-colh.nl2-fleet-colg{width:134px}
+    .nl2-fleet-sb{width:26px;min-height:26px;flex:none;box-sizing:border-box;background:transparent;border:1px solid rgba(255,255,255,.22);color:var(--text-primary,#f1f6ff);font:700 15px/1 system-ui,sans-serif;cursor:pointer;padding:0;margin:0}
+    .nl2-fleet-sb:first-child{border-radius:6px 0 0 6px;border-right:0}.nl2-fleet-sb:last-child{border-radius:0 6px 6px 0;border-left:0}.nl2-fleet-sb:hover:not(:disabled){background:rgba(255,255,255,.08)}.nl2-fleet-sb:disabled{color:#5b6678;cursor:default}`);
         const cssBar = () => NL.css("fleet-secbar", `.nl2-fleet .nl2-fleet-sec{background:var(--nl2-sec-bg, rgba(255,255,255,.06));margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}`);
         const speedFor = (type) => {
             if (!type || !NL.cache)
@@ -2426,16 +2431,43 @@ nxtSnap | 92_gl_task_data | retired
                         e.preventDefault();
                         i.blur();
                     } });
-                    return NL.h("div", { class: "nl2-fleet-qty nl2-fleet-tplq" }, i);
+                    if (!NL.fleetTplStep)
+                        return NL.h("div", { class: "nl2-fleet-qty nl2-fleet-tplq" }, i);
+                    const minus = NL.h("button", { type: "button", class: "nl2-fleet-sb", "aria-label": "Template minus one", title: "Template \u22121" }, "\u2212");
+                    const step = (d) => { const v = Math.max(0, tv.get() + d); tv.set(v); i.value = sh(); i.classList.toggle("nl2-bad", v > have); minus.disabled = v <= 0; follow(v); };
+                    minus.disabled = tv.get() <= 0;
+                    minus.addEventListener("click", () => step(-1));
+                    i.addEventListener("keydown", (e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                        e.preventDefault();
+                        step(e.key === "ArrowUp" ? 1 : -1);
+                    } });
+                    return NL.h("div", { class: "nl2-fleet-grp nl2-fleet-tplg" }, minus, NL.h("div", { class: "nl2-fleet-qty nl2-fleet-tplq" }, i), NL.h("button", { type: "button", class: "nl2-fleet-sb", "aria-label": "Template plus one", title: "Template +1", onclick: () => step(1) }, "+"));
                 };
-                const qtyRow = (name, have, get, set, max, extra, speed, ship, held, tplv) => {
+                const hullOf = (s) => (NL.fleetHullRow && comb && (o.cp || o.hullRow) ? Number(s.hp) || 0 : 0);
+                const qtyRow = (name, have, get, set, max, extra, speed, ship, held, tplv, hull) => {
                     const dash = NL.qtyDash && ship, shown = () => (dash && !get() ? "" : fmt(get()));
                     const inp = NL.h("input", { type: "text", inputmode: "numeric", value: shown(), ...(dash ? { placeholder: "\u2013" } : {}), ...(held ? { disabled: "" } : {}) });
                     const qbox = NL.h("div", { class: "nl2-fleet-qty" }, inp);
                     const markShort = () => qbox.classList.toggle("nl2-fleet-short", !!(tplv && Number(tplv.get()) > have));
                     markShort();
+                    const grp = !!(NL.fleetTplStep && tplv);
+                    const lm = grp ? NL.h("button", { type: "button", class: "nl2-fleet-sb", "aria-label": "Launch minus one", title: "Launch \u22121", ...(held ? { disabled: "" } : {}) }, "\u2212") : null;
+                    const lp = grp ? NL.h("button", { type: "button", class: "nl2-fleet-sb", "aria-label": "Launch plus one", title: "Launch +1", ...(held ? { disabled: "" } : {}) }, "+") : null;
+                    const ends = () => { if (grp && !held) {
+                        lm.disabled = get() <= 0;
+                        lp.disabled = get() >= max();
+                    } };
                     const put = (v, retype) => { set(Math.max(0, v)); if (retype)
-                        inp.value = shown(); inp.classList.toggle("nl2-bad", get() > have); markShort(); refresh(); extra && extra(); };
+                        inp.value = shown(); inp.classList.toggle("nl2-bad", get() > have); markShort(); ends(); refresh(); extra && extra(); };
+                    if (grp) {
+                        lm.addEventListener("click", () => put(get() - 1, true));
+                        lp.addEventListener("click", () => put(Math.min(max(), get() + 1), true));
+                        ends();
+                        inp.addEventListener("keydown", (e) => { if (!held && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+                            e.preventDefault();
+                            put(e.key === "ArrowUp" ? Math.min(max(), get() + 1) : get() - 1, true);
+                        } });
+                    }
                     inp.addEventListener("input", () => put(num(inp.value), false));
                     inp.addEventListener("blur", () => { inp.value = shown(); });
                     if (dash)
@@ -2443,7 +2475,11 @@ nxtSnap | 92_gl_task_data | retired
                             e.preventDefault();
                             inp.value = shown();
                         } });
-                    return NL.h("div", { class: "nl2-fleet-row" + (held ? " nl2-fleet-held" : "") }, NL.h("span", { class: "nl2-fleet-k", title: name }, name, held ? " (stays)" : "", speed > 0 ? NL.h("span", { class: "nl2-fleet-spd" }, " \u00B7 " + Math.round(speed) + " speed") : null), NL.h("div", { class: "nl2-fleet-d" }, tplv ? tplBox(tplv, have, (v) => put(Math.min(v, have), true)) : null, NL.h("button", { type: "button", class: "nl2-fleet-step nl2-fleet-minus", ...(held ? { disabled: "" } : {}), onclick: () => put(get() - 1, true) }, "-"), qbox, NL.h("button", { type: "button", class: "nl2-fleet-step", ...(held ? { disabled: "" } : {}), onclick: () => put(get() + 1, true) }, "+"), NL.h("button", { type: "button", class: "nl2-fleet-max", ...(held ? { disabled: "" } : {}), onclick: () => put(max(), true) }, "max"), NL.h("span", { class: "nl2-fleet-have" }, "/" + fmt(have))));
+                    return NL.h("div", { class: "nl2-fleet-row" + (held ? " nl2-fleet-held" : "") }, NL.h("span", { class: "nl2-fleet-k", title: name }, name, held ? " (stays)" : "", speed > 0 ? NL.h("span", { class: "nl2-fleet-spd" }, " \u00B7 " + Math.round(speed) + " speed") : null, hull > 0 ? NL.h("span", { class: "nl2-fleet-spd nl2-fleet-hull" }, " \u00B7 " + fmt(hull) + " hull") : null), NL.h("div", { class: "nl2-fleet-d" }, tplv ? tplBox(tplv, have, (v) => put(Math.min(v, have), true)) : null, ...(grp ? [NL.h("div", { class: "nl2-fleet-grp" }, lm, qbox, lp)] : [
+                        NL.h("button", { type: "button", class: "nl2-fleet-step nl2-fleet-minus", ...(held ? { disabled: "" } : {}), onclick: () => put(get() - 1, true) }, "-"),
+                        qbox,
+                        NL.h("button", { type: "button", class: "nl2-fleet-step", ...(held ? { disabled: "" } : {}), onclick: () => put(get() + 1, true) }, "+")
+                    ]), NL.h("button", { type: "button", class: "nl2-fleet-max", ...(held ? { disabled: "" } : {}), onclick: () => put(max(), true) }, "max"), NL.h("span", { class: "nl2-fleet-have" }, "/" + fmt(have))));
                 };
                 const section = (key, text, list) => {
                     const closed = () => !!(shut.get(o.kind || "fleet", {}) || {})[key];
@@ -2698,7 +2734,7 @@ nxtSnap | 92_gl_task_data | retired
                                 if (gc)
                                     sh[0].style.color = gc;
                                 for (const s of st.ships.filter((x) => x.group === g)) {
-                                    const rw = qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; }, () => s.have, reEstimate, s.speed, true, s.held);
+                                    const rw = qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; }, () => s.have, reEstimate, s.speed, true, s.held, null, hullOf(s));
                                     if (s.warn) {
                                         const dd = rw.querySelector(".nl2-fleet-d");
                                         if (dd)
@@ -2716,7 +2752,7 @@ nxtSnap | 92_gl_task_data | retired
                             const tv = (s) => (T ? { get: () => Math.max(0, Number(T.get(s.key)) || 0), set: (v) => { T.set(s.key, v); if (v > 0)
                                     st.pin.add(s.key); } } : null);
                             const mk = (s) => qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; if (v > 0)
-                                st.pin.add(s.key); }, () => s.have, reEstimate, s.speed, true, s.held, tv(s));
+                                st.pin.add(s.key); }, () => s.have, reEstimate, s.speed, true, s.held, tv(s), hullOf(s));
                             if (T) {
                                 const bar = NL.h("div", { class: "nl2-fleet-d" });
                                 try {
@@ -2726,7 +2762,8 @@ nxtSnap | 92_gl_task_data | retired
                                 list.before(row("Template", bar));
                                 {
                                     const ghost = NL.h("button", { type: "button", class: "nl2-fleet-step nl2-fleet-minus", tabindex: "-1", "aria-hidden": "true", style: "visibility:hidden" }, "-");
-                                    list.append(NL.h("div", { class: "nl2-fleet-colsf" }, NL.h("span", null, "Ship"), NL.h("div", { class: "nl2-fleet-d" }, NL.h("span", { class: "nl2-fleet-colh nl2-fleet-tplq" }, "Template"), ghost, NL.h("span", { class: "nl2-fleet-colh" }, "Launch"))));
+                                    const g2 = NL.fleetTplStep ? " nl2-fleet-colg" : "";
+                                    list.append(NL.h("div", { class: "nl2-fleet-colsf" }, NL.h("span", null, "Ship"), NL.h("div", { class: "nl2-fleet-d" }, NL.h("span", { class: "nl2-fleet-colh nl2-fleet-tplq" + g2 }, "Template"), NL.fleetTplStep ? null : ghost, NL.h("span", { class: "nl2-fleet-colh" + g2 }, "Launch"))));
                                 }
                                 const top = st.ships.filter((x) => tv(x).get() > 0 || x.qty > 0), rest = st.ships.filter((x) => !top.includes(x));
                                 for (const x of top)
@@ -45634,6 +45671,7 @@ nxtSnap | 92_gl_task_data | retired
                         template: false,
                         summary: true,
                         noSlots: !!cfg.noSlots,
+                        hullRow: !!cfg.hullRow,
                         fields: ["source", "ships", "eta", "home"].concat(cfg.noLeader ? [] : ["leader"]),
                         sources: () => NL.pickList(cfg.allowed).map((p) => ({ id: p.id, name: p.name, note: cfg.distTo ? cfg.distTo(p).toFixed(1) + " ly" : "", def: p.id === cfg.defaultSrc })),
                         prepare: async (sid) => {
@@ -47364,6 +47402,7 @@ nxtSnap | 92_gl_task_data | retired
                         missionType: "rogue_base_attack",
                         target: {},
                         cp: null,
+                        hullRow: true,
                         shipOk: (x) => sizes.includes(x.size || "small"),
                         wantShips: null,
                         autoFill: NL.genTplFill ? null : (st) => { dst = st; return genHaulFill(st, mx > 0 ? Math.ceil(mx * GEN_MARGIN) : 0) || {}; },
