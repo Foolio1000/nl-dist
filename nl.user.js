@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.195
+// @version      0.5.196
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.195", features: [] };
+    const NL = window.__nl2 = { version: "0.5.196", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -3526,7 +3526,7 @@ nxtSnap | 92_gl_task_data | retired
             moonsOwned: { path: "/api/moons/owned", fresh: 10 * M, via: "plain", from: "92_gl_task_data TTL_SLOW" },
             moon: { path: "/api/moons/:id", fresh: 10 * M, via: "plain", from: "92_gl_task_data TTL_SLOW" },
             moonFleet: { path: "/api/moons/:id/fleet", fresh: 0, via: "plain", from: "game reads on moon open" },
-            moonScanReports: { path: "/api/moons/:id/scan/reports", fresh: 0, via: "tee", from: "game reads on Phalanx open" },
+            moonScanReports: { path: "/api/moons/:id/scan/reports", fresh: 0, via: "plain", from: "game reads on Phalanx open; GL-524 (GL-524-DM): the shared Phalanx helper reads it after a scan, need(name, { id, query, after })" },
             activitySummary: { path: "/api/planets/activity-summary", fresh: 5 * S, via: "tee", from: "game's fetchActivitySummary skip window" },
             research: { path: "/api/research", fresh: 10 * M, via: "plain", from: "92_gl_task_data TTL_SLOW" },
             leadership: { path: "/api/leadership", fresh: 10 * M, via: "plain", from: "92_gl_task_data TTL_SLOW" },
@@ -3691,6 +3691,32 @@ nxtSnap | 92_gl_task_data | retired
             pr.sent = t0;
             flying.set(url, pr);
             return pr;
+        };
+    })();
+    NL.gameStore = (function () {
+        const memo = {};
+        return (keys) => {
+            const k = keys.join(",");
+            if (!memo[k])
+                memo[k] = (async () => {
+                    try {
+                        const u = performance.getEntriesByType("resource").map((e) => e.name.split("?")[0]).find((n) => /\/mountApp[^/]*\.js$/.test(n));
+                        if (!u)
+                            return null;
+                        const mod = await import(u);
+                        return Object.values(mod).find((v) => { try {
+                            const s = typeof v === "function" && typeof v.getState === "function" && v.getState();
+                            return !!s && keys.every((x) => typeof s[x] === "function");
+                        }
+                        catch (e) {
+                            return false;
+                        } }) || null;
+                    }
+                    catch (e) {
+                        return null;
+                    }
+                })();
+            return memo[k];
         };
     })();
     (function () {
@@ -6763,7 +6789,6 @@ nxtSnap | 92_gl_task_data | retired
         if (NL.option)
             NL.option({ key: "gl-biowarn.days", group: "Bio warning", label: "Bio warning (days)", type: "number", def: 3, min: 0, max: 60, step: 0.5 });
         const bioDays = () => { const v = NL.opt ? +NL.opt("gl-biowarn.days") : NaN; return isFinite(v) && v >= 0 ? v : 3; };
-        NL.bioGate = true;
         let bioSupply = null, bioPass = 0, shipBio = glLoad("shipBio", {}, "nxgShipBio");
         function gotSupply(j) {
             const sp = j && j.supplyPlanet;
@@ -6876,64 +6901,10 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-bioask-btns .nl2-bioask-yes{background:rgba(251,191,36,.22);border-color:rgba(245,158,11,.6);color:#fbbf24}`);
                 NL.onData(/^\/api\/fleet\/supply(\?|$)/, (p, d) => gotSupply(d));
                 NL.onData(/^\/api\/planets\/\d+\/shipyard(\?|$)/, (p, d) => gotShipBio(d));
-                if (NL.bioGate !== false && typeof NL.onRequestGate === "function")
+                if (typeof NL.onRequestGate === "function")
                     NL.onRequestGate(({ url, method, body }) => { if (bioPass || !/^post$/i.test(method || ""))
                         return; const sp = typeof body === "string" ? bioSpend(url, body) : null; if (sp && sp.bio > 0)
                         return bioCheck(sp); });
-                else {
-                    const of = window.fetch;
-                    window.fetch = function (input, init) {
-                        try {
-                            const u = typeof input === "string" ? input : input && input.url, m = (init && init.method) || (input && input.method) || "GET";
-                            const sp = !bioPass && /^post$/i.test(m) && init && typeof init.body === "string" ? bioSpend(u, init.body) : null;
-                            if (sp && sp.bio > 0) {
-                                const self = this, args = arguments;
-                                return bioCheck(sp).then((ok) => {
-                                    if (!ok)
-                                        return new Response(JSON.stringify({ error: "Cancelled" }), { status: 400, headers: { "content-type": "application/json" } });
-                                    bioPass++;
-                                    try {
-                                        return of.apply(self, args);
-                                    }
-                                    finally {
-                                        bioPass--;
-                                    }
-                                });
-                            }
-                        }
-                        catch (e) { }
-                        return of.apply(this, arguments);
-                    };
-                    const oo = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send;
-                    XMLHttpRequest.prototype.open = function (m, u) { try {
-                        this.__nl2Post = /^post$/i.test(m);
-                        this.__nl2Url = u;
-                    }
-                    catch (e) { } return oo.apply(this, arguments); };
-                    XMLHttpRequest.prototype.send = function (body) {
-                        try {
-                            const sp = !bioPass && this.__nl2Post && typeof body === "string" ? bioSpend(this.__nl2Url, body) : null;
-                            if (sp && sp.bio > 0) {
-                                const self = this, args = arguments;
-                                bioCheck(sp).then((ok) => { if (!ok) {
-                                    try {
-                                        self.abort();
-                                    }
-                                    catch (e) { }
-                                    return;
-                                } bioPass++; try {
-                                    os.apply(self, args);
-                                }
-                                finally {
-                                    bioPass--;
-                                } });
-                                return;
-                            }
-                        }
-                        catch (e) { }
-                        return os.apply(this, arguments);
-                    };
-                }
             },
         });
         NL.feature({
@@ -17375,6 +17346,7 @@ nxtSnap | 92_gl_task_data | retired
             fn();
         }
         catch (e) { } }); };
+        NL.reShared = { reShare, reCount, reHooks, reRefresh };
         NL.css("re-count", ".nl2-recount{color:#f5b83d;font-weight:700;font-size:12px;white-space:nowrap;align-self:center}");
         NL.feature({
             id: "re-lab",
@@ -17519,8 +17491,6 @@ nxtSnap | 92_gl_task_data | retired
             desc: "RE-003: on a single research page, a Precursor Fragments slider (0 to 5) under Start, like the planet Research page; the time shown follows it.",
             init() {
                 NL.css("re-frag", ".nl2-fragboost{display:flex;flex-direction:column;gap:4px;margin:0 0 8px;font-family:Rajdhani,\"Exo 2\",sans-serif;color:#d9e6f7}.nl2-fraglabel{font-size:13px;opacity:.85}.nl2-fragctl{display:flex;align-items:center;gap:10px}.nl2-fragctl input{flex:1;min-width:120px;accent-color:#38bdf8}.nl2-fragval{min-width:12px;font-weight:700}.nl2-fragdisc{color:#5ee08a;font-weight:600;white-space:nowrap}.nl2g-fraghost{flex-wrap:wrap!important}.nl2g-fraghost>.nl2-fragbreak{order:98;flex-basis:100%;height:0;margin:0;padding:0}.nl2g-fraghost>.nl2-fragboost{order:99;margin:4px 0 0 auto;box-sizing:border-box}");
-                if (NL.fragEdit === undefined)
-                    NL.fragEdit = true;
                 const isStart = (u) => /\/api\/research\/[^/?]+\/start(\?|$)/.test(String(u || ""));
                 let fragN = 0, fragTech = "", stores = null, storesAsked = false;
                 const withFragments = (body) => {
@@ -17534,44 +17504,11 @@ nxtSnap | 92_gl_task_data | retired
                     NL._kick();
                     return JSON.stringify(j);
                 };
-                if (NL.fragEdit !== false && typeof NL.onRequestEdit === "function")
-                    NL.onRequestEdit(({ url, body }) => { if (isStart(url)) {
-                        const nb = withFragments(body);
-                        if (nb !== body)
-                            return nb;
-                    } });
-                else {
-                    const of = window.fetch;
-                    window.fetch = function (input, init) {
-                        try {
-                            const u = typeof input === "string" ? input : input && input.url;
-                            if (init && typeof init.body === "string" && isStart(u)) {
-                                const nb = withFragments(init.body);
-                                if (nb !== init.body) {
-                                    arguments[1] = Object.assign({}, init, { body: nb });
-                                }
-                            }
-                        }
-                        catch (e) { }
-                        return of.apply(this, arguments);
-                    };
-                    const oo = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send;
-                    XMLHttpRequest.prototype.open = function (m, u) { try {
-                        this.__nl2Start = /^post$/i.test(m) && isStart(u);
-                    }
-                    catch (e) { } return oo.apply(this, arguments); };
-                    XMLHttpRequest.prototype.send = function (body) {
-                        try {
-                            if (this.__nl2Start && typeof body === "string") {
-                                const nb = withFragments(body);
-                                if (nb !== body)
-                                    arguments[0] = nb;
-                            }
-                        }
-                        catch (e) { }
-                        return os.apply(this, arguments);
-                    };
-                }
+                NL.onRequestEdit(({ url, body }) => { if (isStart(url)) {
+                    const nb = withFragments(body);
+                    if (nb !== body)
+                        return nb;
+                } });
                 const findStores = () => {
                     if (stores || storesAsked)
                         return;
@@ -18209,6 +18146,9 @@ nxtSnap | 92_gl_task_data | retired
                 });
             },
         });
+    }
+    {
+        const { reShare, reCount, reHooks, reRefresh } = NL.reShared;
         NL.feature({
             id: "re-table",
             set: "Research",
@@ -19000,7 +18940,7 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             cds.forEach((c) => { const ms = +c.getAttribute("data-end") - Date.now(), t = (NL.buildTime && NL.buildTime(ms / 1000)) || NL.countdown(ms); if (c.textContent !== t)
                                 c.textContent = t; });
-                            curPaint();
+                            curTick();
                         }, 1000);
                 }
                 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19154,7 +19094,15 @@ nxtSnap | 92_gl_task_data | retired
                 });
                 NL.watch(".research-page", paint);
                 const DUR = /^(?=.*\d)(\d+d\s*)?(\d+h\s*)?(\d+m\s*)?(\d+s)?$/;
+                let curEl = null, curEnd = 0;
+                function curTick() {
+                    if (!curEl || !curEl.isConnected || !curEnd || NL.reCurTime === false)
+                        return;
+                    NL.setAttr(curEl, "data-nl2-recd", NL.duration((curEnd - Date.now()) / 1000));
+                }
                 function curPaint() {
+                    curEl = null;
+                    curEnd = 0;
                     const pg = page(), card = pg && [...pg.children].find((c) => /^\s*currently\s+researching/i.test(c.textContent || "") && !c.querySelector(".filter-row"));
                     if (!card || NL.reCurTime === false)
                         return;
@@ -19173,7 +19121,9 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     if (!el.style.getPropertyValue("--nl2-recdfs"))
                         el.style.setProperty("--nl2-recdfs", getComputedStyle(el).fontSize);
-                    NL.setAttr(el, "data-nl2-recd", NL.duration((run.end - Date.now()) / 1000));
+                    curEl = el;
+                    curEnd = run.end;
+                    curTick();
                     NL.tip(el, "Done " + NL.clock(run.end));
                     ntTick();
                 }
@@ -19187,6 +19137,8 @@ nxtSnap | 92_gl_task_data | retired
                     for (const sec of pg.children) {
                         if (sec.matches(".res-hero, .nl2-inbound, [class*=\"nl2-\"]") || sec.querySelector(".res-branch-tab"))
                             continue;
+                        if (sec._nl2Tw === sec.textContent)
+                            continue;
                         const w = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT);
                         for (let n = w.nextNode(); n; n = w.nextNode()) {
                             const v = n.nodeValue;
@@ -19199,12 +19151,15 @@ nxtSnap | 92_gl_task_data | retired
                             if (nv !== v)
                                 n.nodeValue = nv;
                         }
+                        sec._nl2Tw = sec.textContent;
                     }
                 });
                 reHooks.push(() => { sig = ""; paint(); });
                 NL.onData(/^\/api\/(research(\?|$)|planets\/activity-summary|command-center\/empire-resources)/, () => { sig = ""; NL._kick(); });
             },
         });
+    }
+    {
         NL.feature({
             id: "re-compare",
             set: "Research",
@@ -19231,7 +19186,7 @@ nxtSnap | 92_gl_task_data | retired
                 });
                 function redo() { document.querySelectorAll("article.shard-trader-offer[data-nl2-rc]").forEach((c) => c.removeAttribute("data-nl2-rc")); NL._kick && NL._kick(); }
                 const linesOf = (card) => [...card.querySelectorAll(".shard-trader-effects > div")].filter((l) => !l.classList.contains("nl2-rc-own"));
-                const lineText = (l) => norm([...l.childNodes].filter((n) => !(n.classList && n.classList.contains("nl2-rc-d"))).map((n) => n.textContent).join(""));
+                const lineText = (l) => norm(l.textContent);
                 const figOf = (t) => { const m = /^\s*([+\-\u2212]?)([\d.,]+)(%?)/.exec(t || ""); return m ? { neg: m[1] === "-" || m[1] === "\u2212", abs: +m[2].replace(/,/g, ""), pct: !!m[3] } : null; };
                 const STOP = new Set(["attached", "fleet", "leadership", "command", "vessel", "per", "round"]);
                 const words = (s) => norm(s).split(/[^a-z]+/).filter((w) => w.length > 2 && !STOP.has(w));
@@ -19285,10 +19240,9 @@ nxtSnap | 92_gl_task_data | retired
                     return { cur, rows, same: !!cur && cur.key === o.key };
                 }
                 const store = NL.store("re-compare.");
-                NL.css("re-compare", ".nl2-rc-g{color:var(--nl2-ok,#4ade80)}.nl2-rc-r{color:var(--nl2-amber,#fbbf24)}.nl2-rc-n{color:var(--nl2-dim,#8a96a6);font-weight:400!important}"
-                    + "[data-nl2-rcfx] .shard-trader-effects>div:not(.nl2-rc-own){display:none}"
+                NL.css("re-compare", "[data-nl2-rcfx] .shard-trader-effects>div:not(.nl2-rc-own){display:none}"
                     + "table.nl2-rc-fx{width:100%;border-collapse:collapse;font-size:14px}table.nl2-rc-fx td{padding:3px 0;vertical-align:top;border-bottom:1px solid color-mix(in srgb,var(--nl2-head) 10%,transparent)}"
-                    + "td.nl2-rc-fl{color:var(--nl2-text,#d9e6f7)}td.nl2-rc-fv{text-align:right;white-space:nowrap;padding-left:8px!important;font-weight:600}td.nl2-rc-d{text-align:right;white-space:nowrap;padding-left:8px!important;font-weight:700}"
+                    + "td.nl2-rc-fl{color:var(--nl2-text,#d9e6f7)}td.nl2-rc-fv{text-align:right;white-space:nowrap;padding-left:8px!important;font-weight:600}"
                     + ".nl2-rc-rep{margin-top:10px;font-size:12.8px;font-weight:600;color:var(--nl2-head,#8fb3d9)}.nl2-rc-lost{font-size:14px;line-height:1.45;color:var(--nl2-amber,#fbbf24)}.nl2-rc-gain{font-size:14px;line-height:1.45;color:var(--nl2-ok,#4ade80)}.nl2-rc-same{font-size:14px;line-height:1.45;color:var(--nl2-dim,#8a96a6)}"
                     + ".nl2-rc-slot{display:inline-block;align-self:flex-start;margin:0 0 8px;font-size:12px;font-weight:600;color:var(--nl2-head,#8fb3d9);border:1px solid color-mix(in srgb,var(--nl2-head) 35%,transparent);border-radius:10px;padding:0 8px}"
                     + ".nl2-rc-eq{margin:4px 0 18px;font:14px Rajdhani,\"Exo 2\",sans-serif;color:var(--nl2-text,#d9e6f7)}"
@@ -19382,6 +19336,8 @@ nxtSnap | 92_gl_task_data | retired
                 NL.watch(".shard-trader-grid", eqMount);
             },
         });
+    }
+    {
         NL.feature({
             id: "re-page-title",
             set: "Research",
@@ -19390,20 +19346,15 @@ nxtSnap | 92_gl_task_data | retired
             init() {
                 if (NL.pageTitle479 === false)
                     return;
-                const H = ".research-page > .res-hero";
+                const HERO = ".research-page > .res-hero";
                 NL.css("re-page-title", [
-                    NL.pageHead.css({ hero: H, main: H + " [data-nl2-rhm]", title: H + " h1", line: H + " .nl2-rhlab", ctl: H + " > .nl2-syopts" }),
-                    `${H} [data-nl2-rhx]{display:none!important}`,
+                    NL.pageHead.css({ hero: HERO, main: HERO + " [data-nl2-rhm]", title: HERO + " h1", line: HERO + " .nl2-rhlab", ctl: HERO + " > .nl2-syopts" }),
+                    `${HERO} [data-nl2-rhx]{display:none!important}`,
                 ].join(""));
                 const CHIPS = /\d+\s*\/\s*\d+\s*(military|economy|science|artifacts)/i, LAB = /Lab\s*Lv\.?\s*(\d+)/i;
-                const hide = (el, on) => { if (on !== el.hasAttribute("data-nl2-rhx")) {
-                    if (on)
-                        el.setAttribute("data-nl2-rhx", "");
-                    else
-                        el.removeAttribute("data-nl2-rhx");
-                } };
+                const hide = (el) => NL.setAttr(el, "data-nl2-rhx", "");
                 const ours = (el) => !!el.classList && [...el.classList].some((x) => x.startsWith("nl2"));
-                NL.watch(H + " h1", (h1) => {
+                NL.watch(HERO + " h1", (h1) => {
                     const hero = h1.closest(".res-hero");
                     if (h1 !== hero.querySelector("h1"))
                         return;
@@ -19421,11 +19372,11 @@ nxtSnap | 92_gl_task_data | retired
                         const m = LAB.exec(c.textContent || "");
                         if (m && lab == null)
                             lab = m[1];
-                        hide(c, true);
+                        hide(c);
                     }
                     for (const c of hero.children)
                         if (c !== main && !ours(c) && !c.contains(main) && CHIPS.test(c.textContent || ""))
-                            hide(c, true);
+                            hide(c);
                     if (lab == null) {
                         if (labEl)
                             labEl.remove();
@@ -19537,7 +19488,6 @@ nxtSnap | 92_gl_task_data | retired
                 ver: () => ver,
             };
         })();
-        NL.sh040 = true;
         const SH_COST_COL = { ore: 1, silicates: 2, silicate: 2, hydrogen: 3, alloys: 4, alloy: 4 };
         NL.feature({
             id: "sh-list",
@@ -19764,7 +19714,7 @@ nxtSnap | 92_gl_task_data | retired
                 const shCompact = (n) => n < 10000 ? NF.format(n) : n < 100000 ? (n / 1000).toFixed(1) + "K" : n < 1000000 ? Math.round(n / 1000) + "K" : (n / 1000000).toFixed(2) + "M";
                 function shortLabel(sp, col) {
                     let v = null, el = null;
-                    if (col === 8 && NL.sh040 !== false) { }
+                    if (col === 8) { }
                     else if (col === 8) {
                         const u = (sp.textContent.match(/\d+\s*[dhms]\b/g) || []).map((x) => x.replace(/\s+/g, ""));
                         if (u.length > 2)
@@ -19778,7 +19728,7 @@ nxtSnap | 92_gl_task_data | retired
                             const m = /[\d][\d,]*/.exec(t.textContent);
                             if (m) {
                                 const n = Number(m[0].replace(/,/g, ""));
-                                v = (col === 5 || col === 6) && NL.sh040 !== false && n >= 1000 && n < 10000 ? (n / 1000).toFixed(1) + "K" : shCompact(n);
+                                v = (col === 5 || col === 6) && n >= 1000 && n < 10000 ? (n / 1000).toFixed(1) + "K" : shCompact(n);
                                 el = t.parentElement;
                                 break;
                             }
@@ -19838,7 +19788,7 @@ nxtSnap | 92_gl_task_data | retired
                         b.classList.add("nl2-c-ok"); });
                     const on = tvOn("build");
                     setAttr(page, "data-nl2-shb", on ? "" : null);
-                    setAttr(page, "data-nl2-sh40", on && NL.sh040 !== false ? "" : null);
+                    setAttr(page, "data-nl2-sh40", on ? "" : null);
                     if (!on)
                         return;
                     const owned = new Map();
@@ -19882,7 +19832,7 @@ nxtSnap | 92_gl_task_data | retired
                         let rare = 0;
                         const amt = (sp) => Number(((sp.getAttribute("title") || "").split(":")[1] || sp.textContent || "").replace(/[^\d.]/g, "")) || 0;
                         const costEls = [...c.querySelectorAll(".ship-costs > *")];
-                        if (NL.sh040 !== false) {
+                        {
                             const isRare = (sp) => !SH_COST_COL[((sp.querySelector("img") || {}).alt || "").toLowerCase()] && !sp.classList.contains("ship-build-time") && !/\bcrew\b/i.test(sp.textContent) && !(bring && sp.contains(bring)) && !!sp.querySelector("img");
                             const rr = costEls.filter(isRare).sort((a, b) => amt(b) - amt(a));
                             let k = 0;
@@ -20311,6 +20261,122 @@ nxtSnap | 92_gl_task_data | retired
                 NL.shIcon.watch();
             },
         });
+        NL.feature({
+            id: "sh-list-head",
+            set: "Shipyard",
+            name: "Shipyard header over the ship list",
+            desc: "SH-091: the ship list sits under a \"Shipyard\" header like Fleet on Planet, with Search Ships under it and the hull sizes as section heads.",
+            init() {
+                const P = ".shipyard-page[data-nl2-sh91]", P3 = P + "[data-nl2-sh103]";
+                NL.css("sh-list-head-091", [
+                    P + ">.nl2-sh91-hd{box-sizing:border-box;margin:var(--nl2-sh91-mt,16px) 0 0!important;padding:var(--nl2-sh91-pt,16px) var(--nl2-sh91-px,16px) 10px;background:var(--nl2-sh91-bg,rgba(10,20,36,.6));border:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2));border-bottom:0;border-radius:var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px) 0 0}",
+                    P + ">.nl2-sh91-hd>h3{margin:0!important}",
+                    P + ">.shipyard-filters," + P + ">.ship-size-group," + P + ">[data-nl2-sh91-mid]{box-sizing:border-box;margin-top:calc(-1 * var(--nl2-sh91-gap,0px))!important;margin-bottom:0!important;padding-left:var(--nl2-sh91-px,16px)!important;padding-right:var(--nl2-sh91-px,16px)!important;background:var(--nl2-sh91-bg,rgba(10,20,36,.6))!important;border:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-top:0!important;border-bottom:0!important;border-radius:0!important;box-shadow:none!important}",
+                    P + ">[data-nl2-sh101-hide]{display:none!important}",
+                    P3 + ">.shipyard-filters{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-end!important;gap:10px!important;margin-top:var(--nl2-sh91-mt,16px)!important;padding-top:var(--nl2-sh91-pt,16px)!important;padding-bottom:10px!important;border-top:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-radius:var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px) 0 0!important}",
+                    P3 + ">.shipyard-filters>.nl2-sh91-hd{flex:1 1 auto;min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important}",
+                    P3 + ">.shipyard-filters>.nl2-sh91-hd>h3{margin:0!important}",
+                    P3 + ">.shipyard-filters>:not(.nl2-sh91-hd){flex:0 0 auto;margin-top:0!important;margin-bottom:0!important}",
+                    P + ">.ship-size-group[data-nl2-sh91-last]{border-bottom:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-radius:0 0 var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px)!important;padding-bottom:var(--nl2-sh91-pt,16px)!important}",
+                    P + " .size-group-header{display:flex!important;align-items:center!important;gap:8px;margin:0!important;padding:20px 8px 9px!important;min-height:0!important;line-height:16px!important;border:0!important;background:linear-gradient(to bottom,transparent calc(100% - 34px),var(--nl2-sec-band,rgba(56,189,248,.16)) calc(100% - 34px))!important}",
+                    P + " .size-group-header h3{display:inline-flex!important;align-items:center;height:16px;margin:0!important;padding:0!important;border:0!important;font:700 13px/16px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:.08em!important;text-transform:uppercase!important;color:var(--nl2-info,#38bdf8)!important}",
+                    P + " .size-group-header h3::before{content:\"\";display:inline-block;width:3px;height:14px;margin-right:8px;background:var(--nl2-info,#38bdf8);border-radius:1px}",
+                    P + " .size-group-header h3 :is(svg,img,.ui-icon,.game-glyph){display:none!important}",
+                    P + " .size-group-header .size-group-shipyard :is(svg,img,.ui-icon,.game-glyph,[class*=\"glyph\"]){display:none!important}",
+                    P + " .size-group-header .size-group-shipyard{display:inline-flex!important;align-items:center;height:16px;margin:0!important;font:500 13px/16px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:var(--nl2-dim,#8aa3c0)!important;background:none!important;border:0!important;padding:0!important}",
+                ].join("\n"));
+                const setAttr = NL.setAttr;
+                const H3_PROPS = ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "textTransform", "color", "lineHeight", "paddingLeft", "borderLeft"];
+                const BAR_PROPS = ["content", "display", "width", "height", "marginRight", "background", "borderRadius", "verticalAlign"];
+                let seen = "";
+                let lookAt = 0, lookSum = null, lookQ = false;
+                const copyLook = (page, sum, hd) => {
+                    if (NL.sh104 !== false && sum === lookSum && hd.getAttribute("data-nl2-sh91-k") === "1" && Date.now() - lookAt < 5000)
+                        return;
+                    lookSum = sum;
+                    lookAt = Date.now();
+                    const cs = getComputedStyle(sum), pg = getComputedStyle(page), h = sum.querySelector(":scope > h3");
+                    const bd = cs.borderLeftWidth !== "0px" && cs.borderLeftStyle !== "none" ? cs.borderLeftWidth + " " + cs.borderLeftStyle + " " + cs.borderLeftColor : "0 none transparent";
+                    const bg = cs.backgroundImage && cs.backgroundImage !== "none" ? cs.backgroundImage + "," + cs.backgroundColor : cs.backgroundColor;
+                    const gap = parseFloat(pg.rowGap) > 0 && /flex|grid/.test(pg.display) ? pg.rowGap : "0px";
+                    const v = { bg, bd, r: cs.borderTopLeftRadius, px: cs.paddingLeft, pt: cs.paddingTop, gap, mt: gap !== "0px" ? "0px" : cs.marginBottom !== "0px" ? cs.marginBottom : "16px" };
+                    const hs = h ? getComputedStyle(h) : null, bs = h ? getComputedStyle(h, "::before") : null;
+                    const key = JSON.stringify(v) + (hs ? H3_PROPS.map((p) => hs[p]).join("|") + BAR_PROPS.map((p) => bs[p]).join("|") : "");
+                    if (key === seen && hd.getAttribute("data-nl2-sh91-k") === "1")
+                        return;
+                    seen = key;
+                    hd.setAttribute("data-nl2-sh91-k", "1");
+                    for (const [k, x] of Object.entries(v))
+                        page.style.setProperty("--nl2-sh91-" + k, x);
+                    const t = hd.firstElementChild;
+                    if (hs)
+                        for (const p of H3_PROPS)
+                            t.style[p] = hs[p];
+                    const bar = t.querySelector(":scope > .nl2-sh91-bar");
+                    if (bs && bs.content && bs.content !== "none" && bs.content !== "normal") {
+                        const b = bar || t.insertBefore(NL.h("span", { class: "nl2-sh91-bar" }), t.firstChild);
+                        for (const p of BAR_PROPS.slice(1))
+                            b.style[p] = bs[p];
+                        if (bs.display === "inline" || !bs.display)
+                            b.style.display = "inline-block";
+                    }
+                    else if (bar)
+                        bar.remove();
+                };
+                const undo = (page) => {
+                    page.querySelectorAll(".nl2-sh91-hd").forEach((e) => e.remove());
+                    page.removeAttribute("data-nl2-sh91");
+                    page.removeAttribute("data-nl2-sh103");
+                    page.querySelectorAll("[data-nl2-sh91-last], [data-nl2-sh91-mid], [data-nl2-sh101-hide]").forEach((e) => { e.removeAttribute("data-nl2-sh91-last"); e.removeAttribute("data-nl2-sh91-mid"); e.removeAttribute("data-nl2-sh101-hide"); });
+                    seen = "";
+                };
+                NL.watch(".shipyard-page", (page) => {
+                    const bar = page.querySelector(":scope > .shipyard-filters"), groups = page.querySelectorAll(":scope > .ship-size-group");
+                    if (NL.sh091 === false || !bar || !groups.length) {
+                        if (page.hasAttribute("data-nl2-sh91"))
+                            undo(page);
+                        return;
+                    }
+                    let hd = page.querySelector(":scope > .nl2-sh91-hd, :scope > .shipyard-filters > .nl2-sh91-hd");
+                    if (!hd)
+                        hd = NL.h("div", { class: "nl2-sh91-hd" }, NL.h("h3", {}, NL.h("span", { class: "nl2-sh91-t" }, "Shipyard")));
+                    const in103 = NL.sh103 !== false;
+                    if (in103) {
+                        if (bar.firstElementChild !== hd)
+                            bar.insertBefore(hd, bar.firstChild);
+                    }
+                    else if (bar.previousElementSibling !== hd)
+                        bar.insertAdjacentElement("beforebegin", hd);
+                    setAttr(page, "data-nl2-sh91", "");
+                    setAttr(page, "data-nl2-sh103", in103 ? "" : null);
+                    const last = groups[groups.length - 1];
+                    groups.forEach((g) => setAttr(g, "data-nl2-sh91-last", g === last ? "" : null));
+                    let inBox = false;
+                    for (const el of page.children) {
+                        if (el === bar) {
+                            inBox = true;
+                            continue;
+                        }
+                        if (el === last)
+                            inBox = false;
+                        setAttr(el, "data-nl2-sh91-mid", inBox && !el.classList.contains("ship-size-group") ? "" : null);
+                        setAttr(el, "data-nl2-sh101-hide", inBox && NL.sh101 !== false && /^\s*Found:?\s*\d/i.test(el.textContent || "") ? "" : null);
+                    }
+                    const sum = page.querySelector(":scope > .sy-fleet-summary");
+                    if (sum && NL.sh104 !== false) {
+                        if (!lookQ) {
+                            lookQ = true;
+                            requestAnimationFrame(() => setTimeout(() => { lookQ = false; const pg = document.querySelector(".shipyard-page[data-nl2-sh91]"), sm = pg && pg.querySelector(":scope > .sy-fleet-summary"), h = pg && pg.querySelector(".nl2-sh91-hd"); if (sm && h)
+                                copyLook(pg, sm, h); }, 0));
+                        }
+                    }
+                    else if (sum)
+                        copyLook(page, sum, hd);
+                });
+            },
+        });
+    }
+    {
         NL.shFleetCols = true;
         NL.feature({
             id: "sh-fleet-cols",
@@ -20639,123 +20705,8 @@ nxtSnap | 92_gl_task_data | retired
                 });
             },
         });
-        NL.feature({
-            id: "sh-list-head",
-            set: "Shipyard",
-            name: "Shipyard header over the ship list",
-            desc: "SH-091: the ship list sits under a \"Shipyard\" header like Fleet on Planet, with Search Ships under it and the hull sizes as section heads.",
-            init() {
-                const P = ".shipyard-page[data-nl2-sh91]", P3 = P + "[data-nl2-sh103]";
-                NL.css("sh-list-head-091", [
-                    P + ">.nl2-sh91-hd{box-sizing:border-box;margin:var(--nl2-sh91-mt,16px) 0 0!important;padding:var(--nl2-sh91-pt,16px) var(--nl2-sh91-px,16px) 10px;background:var(--nl2-sh91-bg,rgba(10,20,36,.6));border:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2));border-bottom:0;border-radius:var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px) 0 0}",
-                    P + ">.nl2-sh91-hd>h3{margin:0!important}",
-                    P + ">.shipyard-filters," + P + ">.ship-size-group," + P + ">[data-nl2-sh91-mid]{box-sizing:border-box;margin-top:calc(-1 * var(--nl2-sh91-gap,0px))!important;margin-bottom:0!important;padding-left:var(--nl2-sh91-px,16px)!important;padding-right:var(--nl2-sh91-px,16px)!important;background:var(--nl2-sh91-bg,rgba(10,20,36,.6))!important;border:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-top:0!important;border-bottom:0!important;border-radius:0!important;box-shadow:none!important}",
-                    P + ">[data-nl2-sh101-hide]{display:none!important}",
-                    P3 + ">.shipyard-filters{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-end!important;gap:10px!important;margin-top:var(--nl2-sh91-mt,16px)!important;padding-top:var(--nl2-sh91-pt,16px)!important;padding-bottom:10px!important;border-top:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-radius:var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px) 0 0!important}",
-                    P3 + ">.shipyard-filters>.nl2-sh91-hd{flex:1 1 auto;min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important}",
-                    P3 + ">.shipyard-filters>.nl2-sh91-hd>h3{margin:0!important}",
-                    P3 + ">.shipyard-filters>:not(.nl2-sh91-hd){flex:0 0 auto;margin-top:0!important;margin-bottom:0!important}",
-                    P + ">.ship-size-group[data-nl2-sh91-last]{border-bottom:var(--nl2-sh91-bd,1px solid rgba(116,176,232,.2))!important;border-radius:0 0 var(--nl2-sh91-r,10px) var(--nl2-sh91-r,10px)!important;padding-bottom:var(--nl2-sh91-pt,16px)!important}",
-                    P + " .size-group-header{display:flex!important;align-items:center!important;gap:8px;margin:0!important;padding:20px 8px 9px!important;min-height:0!important;line-height:16px!important;border:0!important;background:linear-gradient(to bottom,transparent calc(100% - 34px),var(--nl2-sec-band,rgba(56,189,248,.16)) calc(100% - 34px))!important}",
-                    P + " .size-group-header h3{display:inline-flex!important;align-items:center;height:16px;margin:0!important;padding:0!important;border:0!important;font:700 13px/16px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:.08em!important;text-transform:uppercase!important;color:var(--nl2-info,#38bdf8)!important}",
-                    P + " .size-group-header h3::before{content:\"\";display:inline-block;width:3px;height:14px;margin-right:8px;background:var(--nl2-info,#38bdf8);border-radius:1px}",
-                    P + " .size-group-header h3 :is(svg,img,.ui-icon,.game-glyph){display:none!important}",
-                    P + " .size-group-header .size-group-shipyard :is(svg,img,.ui-icon,.game-glyph,[class*=\"glyph\"]){display:none!important}",
-                    P + " .size-group-header .size-group-shipyard{display:inline-flex!important;align-items:center;height:16px;margin:0!important;font:500 13px/16px Rajdhani,\"Exo 2\",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:var(--nl2-dim,#8aa3c0)!important;background:none!important;border:0!important;padding:0!important}",
-                ].join("\n"));
-                const setAttr = NL.setAttr;
-                const H3_PROPS = ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "textTransform", "color", "lineHeight", "paddingLeft", "borderLeft"];
-                const BAR_PROPS = ["content", "display", "width", "height", "marginRight", "background", "borderRadius", "verticalAlign"];
-                let seen = "";
-                let lookAt = 0, lookSum = null, lookQ = false;
-                const copyLook = (page, sum, hd) => {
-                    if (NL.sh104 !== false && sum === lookSum && hd.getAttribute("data-nl2-sh91-k") === "1" && Date.now() - lookAt < 5000)
-                        return;
-                    lookSum = sum;
-                    lookAt = Date.now();
-                    const cs = getComputedStyle(sum), pg = getComputedStyle(page), h = sum.querySelector(":scope > h3");
-                    const bd = cs.borderLeftWidth !== "0px" && cs.borderLeftStyle !== "none" ? cs.borderLeftWidth + " " + cs.borderLeftStyle + " " + cs.borderLeftColor : "0 none transparent";
-                    const bg = cs.backgroundImage && cs.backgroundImage !== "none" ? cs.backgroundImage + "," + cs.backgroundColor : cs.backgroundColor;
-                    const gap = parseFloat(pg.rowGap) > 0 && /flex|grid/.test(pg.display) ? pg.rowGap : "0px";
-                    const v = { bg, bd, r: cs.borderTopLeftRadius, px: cs.paddingLeft, pt: cs.paddingTop, gap, mt: gap !== "0px" ? "0px" : cs.marginBottom !== "0px" ? cs.marginBottom : "16px" };
-                    const hs = h ? getComputedStyle(h) : null, bs = h ? getComputedStyle(h, "::before") : null;
-                    const key = JSON.stringify(v) + (hs ? H3_PROPS.map((p) => hs[p]).join("|") + BAR_PROPS.map((p) => bs[p]).join("|") : "");
-                    if (key === seen && hd.getAttribute("data-nl2-sh91-k") === "1")
-                        return;
-                    seen = key;
-                    hd.setAttribute("data-nl2-sh91-k", "1");
-                    for (const [k, x] of Object.entries(v))
-                        page.style.setProperty("--nl2-sh91-" + k, x);
-                    const t = hd.firstElementChild;
-                    if (hs)
-                        for (const p of H3_PROPS)
-                            t.style[p] = hs[p];
-                    const bar = t.querySelector(":scope > .nl2-sh91-bar");
-                    if (bs && bs.content && bs.content !== "none" && bs.content !== "normal") {
-                        const b = bar || t.insertBefore(NL.h("span", { class: "nl2-sh91-bar" }), t.firstChild);
-                        for (const p of BAR_PROPS.slice(1))
-                            b.style[p] = bs[p];
-                        if (bs.display === "inline" || !bs.display)
-                            b.style.display = "inline-block";
-                    }
-                    else if (bar)
-                        bar.remove();
-                };
-                const undo = (page) => {
-                    page.querySelectorAll(".nl2-sh91-hd").forEach((e) => e.remove());
-                    page.removeAttribute("data-nl2-sh91");
-                    page.removeAttribute("data-nl2-sh103");
-                    page.querySelectorAll("[data-nl2-sh91-last], [data-nl2-sh91-mid], [data-nl2-sh101-hide]").forEach((e) => { e.removeAttribute("data-nl2-sh91-last"); e.removeAttribute("data-nl2-sh91-mid"); e.removeAttribute("data-nl2-sh101-hide"); });
-                    seen = "";
-                };
-                NL.watch(".shipyard-page", (page) => {
-                    const bar = page.querySelector(":scope > .shipyard-filters"), groups = page.querySelectorAll(":scope > .ship-size-group");
-                    if (NL.sh091 === false || !bar || !groups.length) {
-                        if (page.hasAttribute("data-nl2-sh91"))
-                            undo(page);
-                        return;
-                    }
-                    let hd = page.querySelector(":scope > .nl2-sh91-hd, :scope > .shipyard-filters > .nl2-sh91-hd");
-                    if (!hd)
-                        hd = NL.h("div", { class: "nl2-sh91-hd" }, NL.h("h3", {}, NL.h("span", { class: "nl2-sh91-t" }, "Shipyard")));
-                    const in103 = NL.sh103 !== false;
-                    if (in103) {
-                        if (bar.firstElementChild !== hd)
-                            bar.insertBefore(hd, bar.firstChild);
-                    }
-                    else if (bar.previousElementSibling !== hd)
-                        bar.insertAdjacentElement("beforebegin", hd);
-                    setAttr(page, "data-nl2-sh91", "");
-                    setAttr(page, "data-nl2-sh103", in103 ? "" : null);
-                    const last = groups[groups.length - 1];
-                    groups.forEach((g) => setAttr(g, "data-nl2-sh91-last", g === last ? "" : null));
-                    let inBox = false;
-                    for (const el of page.children) {
-                        if (el === bar) {
-                            inBox = true;
-                            continue;
-                        }
-                        if (el === last)
-                            inBox = false;
-                        setAttr(el, "data-nl2-sh91-mid", inBox && !el.classList.contains("ship-size-group") ? "" : null);
-                        setAttr(el, "data-nl2-sh101-hide", inBox && NL.sh101 !== false && /^\s*Found:?\s*\d/i.test(el.textContent || "") ? "" : null);
-                    }
-                    const sum = page.querySelector(":scope > .sy-fleet-summary");
-                    if (sum && NL.sh104 !== false) {
-                        if (!lookQ) {
-                            lookQ = true;
-                            requestAnimationFrame(() => setTimeout(() => { lookQ = false; const pg = document.querySelector(".shipyard-page[data-nl2-sh91]"), sm = pg && pg.querySelector(":scope > .sy-fleet-summary"), h = pg && pg.querySelector(".nl2-sh91-hd"); if (sm && h)
-                                copyLook(pg, sm, h); }, 0));
-                        }
-                    }
-                    else if (sum)
-                        copyLook(page, sum, hd);
-                });
-            },
-        });
     }
     {
-        NL.sh045 = true;
         NL.sh078 = true;
         const GF_SPEEDS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10];
         const gfN = (v) => (Number.isFinite(+v) ? +v : 0);
@@ -21241,7 +21192,7 @@ nxtSnap | 92_gl_task_data | retired
                     async function send(r) {
                         if (r.go.disabled || r.off)
                             return;
-                        if (NL.sh045 !== false && NL.hereGuard && NL.hereGuard(tgt.id, "planet")) {
+                        if (NL.hereGuard && NL.hereGuard(tgt.id, "planet")) {
                             r.msg = "Planet changed. Reopen Gather Fleets.";
                             paintRow(r);
                             return;
@@ -21341,32 +21292,6 @@ nxtSnap | 92_gl_task_data | retired
                 }, true);
             },
         });
-        NL.gameStore = NL.gameStore || (function () {
-            const memo = {};
-            return (keys) => {
-                const k = keys.join(",");
-                if (!memo[k])
-                    memo[k] = (async () => {
-                        try {
-                            const u = performance.getEntriesByType("resource").map((e) => e.name.split("?")[0]).find((n) => /\/mountApp[^/]*\.js$/.test(n));
-                            if (!u)
-                                return null;
-                            const mod = await import(u);
-                            return Object.values(mod).find((v) => { try {
-                                const s = typeof v === "function" && typeof v.getState === "function" && v.getState();
-                                return !!s && keys.every((x) => typeof s[x] === "function");
-                            }
-                            catch (e) {
-                                return false;
-                            } }) || null;
-                        }
-                        catch (e) {
-                            return null;
-                        }
-                    })();
-                return memo[k];
-            };
-        })();
         NL.feature({
             id: "sh-cancel-refresh",
             set: "Shipyard",
@@ -25626,9 +25551,9 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     ownReadAt = Date.now();
                     if (NL.pvpData !== false && NL.data && NL.data.need)
-                        NL.data.need("missions", { since: Date.now() }).then(() => NL._kick());
+                        NL.data.need("missions", { since: Date.now() }).then(() => NL._kick()).catch(() => { });
                     else
-                        NL.getJson("/api/fleet/missions", ctx).then(() => NL._kick());
+                        NL.getJson("/api/fleet/missions", ctx).then(() => NL._kick()).catch(() => { });
                 }
                 async function recall(m) {
                     busy = m.id;
@@ -25643,7 +25568,7 @@ nxtSnap | 92_gl_task_data | retired
                         m.status = "returning";
                         ctx.log("recalled", m.id);
                         if (NL.pvpData !== false && NL.data && NL.data.need)
-                            NL.data.need("missions", { since: Date.now() }).then(() => NL._kick());
+                            NL.data.need("missions", { since: Date.now() }).then(() => NL._kick()).catch(() => { });
                         else
                             NL.getJson("/api/fleet/missions", ctx).then(() => NL._kick()).catch(() => { });
                     }
@@ -27085,9 +27010,9 @@ nxtSnap | 92_gl_task_data | retired
                                 if (NL.spySlRead && NL.slots && NL.slots.refresh)
                                     NL.slots.refresh();
                                 else if (NL.pvpData !== false && NL.data && NL.data.need)
-                                    NL.data.need("missions", { since: Date.now() });
+                                    NL.data.need("missions", { since: Date.now() }).catch(() => { });
                                 else
-                                    NL.getJson("/api/fleet/missions", ctx);
+                                    NL.getJson("/api/fleet/missions", ctx).catch(() => { });
                             }, 1000);
                             return { ok: true, message: (stealth ? "Stealth Deploy" : "Spy mission") + " launched to " + r.name + "." };
                         }
@@ -43205,7 +43130,6 @@ nxtSnap | 92_gl_task_data | retired
         NL.expRecent = true;
         NL.patReadout = true;
         NL.pveData = true;
-        NL.pveTee = true;
         NL.pveHw = true;
         NL.btnKeep = true;
         NL.patCov = true;
@@ -43236,18 +43160,7 @@ nxtSnap | 92_gl_task_data | retired
                     return;
                 const T = window.__nxsTee = { map: new Map(), hook: null };
                 const RE = /^\/api\/(fleet\/(missions|[a-z-]+-reports|patrol\/capacity|survey-cooldowns)|research|leadership|planets\/\d+\/fleet|outposts|moons\/owned)$/;
-                const put = (u, data) => {
-                    try {
-                        const a = new URL(String(u), location.origin);
-                        if (a.search || !RE.test(a.pathname) || data == null || typeof data !== "object")
-                            return;
-                        T.map.set(a.pathname, { at: Date.now(), data });
-                        if (T.hook)
-                            T.hook(a.pathname, data);
-                    }
-                    catch (e) { }
-                };
-                if (NL.pveTee !== false && typeof NL.onData === "function") {
+                if (typeof NL.onData === "function") {
                     NL.onData({ test: (p) => RE.test(p) }, (path, data, at) => {
                         if (data == null || typeof data !== "object")
                             return;
@@ -43255,34 +43168,6 @@ nxtSnap | 92_gl_task_data | retired
                         if (T.hook)
                             T.hook(path, data);
                     });
-                }
-                else {
-                    const of = window.fetch;
-                    if (typeof of === "function")
-                        window.fetch = function (input) {
-                            const p = of.apply(this, arguments);
-                            try {
-                                const u = typeof input === "string" ? input : input && input.url;
-                                if (/^\/api\/|^https?:\/\/[^/]+\/api\//.test(String(u || "")))
-                                    p.then((r) => { if (r && r.ok)
-                                        r.clone().json().then((d) => put(u, d)).catch(() => { }); }).catch(() => { });
-                            }
-                            catch (e) { }
-                            return p;
-                        };
-                    const oo = XMLHttpRequest.prototype.open;
-                    XMLHttpRequest.prototype.open = function (m, u) {
-                        try {
-                            if (/^\/api\//.test(String(u || "")))
-                                this.addEventListener("load", () => { try {
-                                    if (this.status === 200)
-                                        put(u, JSON.parse(this.responseText));
-                                }
-                                catch (e) { } });
-                        }
-                        catch (e) { }
-                        return oo.apply(this, arguments);
-                    };
                 }
             })();
         function nxsMain() {
@@ -52488,7 +52373,6 @@ nxtSnap | 92_gl_task_data | retired
             return gone;
         };
         NL.simSweep = true;
-        NL.tdTee = true;
         if (NL.simSweep !== false) {
             try {
                 const mark = "nl2.simSweep.v", v = String(NL.version || "");
@@ -52598,13 +52482,6 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     catch (e) { } }, 400);
                 }
-                const pathOf = (u) => { try {
-                    const x = new URL(u, location.origin);
-                    return x.search ? "" : x.pathname;
-                }
-                catch (e) {
-                    return "";
-                } };
                 try {
                     const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
                     if (c && typeof c === "object")
@@ -52612,26 +52489,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 catch (e) { }
                 const ownRead = new Map();
-                const TEE1 = NL.tdTee !== false && typeof NL.onData === "function" && typeof NL.onWrite === "function";
-                if (!TEE1)
-                    window.fetch = function (input, init) {
-                        const p = pathOf(typeof input === "string" ? input : input && input.url);
-                        const r = rawFetch.apply(window, arguments);
-                        const m = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
-                        if (m !== "GET") {
-                            const u = typeof input === "string" ? input : input && input.url;
-                            r.then((res) => { if (res && res.ok) {
-                                try {
-                                    planetsWrite(new URL(u, location.origin).pathname, m);
-                                }
-                                catch (e) { }
-                            } }).catch(() => { });
-                        }
-                        if (p && m === "GET" && WANT.test(p))
-                            r.then((res) => { if (res && res.ok)
-                                res.clone().json().then((j) => ingest(p, j)).catch(() => { }); }).catch(() => { });
-                        return r;
-                    };
                 NL.bu035 = true;
                 let onPlanetsChanged = () => { }, planetsStale = true;
                 const PLANETS_WRITE = /abandon|coloni[sz]/i;
@@ -52644,35 +52501,9 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     catch (e) { } }, 1500);
                 };
-                const xOpen = XMLHttpRequest.prototype.open;
-                if (TEE1) {
-                    NL.onData({ test: (p) => WANT.test(p) }, (path, data, at) => { if (!ownRead.get(path))
-                        ingest(path, data, at); });
-                    NL.onWrite({ test: () => true }, (path, method) => planetsWrite(path, method));
-                }
-                else
-                    XMLHttpRequest.prototype.open = function (method, url) {
-                        const p = pathOf(url);
-                        if (String(method).toUpperCase() !== "GET") {
-                            const wm = String(method).toUpperCase();
-                            let wp = "";
-                            try {
-                                wp = new URL(url, location.origin).pathname;
-                            }
-                            catch (e) { }
-                            this.addEventListener("load", () => { if (this.status >= 200 && this.status < 300)
-                                planetsWrite(wp, wm); });
-                        }
-                        if (p && String(method).toUpperCase() === "GET" && WANT.test(p))
-                            this.addEventListener("load", () => {
-                                try {
-                                    if (this.status === 200)
-                                        ingest(p, this.responseType === "json" ? this.response : JSON.parse(this.responseText));
-                                }
-                                catch (e) { }
-                            });
-                        return xOpen.apply(this, arguments);
-                    };
+                NL.onData({ test: (p) => WANT.test(p) }, (path, data, at) => { if (!ownRead.get(path))
+                    ingest(path, data, at); });
+                NL.onWrite({ test: () => true }, (path, method) => planetsWrite(path, method));
                 function boot() {
                     const MO_PAGE = NL.enabled("mo-page"), MO_HASH = "#moons";
                     const PAGE = "/overview";

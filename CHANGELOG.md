@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.196 · Dec 4, 2026
+
+**🐛 Fixes**
+- Spy dialogs no longer throw an error in the background when the game's missions list can't be read right after a launch or a recall (FL-659)
+
+**🔧 Under the hood**
+- Data step 4 is finished: the old fetch and XHR wrappers in the task data, Bio warning, Research and PVE code are gone. Everything now reads game data through one shared path, with no change on screen (GL-534)
+- A shared game-store reader moves into the data file, so Shipyard and other pages can use it (GL-544)
+- Shipyard code tidied: the Fleet on Planet table has its own file, the cancel warning file is renamed, and two old switches are retired. Nothing changes on screen (SH-108, SH-109, SH-110, SH-111)
+- The Research page code is split into four smaller files, with dead styles removed and some small speed-ups. Nothing changes on screen (RE-061, RE-062, RE-063, RE-064, RE-065, RE-066)
+
 ## v0.5.195 · Dec 3, 2026
 
 **🏗 Buildings, Research and Shipyard**
@@ -313,29 +324,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **⚙ Behind the scenes**
 - Task data listens to game replies through the shared listener instead of its own fetch and XHR wrappers (GL-457, first part)
 - The Low Bio warning asks through one shared request gate instead of wrapping fetch and XHR itself. It still asks before the same sends (GL-461, first and second parts)
-
-## v0.5.176 · Nov 28, 2026
-
-**🚀 Shipyard**
-- The page title reads "<planet> Shipyard" in large white type (SH-084)
-- Each yard's queue is its own section of cards, with the running card in gold. Time left is on the left and the end time on the right. Empty queues are hidden (SH-085)
-- Fleet on Planet: Good / Bad against is plain text, Count is right-aligned, and section heads are blue with no ship total (SH-086)
-- The game's "Available only" checkbox is gone. The search bar and filter buttons stay (SH-088)
-- Repair and Maintain are one click when you can afford them. The script presses the game's own buttons and confirm. If you're short, the game's dialog stays open, and Shift-click always leaves it open (SH-087)
-- Ship size heads are blue, and Owned and Crew are right-aligned. The hourglass is gone from Time, and messages like "Moon Dockyard required" sit in one pill across the cost columns (SH-089)
-
-**🏗 Buildings and Research**
-- The Buildings and Research titles read "<planet> Buildings" and "<planet> Research" (GL-479)
-
-**👑 Leader**
-- The Leader page is redesigned: full width, a slim header with your vessel, status and Perks / Crew / Modules counts, and the tabs on the left. Free-slot counts are gold, and Active Bonuses values are plain text (GL-477)
-- The crew table is split into Assigned, Unassigned and Not owned. If an Assign fails, a short line says so on screen (GL-477)
-
-**🌙 Moons**
-- The moon Buildings Table View uses the same table as the planet Buildings page (MO-058)
-
-**📋 Menu**
-- The left menu reads Buildings, Shipyard, Research in that order (GL-480)
-
-**⚙ Behind the scenes**
-- The fleet slots line, the inbound strip, the delivery re-read, Station defense and PVE all read missions through the shared data helper (GL-471, owners 7 to 10)
