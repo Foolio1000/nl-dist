@@ -1,5 +1,16 @@
 # Release notes archive
 
+## v0.5.186 · Nov 30, 2026
+
+**🚀 Gateway**
+- The Gateway box shows only once you've researched Galactic Highway Network. Until then it stays hidden and sends go without it, in the send dialogs, the salvage dialog and Make route (FL-648)
+- Shipyard Gather Fleets' Gate column also waits for Galactic Highway Network (SH-107)
+
+**🎨 Look and feel**
+- The salvage dialog's Send button turns grey when it can't send, like every other disabled button (FL-649)
+- The Shipyard banner no longer shows a blue panel spreading over the art. The buttons sit at the right end of the header (GL-509)
+- Banner buttons on Overview, Buildings, Research and Shipyard, and the Hide box, share the Fire Sale look: 32px tall, rounded corners, bold uppercase labels. The Hide box sits centred in the header (GL-510)
+
 ## v0.5.185 · Nov 30, 2026
 
 **🐛 Fixes**

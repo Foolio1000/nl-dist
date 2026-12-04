@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.205
+// @version      0.5.206
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.205", features: [] };
+    const NL = window.__nl2 = { version: "0.5.206", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -52472,6 +52472,7 @@ nxtSnap | 92_gl_task_data | retired
     }
     {
         NL.tdSendStock = true;
+        NL.tdSendOuEst = true;
         (NL._tdParts = NL._tdParts || {}).send = function (T) {
             function sendToPlanet(pid, need, what, edit) {
                 const target = T.S.d.planets.find((p) => p.id === +pid), tc = T.coordsOfPlanet(target);
@@ -52505,6 +52506,7 @@ nxtSnap | 92_gl_task_data | retired
                         return T.capToRoom(cargo, room);
                     },
                     sources: T.S.d.planets.map((p) => ({ p, dist: T.distBetween(T.coordsOfPlanet(p), oc) })),
+                    est: NL.tdSendOuEst ? (src, ships) => ({ key: "fuelEstimate", id: null, body: { useHighway: T.USE_HIGHWAY, sourcePlanetId: src, targetOutpostId: +o.id, ships, missionType: "deliver" } }) : undefined,
                     send: (src, ships, cargo) => T.post("/api/outposts/" + o.id + "/supply", { sourcePlanetId: src, ships, resources: cargo }),
                     pendingKey: "o" + o.id,
                     done: (srcName) => "Resources sent from " + srcName + " to " + o.name,
