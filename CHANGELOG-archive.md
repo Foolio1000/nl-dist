@@ -1,5 +1,28 @@
 # Release notes archive
 
+## v0.5.178 · Nov 28, 2026
+
+**🎨 Look and feel**
+- Section heads in every table sit on a light blue band (GL-487)
+- Buildings, Shipyard and Research share one page header: the same size, title font and layout (GL-484)
+- Right-aligned columns keep a 12px gap before the next column (SH-093, GL-485)
+- Resource headers like Hydrogen and Alloys keep their icon when a search hides every card that uses them (GL-486)
+- The purple Inbound box has an even border all around, with no thick left edge or glow (GL-483)
+
+**🏗 Buildings**
+- The slots count is plain text under the title and no longer covers the button on the right (BU-065)
+
+**🚀 Shipyard**
+- Queue cards sit side by side, with the end time just right of the timer. Only repairs keep their icon, and waiting ships have no hourglass (SH-090)
+- The ship list has a "Shipyard" header like Fleet on Planet, Search Ships under it, then a section for each ship size (SH-091)
+- Stat icons line up in columns down the table (SH-092)
+- Matchups use the S0 23 Nov Max research data (SH-094)
+
+**🔬 Research**
+- The header shows only the title and Lab level. The Research tab gets the same outline as Artifacts and Recycling when selected, and the Table View box sits on that tab (RE-053)
+- The lab requirement turns gold when this planet's lab is too low (RE-054)
+- The Currently Researching card sits above the filter row (RE-055)
+
 ## v0.5.177 · Nov 28, 2026
 
 **🎨 Look and feel**

@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.198 · Dec 4, 2026
+
+**🏗 Buildings**
+- Building payback (ROI) now values every resource by this server's RSS weights only. The old trader-rate valuation is gone, so the page no longer reads the trader prices (SH-055)
+
+**🔧 Under the hood**
+- Data step 5 is finished: ten features drop their old switches and private reads and get game data only through the shared data helper. Nothing changes on screen (GL-535)
+- Fleet Reports, the Espionage tab, Quick Spy, the opened spy report and the Galaxy table drop their old hand-built tables. They now always use the standard table, with the same columns (FL-662)
+
 ## v0.5.197 · Dec 4, 2026
 
 **🐛 Fixes**
@@ -306,26 +315,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🛰 PVE**
 - A Capability Readout that opens already filled no longer sticks on "Asking the game…" (FL-612)
-
-## v0.5.178 · Nov 28, 2026
-
-**🎨 Look and feel**
-- Section heads in every table sit on a light blue band (GL-487)
-- Buildings, Shipyard and Research share one page header: the same size, title font and layout (GL-484)
-- Right-aligned columns keep a 12px gap before the next column (SH-093, GL-485)
-- Resource headers like Hydrogen and Alloys keep their icon when a search hides every card that uses them (GL-486)
-- The purple Inbound box has an even border all around, with no thick left edge or glow (GL-483)
-
-**🏗 Buildings**
-- The slots count is plain text under the title and no longer covers the button on the right (BU-065)
-
-**🚀 Shipyard**
-- Queue cards sit side by side, with the end time just right of the timer. Only repairs keep their icon, and waiting ships have no hourglass (SH-090)
-- The ship list has a "Shipyard" header like Fleet on Planet, Search Ships under it, then a section for each ship size (SH-091)
-- Stat icons line up in columns down the table (SH-092)
-- Matchups use the S0 23 Nov Max research data (SH-094)
-
-**🔬 Research**
-- The header shows only the title and Lab level. The Research tab gets the same outline as Artifacts and Recycling when selected, and the Table View box sits on that tab (RE-053)
-- The lab requirement turns gold when this planet's lab is too low (RE-054)
-- The Currently Researching card sits above the filter row (RE-055)
