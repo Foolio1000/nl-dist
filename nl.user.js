@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.202
+// @version      0.5.203
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.202", features: [] };
+    const NL = window.__nl2 = { version: "0.5.203", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1756,6 +1756,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.fleetHangComp = true;
         NL.fleetTplStep = true;
         NL.fleetHullRow = true;
+        NL.fleetOrder = false;
+        NL.fleetGrpTpl = false;
         NL.fleetHwRes = true;
         NL.hwResearched = async () => {
             const pick = (dd) => {
@@ -2491,6 +2493,9 @@ nxtSnap | 92_gl_task_data | retired
                     return [head, list];
                 };
                 const row = (k, ...data) => NL.h("div", { class: "nl2-fleet-row" }, NL.h("span", { class: "nl2-fleet-k" }, k), NL.h("div", { class: "nl2-fleet-d" }, ...data));
+                const tagRow = (el, t) => { el.setAttribute("data-nl2-row", t); return el; };
+                const infoTag = (r, el) => (r[2] && r[2].tag) || (String(r[0]).trim() === "Needs" ? "need" : el.querySelector(".nl2-fleet-d select, .nl2-fleet-d button, .nl2-fleet-d input") ? "scope" : "fact");
+                const infoRow = (r) => { const [k, v] = r, el = row(k, typeof v === "string" ? NL.h("span", { class: "nl2-fleet-ro" }, v) : v); return tagRow(el, infoTag(r, el)); };
                 const leaderRow = () => {
                     if (!fields.has("leader") || !st.leader)
                         return;
@@ -2498,7 +2503,7 @@ nxtSnap | 92_gl_task_data | retired
                     cb.checked = L.value;
                     cb.disabled = !L.available;
                     cb.addEventListener("change", () => { L.value = cb.checked; reEstimate(); refresh(); });
-                    body.append(row("Leader", NL.h("label", { class: L.available ? null : "nl2-fleet-off" }, cb, !L.available && L.reason ? " " + L.reason : "")));
+                    body.append(tagRow(row("Leader", NL.h("label", { class: L.available ? null : "nl2-fleet-off" }, cb, !L.available && L.reason ? " " + L.reason : "")), "leader"));
                 };
                 const secShape = {};
                 const draw = () => {
@@ -2509,8 +2514,8 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     body.textContent = "";
                     let lateRows = [];
-                    const putLate = () => { for (const [k, v] of lateRows)
-                        body.append(row(k, typeof v === "string" ? NL.h("span", { class: "nl2-fleet-ro" }, v) : v)); lateRows = []; };
+                    const putLate = () => { for (const r of lateRows)
+                        body.append(infoRow(r)); lateRows = []; };
                     if (err && !st.sources.length) {
                         refresh();
                         return;
@@ -2525,8 +2530,8 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         const isLate = (r) => r[2] && r[2].after === "source";
                         lateRows = rows.filter(isLate);
-                        for (const [k, v] of rows.filter((r) => !isLate(r)))
-                            body.append(row(k, typeof v === "string" ? NL.h("span", { class: "nl2-fleet-ro" }, v) : v));
+                        for (const r of rows.filter((x) => !isLate(x)))
+                            body.append(infoRow(r));
                     }
                     if (fields.has("target") && targets) {
                         const tsel = NL.h("select", null, targets.map((t, i) => NL.h("option", { value: i, selected: t === st.target }, t.label || String(t.id))));
@@ -2554,13 +2559,13 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             reEstimate();
                         });
-                        body.append(row(o.targetLabel || "Target", tsel));
+                        body.append(tagRow(row(o.targetLabel || "Target", tsel), "scope"));
                     }
                     else if (fields.has("target") && st.target) {
                         const t = st.target, lab = t.label || t.name || String(t.id), nm = t.name || lab, moonT = t.kind === "moon" || t.type === "moon";
                         const own = NL.planetLink && (t.own === true || st.sources.some((x) => x.name === nm));
                         const rest = own && lab.startsWith(nm) ? lab.slice(nm.length) : "";
-                        body.append(row("Target", NL.h("span", { class: "nl2-fleet-ro" }, own && (rest || lab === nm) ? [NL.planetLink(nm, moonT ? { moon: true } : undefined), rest] : lab)));
+                        body.append(tagRow(row("Target", NL.h("span", { class: "nl2-fleet-ro" }, own && (rest || lab === nm) ? [NL.planetLink(nm, moonT ? { moon: true } : undefined), rest] : lab)), "fact"));
                     }
                     const reprep = reprepRef = async (id, mv, setMission) => {
                         let prep = null;
@@ -2636,14 +2641,14 @@ nxtSnap | 92_gl_task_data | retired
                             msg.textContent = "Could not read " + (src ? src.name : "that planet") + "; kept " + (st.sources.find((s) => s.id === prev) || {}).name + ".";
                             refresh();
                         });
-                        body.append(row(o.sourceLabel || "Source", sel));
+                        body.append(tagRow(row(o.sourceLabel || "Source", sel), "source"));
                     }
                     putLate();
                     if (fields.has("highway") && !NL.fleetHw) {
                         const hb = NL.h("input", { type: "checkbox" });
                         hb.checked = !!st.highway;
                         hb.addEventListener("change", () => { st.highway = hb.checked; reEstimate(); });
-                        body.append(NL.fleetGateLabel ? row("Gateway", NL.h("label", null, hb)) : row("Highway", NL.h("label", null, hb, " use highways")));
+                        body.append(tagRow(NL.fleetGateLabel ? row("Gateway", NL.h("label", null, hb)) : row("Highway", NL.h("label", null, hb, " use highways")), "travel"));
                     }
                     for (const k of ["mission"]) {
                         const m = st[k];
@@ -2673,18 +2678,18 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         else
                             ctl = NL.h("span", null, m.label || m.value || "\u2014");
-                        body.append(row(o.missionLabel || "Mission", ctl));
+                        body.append(tagRow(row(o.missionLabel || "Mission", ctl), "scope"));
                     }
                     if (fields.has("speed")) {
                         const ssel = NL.h("select", null, SPEEDS.map((v) => NL.h("option", { value: v, selected: v === st.speed }, v + "%")));
                         ssel.addEventListener("change", () => { st.speed = +ssel.value; reEstimate(); });
-                        body.append(row("Speed", ssel));
+                        body.append(tagRow(row("Speed", ssel), "travel"));
                     }
                     if (fields.has("highway") && NL.fleetHw && !hwHidden) {
                         const hb = NL.h("input", { type: "checkbox" });
                         hb.checked = !!st.highway;
                         hb.addEventListener("change", () => { st.highway = hb.checked; reEstimate(); });
-                        body.append(row(NL.fleetHwLabel(), NL.h("label", null, hb)));
+                        body.append(tagRow(row(NL.fleetHwLabel(), NL.h("label", null, hb)), "travel"));
                     }
                     if (!fields.has("ships"))
                         leaderRow();
@@ -2726,6 +2731,16 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         const groups = [...new Set(st.ships.map((s) => s.group).filter(Boolean))];
                         if (groups.length && st.ships.every((s) => s.group)) {
+                            const GT = NL.fleetGrpTpl && NL.fleetCombat && o.templates ? o.templates : null;
+                            const gtv = (s) => (GT ? { get: () => Math.max(0, Number(GT.get(s.key)) || 0), set: (v) => { GT.set(s.key, v); } } : null);
+                            if (GT) {
+                                const bar = NL.h("div", { class: "nl2-fleet-d" });
+                                try {
+                                    GT.bar(bar, () => reprepRef && reprepRef(st.sourceId, st.mission ? st.mission.value : undefined));
+                                }
+                                catch (e) { }
+                                body.append(row("Template", bar));
+                            }
                             for (const g of groups) {
                                 const gl = NL.h("div", { class: "nl2-fleet-list" });
                                 const sh = section("ships:" + g, g, gl);
@@ -2733,8 +2748,12 @@ nxtSnap | 92_gl_task_data | retired
                                 const gc = (st.ships.find((x) => x.group === g) || {}).groupColor;
                                 if (gc)
                                     sh[0].style.color = gc;
+                                if (GT) {
+                                    const g2 = NL.fleetTplStep ? " nl2-fleet-colg" : "", ghost = NL.h("button", { type: "button", class: "nl2-fleet-step nl2-fleet-minus", tabindex: "-1", "aria-hidden": "true", style: "visibility:hidden" }, "-");
+                                    gl.append(NL.h("div", { class: "nl2-fleet-colsf" }, NL.h("span", null, "Ship"), NL.h("div", { class: "nl2-fleet-d" }, NL.h("span", { class: "nl2-fleet-colh nl2-fleet-tplq" + g2 }, "Template"), NL.fleetTplStep ? null : ghost, NL.h("span", { class: "nl2-fleet-colh" + g2 }, "Launch"))));
+                                }
                                 for (const s of st.ships.filter((x) => x.group === g)) {
-                                    const rw = qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; }, () => s.have, reEstimate, s.speed, true, s.held, null, hullOf(s));
+                                    const rw = qtyRow(s.name, s.have, () => s.qty, (v) => { s.qty = v; }, () => s.have, reEstimate, s.speed, true, s.held, gtv(s), hullOf(s));
                                     if (s.warn) {
                                         const dd = rw.querySelector(".nl2-fleet-d");
                                         if (dd)
@@ -2864,7 +2883,34 @@ nxtSnap | 92_gl_task_data | retired
                         body.append(NL.h("div", { class: "nl2-fleet-eta" }));
                     if (wantEst && typeof o.etaNote === "function")
                         body.append(NL.h("div", { class: "nl2-fleet-note" }));
-                    if (Array.isArray(o.order)) {
+                    if (NL.fleetOrder) {
+                        const lead = body.querySelector(":scope > [data-nl2-row=\"leader\"]"), sh = body.querySelector(":scope > .nl2-fleet-sec[data-nl2-sec^=\"ships\"]");
+                        if (lead && sh)
+                            sh.after(lead);
+                        const RANK = { source: 0, scope: 1, fact: 2, travel: 3, leader: 4 };
+                        const top = [];
+                        for (const el of body.children) {
+                            const t = el.getAttribute("data-nl2-row");
+                            if (t === "need")
+                                continue;
+                            if (!(t in RANK))
+                                break;
+                            top.push(el);
+                        }
+                        const lab = (el) => { const k = el.querySelector(".nl2-fleet-k"); return k ? k.textContent.trim() : ""; };
+                        const oi = (el) => { const i = Array.isArray(o.order) ? o.order.indexOf(lab(el)) : -1; return i < 0 ? 999 : i; };
+                        const after = top.length ? top[top.length - 1].nextSibling : body.firstChild;
+                        for (const el of top.map((el, i) => [el, RANK[el.getAttribute("data-nl2-row")], oi(el), i]).sort((x, y) => x[1] - y[1] || x[2] - y[2] || x[3] - y[3]).map((x) => x[0]))
+                            body.insertBefore(el, after);
+                        const note = body.querySelector(":scope > .nl2-fleet-note");
+                        for (const el of body.querySelectorAll(":scope > [data-nl2-row=\"need\"]")) {
+                            if (note)
+                                body.insertBefore(el, note);
+                            else
+                                body.append(el);
+                        }
+                    }
+                    else if (Array.isArray(o.order)) {
                         const top = [];
                         for (const el of body.children) {
                             if (!el.classList.contains("nl2-fleet-row"))
@@ -24895,6 +24941,7 @@ nxtSnap | 92_gl_task_data | retired
             return sid != null ? NL.planetLink(x, { own: false, systemId: sid }) : n;
         };
         NL.frpReadOpen = true;
+        NL.frpRaidPh = true;
         NL.frpTidy = true;
         const FRP_OUTCOME = { shield_reinforced: "Shielded" };
         NL.feature({
@@ -24931,7 +24978,9 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-frp-cnav{justify-content:flex-end;margin-top:8px}
       .nl2-frp-dt{border-collapse:collapse;table-layout:auto;min-width:0!important;width:auto!important}
       .nl2-frp-dt th,.nl2-frp-dt td{border:none!important;padding:2px 18px 2px 0!important;font-size:14px!important;text-transform:none!important;letter-spacing:0!important;cursor:default!important;white-space:normal!important;vertical-align:top}
-      .nl2-frp-dt th{color:#8fb3d9!important;font-weight:600!important}`);
+      .nl2-frp-dt th{color:var(--nl2-head,#8fb3d9)!important;font-weight:600!important}
+      .nl2-frp-rp>div{padding:1px 0}.nl2-frp-rpk{display:inline-block;width:190px;color:var(--nl2-dim,#94a3b8)}.nl2-frp-rpo{color:var(--nl2-ok,#4ade80)}.nl2-frp-rpw{color:var(--nl2-amber,#fbbf24)}
+      .nl2-frp-dt tr:has(.nl2-frp-rp)>th{vertical-align:top!important}`);
                 NL.css("fl-reports-tidy", `
       .nl2-frp-dt.nl2-frp-dt2{width:100%!important}
       .nl2-frp-dt.nl2-frp-dt2 th{width:210px;white-space:nowrap!important;color:var(--nl2-head,#8fb3d9)!important;font-weight:700!important;font-size:13px!important;letter-spacing:.4px!important;text-transform:uppercase!important;border-left:3px solid var(--nl2-info,#38bdf8)!important;padding:8px 12px 8px 10px!important}
@@ -25138,6 +25187,38 @@ nxtSnap | 92_gl_task_data | retired
                         return [];
                     return resList(r.debrisField !== undefined ? r.debrisField : dbr[r.id]);
                 }
+                const rph = {};
+                function raidPhCell(x) {
+                    const r = x.r || {}, dd0 = typeof r.defenderDefenses === "string" ? pj(r.defenderDefenses, null) : r.defenderDefenses;
+                    const p = (dd0 && dd0.raidPhases) || rph[r.id];
+                    if (!NL.frpRaidPh || !p || typeof p !== "object")
+                        return null;
+                    const n = (v) => Number(v) || 0, num = (v) => n(v).toLocaleString("en-US");
+                    const won = (o) => (o === "attacker_won" ? "att" : o === "defender_won" ? "def" : null);
+                    const me = r.currentUserBattleSide === "defender" ? "def" : "att";
+                    const tone = (w) => (w == null ? null : w === me ? "nl2-frp-rpo" : "nl2-frp-rpw");
+                    const words = (o) => String(o || "").replace(/_/g, " ");
+                    const line = (k, ...v) => NL.h("div", null, NL.h("span", { class: "nl2-frp-rpk" }, k), ...v);
+                    const out = [];
+                    const ow = won(p.orbitalOutcome);
+                    if (p.orbitalOutcome)
+                        out.push(line("Orbital", NL.h("span", { class: tone(ow) }, ow === "att" ? "Won by the attacker" : ow === "def" ? "Won by the defender" : words(p.orbitalOutcome)), ow === "att" ? " \u00B7 the attack counts as successful" : ""));
+                    const gw = won(p.groundOutcome), loot = p.expandedLootGranted ? "expanded loot" : p.standardAttackLootGranted ? "ordinary attack loot only" : "no loot";
+                    if (!p.groundAttempted)
+                        out.push(line("Landing", "none"));
+                    else
+                        out.push(line("Landing", NL.h("span", { class: tone(gw) }, gw === "att" ? "Succeeded" : gw === "def" ? (p.shieldWindow ? "Held off until the shield closed" : "Held off") : words(p.groundOutcome) || "Unknown"), " \u00B7 " + loot));
+                    const aa = p.aaLosses;
+                    if (aa && (aa.totalLanded != null || aa.assaultShuttlesLost != null))
+                        out.push(line("Shuttles", num(aa.totalLanded) + " landed \u00B7 " + num(aa.assaultShuttlesLost) + " lost to AA"));
+                    const sw = p.shieldWindow || {};
+                    if (sw.trapKilled != null || sw.garrisonKilled != null)
+                        out.push(line("Destroyed on the ground", "traps " + num(sw.trapKilled) + " \u00B7 garrison " + num(sw.garrisonKilled)));
+                    for (const [k, lbl] of [["survivors", "Survivors"], ["hackersBurned", "Hackers burned"], ["hiddenByCloak", "Hidden by cloak"], ["populationLost", "Population lost"], ["securedByGarrison", "Secured by garrison"], ["extraLoot", "Extra loot"]])
+                        if (n(sw[k]))
+                            out.push(line(lbl, num(sw[k])));
+                    return out.length ? NL.h("div", { class: "nl2-frp-rp" }, ...out) : null;
+                }
                 function readDebris(x) {
                     const r = x.r || {};
                     if (x.kind !== "bat" || r.id == null || r.debrisField !== undefined || r.id in dbr)
@@ -25146,6 +25227,9 @@ nxtSnap | 92_gl_task_data | retired
                     NL.getJson("/api/fleet/reports/" + encodeURIComponent(r.id), ctx).then((d) => {
                         const o = d && (d.report && typeof d.report === "object" ? d.report : d);
                         dbr[r.id] = (o && o.debrisField) || {};
+                        const dd = o && (typeof o.defenderDefenses === "string" ? pj(o.defenderDefenses, null) : o.defenderDefenses);
+                        if (dd && dd.raidPhases && typeof dd.raidPhases === "object")
+                            rph[r.id] = dd.raidPhases;
                         NL._kick();
                     }).catch(() => { delete dbr[r.id]; });
                 }
@@ -25160,7 +25244,7 @@ nxtSnap | 92_gl_task_data | retired
                         body = [tr("Pirate fleet", x.fleet), tr("Your ships", shipTxt(ships(r.fleetComposition))), tr("Ships lost", shipTxt(ships(r.shipsLost, "lost")) || "None", ships(r.shipsLost, "lost").length ? "nl2-frp-bad" : null), tr("Cargo", x.gainTxt), tr("Debris", resTxt(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
                     else if (NL.frpTidy) {
                         const lost = (v) => { const a = ships(v); return { sh: a.filter((y) => !isDef(y)), df: a.filter(isDef) }; }, A = lost(r.attackerLosses), Dl = lost(r.defenderLosses);
-                        body = [tr("Fleets", x.chips), tr("Attacker", x.foe ? pName(r.attackerProfile) : ""), tr("Defender", x.foe ? pName(r.defenderProfile) : ""), tr("Attacker ships lost", tiles(A.sh, "nl2-frp-tl-bad", "ship")), A.df.length ? tr("Attacker defenses lost", tiles(A.df, "nl2-frp-tl-bad", "defense")) : null, tr("Defender ships lost", tiles(Dl.sh, "nl2-frp-tl-bad", "ship")), tr("Defender defenses lost", tiles(Dl.df, "nl2-frp-tl-bad", "defense")), tr("Loot", resTiles(x.gain, x.gainCls === "nl2-frp-bad" ? "nl2-frp-tl-bad" : "nl2-frp-tl-ok")), tr("Debris", resTiles(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
+                        body = [tr("Fleets", x.chips), tr("Attacker", x.foe ? pName(r.attackerProfile) : ""), tr("Defender", x.foe ? pName(r.defenderProfile) : ""), tr("Raid phases", raidPhCell(x)), tr("Attacker ships lost", tiles(A.sh, "nl2-frp-tl-bad", "ship")), A.df.length ? tr("Attacker defenses lost", tiles(A.df, "nl2-frp-tl-bad", "defense")) : null, tr("Defender ships lost", tiles(Dl.sh, "nl2-frp-tl-bad", "ship")), tr("Defender defenses lost", tiles(Dl.df, "nl2-frp-tl-bad", "defense")), tr("Loot", resTiles(x.gain, x.gainCls === "nl2-frp-bad" ? "nl2-frp-tl-bad" : "nl2-frp-tl-ok")), tr("Debris", resTiles(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
                     }
                     else
                         body = [tr("Fleets", x.chips), tr("Attacker", x.foe ? pName(r.attackerProfile) : ""), tr("Defender", x.foe ? pName(r.defenderProfile) : ""), tr("Attacker losses", shipTxt(ships(r.attackerLosses)) || "None"), tr("Defender losses", shipTxt(ships(r.defenderLosses)) || "None"), tr("Loot", x.gainTxt), tr("Debris", resTxt(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
@@ -31286,6 +31370,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.atkAlcRes = true;
         NL.atkNoSpeed = true;
         NL.atkCvQuiet = true;
+        NL.atkPvp2 = false;
         NL.salvTransport = true;
         NL.salvSendFixed = true;
         NL.salvHwOff = true;
@@ -31351,6 +31436,10 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-atk-msg{margin-top:6px;color:#fca5a5}
       .nl2-atk-cf{margin-top:8px;padding:8px;border:1px solid rgba(239,68,68,.5);border-radius:6px;background:rgba(239,68,68,.08);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
       .nl2-atk-raid{display:flex;flex-wrap:wrap;gap:4px 10px}.nl2-atk-raid label{display:inline-flex;gap:4px;align-items:center;font-size:13px}
+      .nl2-atk-raid.nl2-atk-raid2{display:grid;grid-template-columns:repeat(5,max-content);gap:4px 12px;max-width:100%}.nl2-atk-raid2 label{white-space:nowrap}@media (max-width:820px){.nl2-atk-raid.nl2-atk-raid2{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}}
+      .nl2-fleet .nl2-fleet-warn.nl2-atk-need{color:#94a3b8}.nl2-fleet .nl2-fleet-warn.nl2-atk-need.nl2-atk-lo{color:var(--nl2-amber,#fbbf24)}
+      .nl2-atk-spy{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}.nl2-atk-spy .nl2-atk-est{font-style:italic;color:var(--nl2-amber,#fbbf24)}
+      .nl2-atk-old{padding:0 6px;border-radius:4px;font-size:12px;font-weight:700;border:1px solid var(--nl2-amber,#fbbf24);color:var(--nl2-amber,#fbbf24)}
       .nl2-gclock{margin-left:6px}
       .nl2-fleet .nl2-fleet-d>.nl2-atk-v2{flex:1 1 0;min-width:0;flex-wrap:wrap;gap:4px 8px}.nl2-fleet .nl2-atk-v2>select{flex:0 1 auto}
       .nl2-atk-spd{color:#94a3b8;font-weight:500}
@@ -31420,7 +31509,15 @@ nxtSnap | 92_gl_task_data | retired
                     if (!planets.length)
                         return;
                     const defSrc = near.find((id) => planets.some((p) => p.id === id)) || planets[0].id, sentinel = zone === "sentinel";
-                    const A = { src: null, fleet: [], fans: null, cargoBonus: 0, short: {}, mission: moon ? "attack_moon" : "attack", retreat: "fight", combined: false, scoutPri: "", alc: false, raidPri: [], raidTime: "", convoy: null, est: null, snap: null, api: null, scouts: false, amEl: null, cvEl: null };
+                    const P2 = !!NL.atkPvp2, atkSt = ctx.store;
+                    const A = { src: null, fleet: [], fans: null, cargoBonus: 0, short: {}, mission: moon ? "attack_moon" : "attack", retreat: P2 ? "0.7" : "fight", combined: false, scoutPri: P2 ? "cruiser" : "", alc: false, raidPri: [], raidTime: "", convoy: null, est: null, snap: null, api: null, scouts: false, amEl: null, cvEl: null, tplLoad: false, use: false };
+                    if (P2) {
+                        const v = atkSt.get("raidPri", []);
+                        A.raidPri = Array.isArray(v) ? v.filter((k) => RES.some((x) => x[0] === k)) : [];
+                    }
+                    const T2 = P2 && NL.tplPvp && NL.tpls ? NL.tpls : null, tScope = () => (A.mission === "raid" ? "pvp:raid" : "pvp:attack");
+                    const spyN = P2 ? { scouts: r.scouts != null ? Math.ceil(n0(r.scouts)) : null, bulks: r.loot != null && NL.spyBulks ? NL.spyBulks(n0(r.loot)) : null } : null;
+                    const needOf = () => (spyN ? [["scout", spyN.scouts], ["bulk_carrier", spyN.bulks]].filter((x) => x[1] > 0) : []);
                     const defKey = (k) => A.fleet.find((s) => s.definition.key === k);
                     const cntK = (snap, k) => ((snap && snap.ships) || []).reduce((a, x) => a + (x.key === k ? x.qty : 0), 0);
                     const grpOf = (d) => GROUPS.find((x) => x[0] === d.shipClass) || GROUPS[1];
@@ -31445,6 +31542,34 @@ nxtSnap | 92_gl_task_data | retired
                     const cb = (val, on) => { const c = NL.h("input", { type: "checkbox" }); c.checked = !!val; c.addEventListener("change", () => on(c.checked)); return c; };
                     const note = (t, bad) => NL.h("span", { class: "nl2-atk-note" + (bad ? " nl2-atk-bad" : "") }, t);
                     const box = (...k) => NL.h("div", { class: "nl2-atk-v nl2-atk-v2" }, ...k);
+                    function spyRow() {
+                        if (!spyN || (spyN.scouts == null && spyN.bulks == null && r.loot == null))
+                            return NL.h("span", { class: "nl2-fleet-ro nl2-atk-note" }, "No spy report");
+                        const num = (t) => NL.h("span", r.est ? { class: "nl2-atk-est" } : null, t), parts = [];
+                        if (spyN.scouts != null)
+                            parts.push(["Scouts ", num(fmt(spyN.scouts))]);
+                        if (spyN.bulks != null)
+                            parts.push(["Bulk Carriers ", num(fmt(spyN.bulks)), " (", num(fmt(r.loot)), " resources)"]);
+                        else if (r.loot != null)
+                            parts.push([num(fmt(r.loot)), " resources"]);
+                        const age = r.spy ? (NL.ptgAgo ? NL.ptgAgo(r.spy, Date.now()) : "") : "", old = r.spy && Date.now() - r.spy > 3600000;
+                        const txt = NL.h("span", { class: "nl2-fleet-ro" }, ...parts.flatMap((x, i) => (i ? [" \u00B7 ", ...x] : x)), age ? " \u00B7 " + age : "");
+                        const use = needOf().length ? NL.h("button", { type: "button", class: "nl2-atk-btn", "data-nl2-atk-use": "", title: "Put these counts on this launch (held to what is home); the template stays as it is", onclick: () => { A.use = true; if (A.api)
+                                A.api.reprepare(); } }, "Use") : null;
+                        return NL.h("div", { class: "nl2-atk-spy" }, txt, old ? NL.h("span", { class: "nl2-atk-old", title: "The report is over an hour old" }, "old") : null, use);
+                    }
+                    function paintNeed(snap) {
+                        for (const [k, n] of needOf()) {
+                            const s = defKey(k), nm = s ? String(s.definition.name || k) : "";
+                            for (const rw of document.querySelectorAll(".nl2-fleet-ov .nl2-fleet-row")) {
+                                const kk = rw.querySelector(".nl2-fleet-k"), w = rw.querySelector(".nl2-fleet-warn");
+                                if (!kk || !w || !(kk.textContent === nm || kk.textContent.startsWith(nm + " \u00B7")))
+                                    continue;
+                                w.classList.add("nl2-atk-need");
+                                w.classList.toggle("nl2-atk-lo", cntK(snap, k) < n);
+                            }
+                        }
+                    }
                     const o2 = {
                         kind: "attack",
                         template: false,
@@ -31459,8 +31584,15 @@ nxtSnap | 92_gl_task_data | retired
                         target: { kind: r.kind, type: moon ? "moon" : "planet", id: r.id, pid: r.pid, owner: r.owner || null, ownerName: r.owner || null, ...(moon ? { moonId: r.id } : { planetId: r.id }), label: r.name },
                         hangar: moon ? null : { level: carrierLevel, shuttles: () => A.mission === "raid" },
                         sources: async () => planets.map((p) => ({ id: p.id, name: p.name, def: p.id === defSrc })),
+                        templates: T2 ? {
+                            get: (k) => n0((T2.cur(tScope()).ships || {})[k]),
+                            set: (k, n) => { const t = T2.cur(tScope()); if (t && t.id)
+                                T2.update(t.id, { ships: { ...t.ships, [k]: Math.max(0, Math.floor(n0(n))) } }); },
+                            bar: (el, reload) => { el.append(NL.h("span", { class: "nxs-lc" }, T2.picker(tScope(), () => { A.tplLoad = true; reload(); }))); },
+                        } : null,
                         prepare: async (srcId, tpl, mv) => {
                             const same = A.src === srcId, prev = same && A.snap ? Object.fromEntries(A.snap.ships.map((x) => [x.key, x.qty])) : null;
+                            const mSwitch = !!(mv && mv !== A.mission);
                             if (mv)
                                 A.mission = mv;
                             if (!same) {
@@ -31473,8 +31605,29 @@ nxtSnap | 92_gl_task_data | retired
                                 A.src = srcId;
                                 A.snap = null;
                             }
-                            const qty = prev || {};
-                            if (!prev) {
+                            let qty = prev || {};
+                            if (P2) {
+                                const hv = (key) => { const s = defKey(key); return s ? n0(s.quantity) : 0; };
+                                if (T2 && (!prev || mSwitch || A.tplLoad)) {
+                                    qty = {};
+                                    for (const [k, n] of Object.entries(T2.cur(tScope()).ships || {}))
+                                        if (hv(k) > 0)
+                                            qty[k] = Math.min(n0(n), hv(k));
+                                }
+                                if (A.use)
+                                    for (const [k, n] of needOf())
+                                        if (hv(k) > 0)
+                                            qty[k] = Math.min(n, hv(k));
+                                A.tplLoad = false;
+                                A.use = false;
+                                A.short = {};
+                                if (T2)
+                                    try {
+                                        T2.setNames(A.fleet.map((s) => ({ key: s.definition.key, name: s.definition.name || s.definition.key })));
+                                    }
+                                    catch (e) { }
+                            }
+                            else if (!prev) {
                                 A.short = {};
                                 const put = (key, want) => { if (!(want > 0))
                                     return; const s = defKey(key), have = s ? n0(s.quantity) : 0; if (have > 0)
@@ -31482,7 +31635,7 @@ nxtSnap | 92_gl_task_data | retired
                                     A.short[key] = want - have; };
                                 put("scout", Math.ceil(n0(r.scouts)));
                             }
-                            if (A.mission === "raid")
+                            if (!P2 && A.mission === "raid")
                                 for (const [key, n] of [["carrier", 6], ["assault_shuttle", 24]]) {
                                     const s = defKey(key);
                                     if (!(qty[key] > 0) && s)
@@ -31495,7 +31648,7 @@ nxtSnap | 92_gl_task_data | retired
                                     h.textContent = title(); }, 0);
                             const ships = A.fleet.slice().sort((a, b) => GROUPS.indexOf(grpOf(a.definition)) - GROUPS.indexOf(grpOf(b.definition))).map((s) => {
                                 const d = s.definition, g = grpOf(d);
-                                return { key: d.key, type: d.key, name: d.name || d.key, have: n0(s.quantity), qty: qty[d.key] || 0, speed: spdOf(d), cargo: cgo(A, d), group: g[1], groupColor: g[2], warn: A.short[d.key] > 0 ? "short " + fmt(A.short[d.key]) : "" };
+                                return { key: d.key, type: d.key, name: d.name || d.key, have: n0(s.quantity), qty: qty[d.key] || 0, speed: spdOf(d), cargo: cgo(A, d), group: g[1], groupColor: g[2], warn: P2 ? (needOf().find((x) => x[0] === d.key) ? "need " + fmt(needOf().find((x) => x[0] === d.key)[1]) : "") : A.short[d.key] > 0 ? "short " + fmt(A.short[d.key]) : "" };
                             });
                             return { ships, leader: { value: false, available: lok, reason: "Not ready on this planet" }, mission: moon ? { value: "attack_moon", label: "Attack" } : { value: A.mission, options: [{ value: "attack", label: "Attack" }, { value: "raid", label: "Raid" }] } };
                         },
@@ -31526,6 +31679,8 @@ nxtSnap | 92_gl_task_data | retired
                         },
                         check: (snap) => {
                             A.snap = snap;
+                            if (P2)
+                                setTimeout(() => paintNeed(snap), 0);
                             const sc = cntK(snap, "scout") > 0;
                             if (!moon && sc !== A.scouts) {
                                 A.scouts = sc;
@@ -31543,16 +31698,21 @@ nxtSnap | 92_gl_task_data | retired
                         infoRows: (snap) => {
                             const rows = [];
                             if (!moon && snap.mission === "raid") {
-                                rows.push(["Priority resources", NL.h("div", { class: "nl2-atk-raid" }, RES.map(([k, l]) => NL.h("label", null, cb(A.raidPri.includes(k), (v) => { A.raidPri = v ? [...A.raidPri, k] : A.raidPri.filter((x) => x !== k); }), l)))]);
+                                rows.push(["Priority resources", NL.h("div", { class: "nl2-atk-raid" + (P2 ? " nl2-atk-raid2" : "") }, RES.map(([k, l]) => NL.h("label", null, cb(A.raidPri.includes(k), (v) => { A.raidPri = v ? [...A.raidPri, k] : A.raidPri.filter((x) => x !== k); if (P2)
+                                        atkSt.set("raidPri", A.raidPri); }), l)))]);
                                 const tl = NL.h("input", { type: "text", inputmode: "numeric", value: A.raidTime, placeholder: "seconds" });
                                 tl.addEventListener("change", () => { A.raidTime = String(tl.value).replace(/[^\d]/g, ""); });
                                 rows.push(["Time limit (seconds)", tl]);
                             }
+                            if (P2)
+                                rows.push(["From spy report", spyRow(), { tag: "fact" }]);
                             rows.push(["Target", box(NL.h("span", null, tName(r, moon), (moon ? " (moon)" : "") + (r.owner ? " \u00B7 " + r.owner : "")), zone ? NL.h("span", { class: "nl2-atk-zone nl2-z-" + zone }, ZONES[zone] || zone) : null)]);
                             if (!moon) {
-                                const rn = note("Fleet will fight until destroyed, no retreat.", true);
-                                rn.style.display = A.retreat === "fight" ? "" : "none";
-                                rows.push(["Retreat", box(sel([["fight", "Fight to death"], ["0.3", "Retreat at 30% HP loss"], ["0.4", "Retreat at 40% HP loss"], ["0.5", "Retreat at 50% HP loss"], ["0.6", "Retreat at 60% HP loss"], ["0.7", "Retreat at 70% HP loss"]], A.retreat, (v) => { A.retreat = v; rn.style.display = v === "fight" ? "" : "none"; }), rn)]);
+                                const rn = P2 ? null : note("Fleet will fight until destroyed, no retreat.", true);
+                                if (rn)
+                                    rn.style.display = A.retreat === "fight" ? "" : "none";
+                                rows.push(["Retreat", box(sel([["fight", "Fight to death"], ["0.3", "Retreat at 30% HP loss"], ["0.4", "Retreat at 40% HP loss"], ["0.5", "Retreat at 50% HP loss"], ["0.6", "Retreat at 60% HP loss"], ["0.7", "Retreat at 70% HP loss"]], A.retreat, (v) => { A.retreat = v; if (rn)
+                                        rn.style.display = v === "fight" ? "" : "none"; }), rn)]);
                                 A.cvEl = note(cvText());
                                 rows.push(["Combined Assault", box(cb(A.combined, (v) => { A.combined = v; live(); }), A.cvEl)]);
                                 if (cntK(snap, "scout") > 0) {
@@ -31588,6 +31748,11 @@ nxtSnap | 92_gl_task_data | retired
                                     const mid = x.j && ((x.j.mission && x.j.mission.id) || x.j.missionId);
                                     if (mid != null && NL.ptgMissionType)
                                         NL.ptgMissionType(mid, b.missionType);
+                                    if (T2)
+                                        try {
+                                            T2.touch(tScope());
+                                        }
+                                        catch (e) { }
                                     return { ok: true, message: (x.j && x.j.message) || "Fleet launched.", missionId: mid };
                                 }
                                 const c = x.j && CONFIRM[x.j.code];
@@ -35842,7 +36007,7 @@ nxtSnap | 92_gl_task_data | retired
                             return;
                         lastAtk = { ownerId: r.ownerId, name: r.owner, at: Date.now() };
                         if (V2 && NL.flAttackOpen)
-                            NL.flAttackOpen(atk, { kind: r.kind, id: r.id, pid: r.kind === "moon" ? r.parentId : r.id, sid: r.systemId, name: r.name, owner: r.owner, address: r.address, zone: r.zone, scouts: r.scouts != null ? r.scouts : null, loot: r.res != null ? r.res : null }, { near: nearest(r) });
+                            NL.flAttackOpen(atk, { kind: r.kind, id: r.id, pid: r.kind === "moon" ? r.parentId : r.id, sid: r.systemId, name: r.name, owner: r.owner, address: r.address, zone: r.zone, scouts: r.scouts != null ? r.scouts : null, loot: r.res != null ? r.res : null, spy: r.spy || null }, { near: nearest(r) });
                         else
                             attackGame(r);
                     });
@@ -36249,6 +36414,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplGrid2 = true;
         NL.tplCurName = true;
         NL.tplPatCov = true;
+        NL.tplPvp = false;
         (function fleetTemplates() {
             if (!NL.tplStore)
                 return;
@@ -36266,6 +36432,7 @@ nxtSnap | 92_gl_task_data | retired
                 { k: "ex", label: "Expeditions", re: /^ex:/, scopes: ["dead", "rift"].flatMap((z) => [1, 2, 3, 4].map((d) => "ex:" + z + ":" + d)) },
                 { k: "gen", label: "Genesis", re: /^gen:/, scopes: [] },
                 { k: "mine", label: "Mining", re: /^mine:/, scopes: ["mine:all"] },
+                ...(NL.tplPvp ? [{ k: "pvp", label: "PVP", re: /^pvp:/, scopes: ["pvp:attack", "pvp:raid"] }] : []),
             ];
             const featureOf = (scope) => FEATURES.find((f) => f.re.test(String(scope))) || null;
             function scopeLabel(scope) {
@@ -36286,6 +36453,8 @@ nxtSnap | 92_gl_task_data | retired
                     return NL.genType ? NL.genType(...String(p[1] || "").split(" ")) : cap1(p[1]);
                 if (s === "mine:all")
                     return "Mining";
+                if (NL.tplPvp && p[0] === "pvp" && p[1])
+                    return cap1(p[1]);
                 if (NL.tplEdit2 && p[0] === "mine" && p[1])
                     return "Mining " + cap1(p[1]);
                 return s;
@@ -52260,6 +52429,7 @@ nxtSnap | 92_gl_task_data | retired
         };
     }
     {
+        NL.tdSendStock = true;
         (NL._tdParts = NL._tdParts || {}).send = function (T) {
             function sendToPlanet(pid, need, what, edit) {
                 const target = T.S.d.planets.find((p) => p.id === +pid), tc = T.coordsOfPlanet(target);
@@ -52304,7 +52474,9 @@ nxtSnap | 92_gl_task_data | retired
                     T.toast("No other planet to send from.", true);
                     return;
                 }
-                const usable = (pid) => { const h = T.planetStock(pid); h.hydrogen = Math.max(0, h.hydrogen - T.SRC_H_KEEP); return h; };
+                let stock = null;
+                const stockOf = (pid) => (NL.tdSendStock && stock && stock.pid === +pid ? { ...stock.r } : T.planetStock(pid));
+                const usable = (pid) => { const h = stockOf(pid); h.hydrogen = Math.max(0, h.hydrogen - T.SRC_H_KEEP); return h; };
                 const lackOf = (pid, res) => (cfg.collect ? {} : T.shortOf(res, usable(pid)));
                 const first = srcs.find((s) => T.isEmpty(lackOf(s.p.id, cfg.need))) || srcs[0];
                 const st = { src: first.p.id, mode: "deliver", res: { ...cfg.need }, caps: {}, avail: {}, ids: {}, n: {}, token: 0, loading: true, est: null, estBusy: false, sending: false };
@@ -52425,9 +52597,13 @@ nxtSnap | 92_gl_task_data | retired
                     st.est = null;
                     check();
                     msg.textContent = "Loading ships\u2026";
-                    const [y, fr] = await Promise.all([T.getJson("/api/planets/" + st.src + "/shipyard", { user: true }), NL.gl408 === false ? null : T.getJson("/api/planets/" + st.src + "/fleet", { user: true, force: true })]);
+                    const [y, fr, pd] = await Promise.all([T.getJson("/api/planets/" + st.src + "/shipyard", { user: true }), NL.gl408 === false ? null : T.getJson("/api/planets/" + st.src + "/fleet", { user: true, force: true }), NL.tdSendStock && NL.data && NL.data.need ? NL.data.need("planet", { id: st.src }).catch(() => null) : null]);
                     if (tok !== st.token || !ov.isConnected)
                         return;
+                    if (NL.tdSendStock) {
+                        const d = pd && pd.data, r = d && ((d.resourceSnapshot && d.resourceSnapshot.resources) || d.planet);
+                        stock = r ? { pid: +st.src, r: Object.fromEntries(T.RES.map(([k]) => [k, T.num(r[k])])) } : null;
+                    }
                     const f = fr && Array.isArray(fr.fleet) ? fr : T.S.d.fleet[st.src];
                     for (const c of T.CARRIERS) {
                         const e = ((f && f.fleet) || []).find((x) => x.definition && x.definition.key === c.key);
@@ -52460,7 +52636,7 @@ nxtSnap | 92_gl_task_data | retired
                     const mk = e.target.dataset && e.target.dataset.max;
                     if (!mk)
                         return;
-                    const have = T.planetStock(st.src), v = Math.max(0, Math.min(T.num(cfg.edit[mk]), Math.floor(T.num(have[mk]) - (mk === "hydrogen" ? T.SRC_H_KEEP : 0))));
+                    const have = stockOf(st.src), v = Math.max(0, Math.min(T.num(cfg.edit[mk]), Math.floor(T.num(have[mk]) - (mk === "hydrogen" ? T.SRC_H_KEEP : 0))));
                     if (v > 0)
                         st.res[mk] = v;
                     else

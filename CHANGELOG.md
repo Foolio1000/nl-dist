@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.203 · Dec 4, 2026
+
+**🐛 Fixes**
+- Send Resources no longer leaves Launch off after a page reload. It used to check your planet's resources before they had loaded, then never checked again (FL-681)
+
+**⚔️ PVP**
+- Opening a raid battle's ▸ row in Fleet Reports now shows how the raid went in phases: the orbital fight, the landing, the shuttles landed or lost, losses on the ground and the survivors (FL-686)
+
 ## v0.5.202 · Dec 4, 2026
 
 **⚔️ PVP**
@@ -228,22 +236,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **⚔ PVP and reports**
 - Battle report details list attacker ships, defender ships and defender defenses lost as separate rows of tiles, biggest first with a total. Losses are gold, loot is green, and debris is shown as tiles too (FL-638)
 - The Phalanx pop-up shows Arrives and Returns instead of Ships. Returns reads "Unknown" when the game gives no return time (FL-639)
-
-## v0.5.183 · Nov 29, 2026
-
-**🐛 Fixes**
-- The Leader idle badge and the leader pill update as soon as you launch with the leader, without waiting for the next read (GL-412, GL-414)
-- On Leader > Crew and Modules, the page keeps its scroll position after Assign, Unassign, Equip or Unequip (GL-496)
-
-**🛰 Fleet tracking**
-- One shared fleet store now tracks missions, fleet slots and the leader. After a launch or recall it re-reads once for everyone, so Gather Fleets, Attack, Salvage, spy launches, Station Operations, moons, outposts, PVE and the badges no longer read the game again on their own (GL-414, GL-418, GL-421)
-- Fleet slot counts everywhere come from that store, including the moon list and PVE. Before its first answer they show a dash instead of a guess (GL-419, GL-420)
-- After a launch or recall, the slot count ignores a missions list that was requested before the send (GL-495)
-
-**🌙 Moons**
-- The moon header shows its stats and bonuses on one row at the standard header size, without "Orbiting". Hover the bonuses for the full list (MO-079)
-
-**⚔ PVP**
-- A 📡 Phalanx button on each row scans the planet from your nearest moon whose Sensor Array is in range, and shows the fleets in a pop-up (FL-636)
-- The spy report pop-up opens with the same summary rows as the full report (FL-635)
-- Hovering a Last hit countdown shows the fleet you sent (FL-637)
