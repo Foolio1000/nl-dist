@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.206
+// @version      0.5.207
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.206", features: [] };
+    const NL = window.__nl2 = { version: "0.5.207", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -499,6 +499,7 @@ nl2.genSeen.* | 69_fl_genesis | own
 nl2.genRetreat | 90_pve | own
 nl2.genScoutShips | 90_pve | own
 nl2.genesisLog.* | 90_pve | own
+nl2.patTable.* | 93_fl_pat_table | own
 nl2.genesisWork.* | 90_pve | own
 nl2.ruinLog.* | 90_pve | own
 nl2.salvageLog.* | 90_pve | own
@@ -1717,6 +1718,9 @@ nxtSnap | 92_gl_task_data | retired
             return "";
         return v.status !== "ready" || v.assignedMissionId ? (v.callsign || "Leader") + " is busy" : "";
     };
+    NL.fleetInline = true;
+    NL.css("fl-inline", `.nl2-fleet-inl{display:block}.nl2-fleet-inl>.nl2-fleet{width:100%;max-height:none;box-shadow:none}
+.nl2-fleet-inl .nl2-fleet-x,.nl2-fleet-inl .nl2-fleet-foot .nl2-sec{display:none}`);
     NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
     NL.fleet = (() => {
         const tpls = NL.store("fleet.tpl.");
@@ -2002,12 +2006,15 @@ nxtSnap | 92_gl_task_data | retired
                 out[g] = x.carriers; return out; };
         const speedOf = (o) => { const v = Math.round((Number(o.speed) || 100) / 10) * 10; return Math.min(100, Math.max(10, v)); };
         async function openDialog(o) {
-            if (open)
+            const INL = !!(NL.fleetInline && o.inline && o.host && o.host.isConnected);
+            if (open && !INL)
                 return { sent: false };
             const PENDING = {};
-            open = PENDING;
-            setTimeout(() => { if (open === PENDING)
-                open = null; }, 30000);
+            if (!INL) {
+                open = PENDING;
+                setTimeout(() => { if (open === PENDING)
+                    open = null; }, 30000);
+            }
             const fields = new Set(o.fields || ["source", "target", "ships", "resources"]);
             if (NL.fleetHw && o.hwChoice)
                 fields.add("highway");
@@ -2025,12 +2032,14 @@ nxtSnap | 92_gl_task_data | retired
                     phClose();
                 } };
                 const pnl = NL.h("div", { class: "nl2-fleet" + (NL.fleetCombat && (o.templates || o.wide) ? " nl2-fleet-wide" : ""), role: "dialog", "aria-label": o.title || "Fleet", "aria-busy": "true" }, NL.h("div", { class: "nl2-fleet-head" }, NL.h("h3", null, o.title || "Send fleet"), NL.h("button", { type: "button", class: "nl2-fleet-x", title: "Close", onclick: phClose }, "\u00D7")), NL.h("div", { class: "nl2-fleet-loading" }, "Loading\u2026"));
-                ph = NL.h("div", { class: "nl2-fleet-phov" }, pnl);
-                ph.addEventListener("mousedown", (e) => { if (e.target === ph)
+                ph = NL.h("div", { class: INL ? "nl2-fleet-inl" : "nl2-fleet-phov" }, pnl);
+                ph.addEventListener("mousedown", (e) => { if (e.target === ph && !INL)
                     phClose(); });
-                document.addEventListener("keydown", phKey, true);
+                if (!INL)
+                    document.addEventListener("keydown", phKey, true);
                 (o.host && o.host.isConnected ? o.host : document.body).appendChild(ph);
-                open = ph;
+                if (!INL)
+                    open = ph;
             }
             const useTpl = o.template !== false && !!o.kind;
             const btn = o.button || null;
@@ -2180,13 +2189,15 @@ nxtSnap | 92_gl_task_data | retired
                     close();
                 } };
                 const panel = NL.h("div", { class: "nl2-fleet" + (NL.fleetCombat && (o.templates || o.wide) ? " nl2-fleet-wide" : "") + " nl2-fleet-steady", role: "dialog", "aria-label": o.title || "Fleet" }, NL.h("div", { class: "nl2-fleet-head" }, NL.h("h3", null, o.title || "Send fleet"), NL.h("button", { type: "button", class: "nl2-fleet-x", title: "Close", onclick: close }, "\u00D7")), body, chk, msg, NL.h("div", { class: "nl2-fleet-foot" }, tplBtn, NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: close }, "Cancel"), sendBtn));
-                const ov = NL.h("div", { class: "nl2-fleet-ov" + (hidden ? " nl2-fleet-oc" : "") }, panel);
-                ov.addEventListener("mousedown", (e) => { if (e.target === ov)
+                const ov = NL.h("div", { class: INL ? "nl2-fleet-inl" : "nl2-fleet-ov" + (hidden ? " nl2-fleet-oc" : "") }, panel);
+                ov.addEventListener("mousedown", (e) => { if (e.target === ov && !INL)
                     close(); });
                 panel.addEventListener("keydown", (e) => { if (e.key !== "Escape")
                     e.stopPropagation(); });
-                document.addEventListener("keydown", onKey, true);
-                open = ov;
+                if (!INL) {
+                    document.addEventListener("keydown", onKey, true);
+                    open = ov;
+                }
                 const cap = () => st.ships.reduce((a, s) => a + s.qty * s.cargo, 0);
                 const load = () => Object.values(st.resources).reduce((a, r) => a + r.amount, 0);
                 const comb = NL.fleetCombat;
@@ -2400,6 +2411,12 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 };
                 const reEstimate = () => {
+                    if (NL.fleetInline && typeof o.onChange === "function") {
+                        try {
+                            o.onChange(snapshot(st));
+                        }
+                        catch (e) { }
+                    }
                     if (NL.fleetArm && armKey)
                         disarm();
                     if (!wantEst)
@@ -2418,7 +2435,7 @@ nxtSnap | 92_gl_task_data | retired
                         catch (e) {
                             r = null;
                         }
-                        if (ctl.signal.aborted || !open)
+                        if (ctl.signal.aborted || (INL ? gone : !open))
                             return;
                         st.est = r || null;
                         st.estPending = false;
@@ -2551,7 +2568,7 @@ nxtSnap | 92_gl_task_data | retired
                             const t = st.target = targets[+tsel.value];
                             if (typeof o.holdShips === "function") {
                                 const keys = await holdKeys(o, t);
-                                if (!open || st.target !== t)
+                                if ((INL ? gone : !open) || st.target !== t)
                                     return;
                                 applyHold(st, keys);
                                 if (collection)
@@ -2564,7 +2581,7 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             if (typeof o.capitalRule === "function") {
                                 const rule = await capRule(o, t);
-                                if (!open || st.target !== t)
+                                if ((INL ? gone : !open) || st.target !== t)
                                     return;
                                 st.capRule = rule;
                                 refresh();
@@ -2587,7 +2604,7 @@ nxtSnap | 92_gl_task_data | retired
                         catch (e) {
                             prep = null;
                         }
-                        if (!open || !prep)
+                        if ((INL ? gone : !open) || !prep)
                             return false;
                         const next = { ...st };
                         applyPrep(next, prep);
@@ -2612,7 +2629,7 @@ nxtSnap | 92_gl_task_data | retired
                             catch (e) {
                                 est = null;
                             }
-                            if (!open)
+                            if ((INL ? gone : !open))
                                 return false;
                         }
                         if (transfer) {
@@ -2628,7 +2645,7 @@ nxtSnap | 92_gl_task_data | retired
                                 catch (e) {
                                     est = next.est = null;
                                 }
-                                if (!open)
+                                if ((INL ? gone : !open))
                                     return false;
                             }
                         }
@@ -2647,7 +2664,7 @@ nxtSnap | 92_gl_task_data | retired
                             sel.disabled = true;
                             sendBtn.disabled = true;
                             msg.textContent = "Reading " + (src ? src.name : "planet") + "\u2026";
-                            if (await reprep(src ? src.id : id, st.mission ? st.mission.value : undefined) || !open)
+                            if (await reprep(src ? src.id : id, st.mission ? st.mission.value : undefined) || (INL ? gone : !open))
                                 return;
                             sel.disabled = false;
                             msg.textContent = "Could not read " + (src ? src.name : "that planet") + "; kept " + (st.sources.find((s) => s.id === prev) || {}).name + ".";
@@ -2681,7 +2698,7 @@ nxtSnap | 92_gl_task_data | retired
                                 ctl.disabled = true;
                                 sendBtn.disabled = true;
                                 msg.textContent = "Working out ships\u2026";
-                                if (await reprep(st.sourceId, mv, true) || !open)
+                                if (await reprep(st.sourceId, mv, true) || (INL ? gone : !open))
                                     return;
                                 ctl.disabled = false;
                                 msg.textContent = "Could not work out ships; kept the previous choice.";
@@ -2799,7 +2816,7 @@ nxtSnap | 92_gl_task_data | retired
                                 const top = st.ships.filter((x) => tv(x).get() > 0 || x.qty > 0), rest = st.ships.filter((x) => !top.includes(x));
                                 for (const x of top)
                                     list.append(mk(x));
-                                list.addEventListener("focusout", () => setTimeout(() => { if (!open || list.contains(document.activeElement))
+                                list.addEventListener("focusout", () => setTimeout(() => { if ((INL ? gone : !open) || list.contains(document.activeElement))
                                     return; if (top.some((x) => !(tv(x).get() > 0) && !(x.qty > 0))) {
                                     draw();
                                     refresh();
@@ -2809,7 +2826,7 @@ nxtSnap | 92_gl_task_data | retired
                                     for (const x of rest)
                                         det.append(mk(x));
                                     list.append(det);
-                                    det.addEventListener("focusout", () => setTimeout(() => { if (!open || det.contains(document.activeElement))
+                                    det.addEventListener("focusout", () => setTimeout(() => { if ((INL ? gone : !open) || det.contains(document.activeElement))
                                         return; if (rest.some((x) => tv(x).get() > 0 || x.qty > 0)) {
                                         draw();
                                         refresh();
@@ -2874,7 +2891,7 @@ nxtSnap | 92_gl_task_data | retired
                         body.append(NL.h("div", { class: "nl2-fleet-eta nl2-fleet-above" }));
                     if (sumRows) {
                         const g = NL.h("div", { class: "nl2-fleet-sum", "data-nl2-sum": "" });
-                        const lab = ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"].filter((k) => !(k === "Fleet slots" && o.noSlots));
+                        const lab = (NL.fleetInline && Array.isArray(o.sumKeys) ? o.sumKeys : ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"]).filter((k) => !(k === "Fleet slots" && o.noSlots));
                         const keyK = (k) => (k === "Hydrogen" || k === "Travel" || k === "Trip Time");
                         for (const k of lab)
                             g.append(NL.h("span", keyK(k) ? { class: "nl2-fleet-keyk" } : null, k), NL.h("span", { "data-k": k }, "\u2014"));
@@ -42862,13 +42879,18 @@ nxtSnap | 92_gl_task_data | retired
                 const doc = await open();
                 if (!doc)
                     return fail(LOADFAIL);
-                const p = panel(doc);
-                if (!p) {
+                if (!panel(doc)) {
                     close();
                     return fail(LOADFAIL);
                 }
+                return rateIn(doc, q, pick);
+            }
+            async function rateIn(doc, q, pk) {
+                const p = panel(doc);
+                if (!p)
+                    return fail(LOADFAIL);
                 const on = q.srcName || "this planet";
-                if (!(await pick(doc, q.srcName)))
+                if (!(await pk(doc, q.srcName)))
                     return fail("The game's patrol form couldn't switch to " + on + ".");
                 const cov = COV[q.coverage] && btnOf(p, COV[q.coverage]);
                 if (cov)
@@ -42898,6 +42920,27 @@ nxtSnap | 92_gl_task_data | retired
                 const out = readOut(doc);
                 return out.cargo || out.esc ? out : fail("The game's patrol form gave no rating for this fleet.");
             }
+            async function rateHere(q) {
+                if (!q || !Array.isArray(q.ships))
+                    return null;
+                const p = panel(document);
+                if (!p)
+                    return fail("The game's patrol form isn't on this page.");
+                const sv = btnOf(p, /^Salvage/);
+                if (sv && !sv.classList.contains("active") && sv.getAttribute("aria-pressed") !== "true")
+                    sv.click();
+                const r = await rateIn(document, q, async (doc, name) => !name || onPlanet(doc, name) || switchTo(doc, name));
+                return r && !r.fail ? Object.assign(r, { stats: statsOf(document) }) : r;
+            }
+            function statsOf(doc) {
+                const o = {};
+                for (const s of doc.querySelectorAll(".patrol-v2-stat")) {
+                    const k = s.children.length > 1 ? txt(s.children[0]) : (/^[A-Za-z ]+/.exec(txt(s)) || [""])[0], v = s.children.length > 1 ? txt(s.children[1]) : txt(s).slice(k.length);
+                    if (k)
+                        o[k.trim().toLowerCase()] = v.trim();
+                }
+                return o;
+            }
             NL.patGame = {
                 rate: (q, el) => {
                     const r = queue.then(async () => {
@@ -42912,6 +42955,7 @@ nxtSnap | 92_gl_task_data | retired
                     queue = r;
                     return r;
                 },
+                rateHere: (q) => { const r = queue.then(() => rateHere(q)).catch(() => null); queue = r; return r; },
                 close,
                 _readOut: readOut,
                 _shipRow: shipRow,
@@ -45807,7 +45851,9 @@ nxtSnap | 92_gl_task_data | retired
                     return d.querySelector(".nxs-r") ? { level: "red", text: t } : d.querySelector(".nxs-y") ? { level: "yellow", text: t } : null;
                 };
                 async function fleetDialog2(cfg) {
-                    closeModal();
+                    const INL = !!(cfg.inline && cfg.host && NL.fleetInline);
+                    if (!INL)
+                        closeModal();
                     if (S.ocNext) {
                         cfg.oneClick = true;
                         S.ocNext = false;
@@ -45855,10 +45901,25 @@ nxtSnap | 92_gl_task_data | retired
                     };
                     let prepared = false, ov = null, api = null;
                     const ph = document.createElement("div");
-                    S.modal = ph;
+                    if (!INL)
+                        S.modal = ph;
                     const hook = () => setTimeout(() => {
                         if (ov)
                             return;
+                        if (INL) {
+                            ov = cfg.host.querySelector(".nl2-fleet-inl");
+                            if (!ov)
+                                return;
+                            if (cfg.onOpen) {
+                                try {
+                                    cfg.onOpen(ov);
+                                }
+                                catch (e) {
+                                    console.warn("[pve] onOpen", e);
+                                }
+                            }
+                            return;
+                        }
                         ov = document.querySelector(".nl2-fleet-ov");
                         if (!ov)
                             return;
@@ -45937,6 +45998,7 @@ nxtSnap | 92_gl_task_data | retired
                         summary: true,
                         noSlots: !!cfg.noSlots,
                         hullRow: !!cfg.hullRow,
+                        ...(INL ? { inline: true, host: cfg.host, ...(cfg.onChange ? { onChange: cfg.onChange } : {}), ...(cfg.sumKeys ? { sumKeys: cfg.sumKeys } : {}) } : {}),
                         fields: ["source", "ships", "eta", "home"].concat(cfg.noLeader ? [] : ["leader"]),
                         sources: () => NL.pickList(cfg.allowed).map((p) => ({ id: p.id, name: p.name, note: cfg.distTo ? cfg.distTo(p).toFixed(1) + " ly" : "", def: p.id === cfg.defaultSrc })),
                         prepare: async (sid) => {
@@ -46146,7 +46208,7 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             catch (e3) {
                                 console.warn("[pve] keepOpen", e3);
-                            } return k && S.modal === ov; }, onKeep: () => { if (cfg.onKeep) {
+                            } return k && (INL || S.modal === ov); }, onKeep: () => { if (cfg.onKeep) {
                                 try {
                                     cfg.onKeep(ov);
                                 }
@@ -46157,7 +46219,7 @@ nxtSnap | 92_gl_task_data | retired
                         ready: (h) => { api = h; },
                     };
                     const r = await NL.fleet.open(o);
-                    if (S.modal === ph || (ov && S.modal === ov)) {
+                    if (!INL && (S.modal === ph || (ov && S.modal === ov))) {
                         S.modal = null;
                         if (S.root)
                             paint();
@@ -46696,9 +46758,72 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const patFree = () => (S.patCap ? Math.max(0, S.patCap.total - S.patCap.used) : 0);
                 const patCanLaunch = () => !!S.patCap && patFree() >= PAT_COST.orbital;
-                function openPatrol(cov) {
-                    if (!patCanLaunch() || !S.planets.length) {
-                        toast("No patrol capacity free.", true);
+                function ptInline(host, L, cfgOf) {
+                    const V = {};
+                    for (const k of ["cap", "fuel", "dur", "cargo", "depl", "esc"])
+                        V[k] = NL.h("span", { "data-nl2-pt": k }, "\u2014");
+                    let seq = 0, tm = 0;
+                    const paintVals = (r) => {
+                        const stale = r === "pending";
+                        for (const k of ["fuel", "cargo", "depl", "esc"])
+                            V[k].classList.toggle("nl2-fleet-stale", stale);
+                        V.cap.textContent = PAT_COST[L.coverage] + (S.patCap ? " (" + S.patCap.used + " / " + S.patCap.total + " used)" : "");
+                        V.dur.textContent = L.hours + "h";
+                        if (stale)
+                            return;
+                        if (!r || r.fail) {
+                            for (const k of ["fuel", "cargo", "depl"])
+                                V[k].textContent = "\u2014";
+                            V.esc.textContent = "Rating unavailable";
+                            V.esc.className = "nxs-dim";
+                            if (r && r.fail)
+                                NL.tip(V.esc, r.fail);
+                            return;
+                        }
+                        const st = r.stats || {};
+                        V.fuel.textContent = st.fuel || "\u2014";
+                        const cg = r.cargo, ct = r.cargoText || "\u2014";
+                        V.cargo.innerHTML = "";
+                        V.cargo.append(NL.h("span", cg === "low" ? { class: "nl2-t-warn" } : null, ct));
+                        if (cg === "excess")
+                            V.cargo.append(NL.h("span", { class: "nxs-dim" }, " (far more hold than a usual haul)"));
+                        V.depl.textContent = r.depl || "\u2014";
+                        V.esc.className = r.esc === "none" || r.esc === "weak" ? "nl2-t-warn" : "";
+                        V.esc.textContent = r.escTitle || "\u2014";
+                        if (r.escBody)
+                            NL.tip(V.esc, r.escBody + " A rough estimate of the selected escort, not a battle forecast.");
+                    };
+                    const rate = (snap) => {
+                        const my = ++seq;
+                        paintVals("pending");
+                        const src = snap && snap.sourceId != null ? snap.sourceId : (cfgOf().srcNow ? cfgOf().srcNow() : null), nm = loadTemplates().names || {};
+                        const ships = ((snap && snap.ships) || []).filter((x) => num(x.qty) > 0).map((x) => ({ key: x.key, name: nm[x.key] || "", n: num(x.qty) }));
+                        if (!ships.length) {
+                            paintVals({ fail: "Choose ships to see the game's ratings." });
+                            return;
+                        }
+                        const srcName = (S.planets.find((p) => p.id === src) || {}).name;
+                        (NL.patGame && NL.patGame.rateHere ? NL.patGame.rateHere({ srcName, ships, hours: L.hours, coverage: L.coverage }) : Promise.resolve(null))
+                            .then((r) => { if (my === seq)
+                            paintVals(r); }, () => { if (my === seq)
+                            paintVals(null); });
+                    };
+                    paintVals(null);
+                    return {
+                        inline: true,
+                        host,
+                        noLeader: false,
+                        sumKeys: ["Ships"],
+                        sumExtra: () => [["Capacity", V.cap], ["Fuel", V.fuel], ["Duration", V.dur], ["Cargo", V.cargo], ["System Depletion", V.depl], ["Escort Rating", V.esc]],
+                        onChange: (snap) => { clearTimeout(tm); tm = setTimeout(() => rate(snap), 250); },
+                        keepOpen: () => true,
+                    };
+                }
+                function openPatrol(cov, inl) {
+                    const INL = !!(inl && inl.host && NL.fleetInline);
+                    if (INL ? !S.planets.length : (!patCanLaunch() || !S.planets.length)) {
+                        if (!INL)
+                            toast("No patrol capacity free.", true);
                         return;
                     }
                     const L = Object.assign({}, patSettings(), PAT_COVS().includes(cov) ? { coverage: cov } : {});
@@ -46737,7 +46862,7 @@ nxtSnap | 92_gl_task_data | retired
                         infoHtml: "<span class=\"nxs-dim\">Coverage</span><span><select class=\"nxs-sel\" data-pcov>" + PAT_COVS().map((c) => "<option value=\"" + c + "\"" + (c === L.coverage ? " selected" : "") + ">" + patLbl(c) + " (uses " + PAT_COST[c] + ")</option>").join("") + "</select></span>"
                             + (NL.patCov ? "<span class=\"nxs-dim\">Route target</span><span><select class=\"nxs-sel\" data-prt aria-label=\"Route target planet\"></select></span>" : "")
                             + "<span class=\"nxs-dim\">Duration</span><span><select class=\"nxs-sel\" data-phrs>" + PAT_HOURS.map((h) => "<option value=\"" + h + "\"" + (h === L.hours ? " selected" : "") + ">" + h + "h</option>").join("") + "</select></span>"
-                            + "<span class=\"nxs-dim\">Capacity</span><span class=\"nxs-pcap\">" + capHtml() + "</span>",
+                            + (INL ? "" : "<span class=\"nxs-dim\">Capacity</span><span class=\"nxs-pcap\">" + capHtml() + "</span>"),
                         onOpen: (ov) => {
                             cfg.ov = ov;
                             if (NL.patCov)
@@ -46765,7 +46890,9 @@ nxtSnap | 92_gl_task_data | retired
                                     else
                                         delete cfg.target.targetPlanetId;
                                 }
-                                ov.querySelector(".nxs-pcap").innerHTML = capHtml();
+                                const pc = ov.querySelector(".nxs-pcap");
+                                if (pc)
+                                    pc.innerHTML = capHtml();
                                 if (cfg.rerender)
                                     cfg.rerender();
                             });
@@ -46827,7 +46954,7 @@ nxtSnap | 92_gl_task_data | retired
                                 method: "POST",
                                 credentials: "include",
                                 headers: { "Content-Type": "application/json", Accept: "application/json", ...hcHead() },
-                                body: JSON.stringify({ sourcePlanetId: x.src, ships: x.ships, durationHours: L.hours, coverage: L.coverage, mode: "salvage", ...(NL.patCov && L.coverage === "route" ? { targetPlanetId: rtPick() } : {}), ...(NL.patHangar ? { hangarAssignments: x.hangar || {} } : {}) }),
+                                body: JSON.stringify({ sourcePlanetId: x.src, ships: x.ships, durationHours: L.hours, coverage: L.coverage, mode: "salvage", ...(x.leader ? { attachLeader: true } : {}), ...(NL.patCov && L.coverage === "route" ? { targetPlanetId: rtPick() } : {}), ...(NL.patHangar ? { hangarAssignments: x.hangar || {} } : {}) }),
                             });
                             const j = await r.json().catch(() => null);
                             if (!r.ok)
@@ -46846,6 +46973,7 @@ nxtSnap | 92_gl_task_data | retired
                         },
                         keepOpen: () => NL.fl269 !== false && (!NL.opt || NL.opt("pve.patKeep") !== false) && patCanLaunch(),
                         onKeep: () => patCapPaint(),
+                        ...(INL ? ptInline(inl.host, L, () => cfg) : {}),
                     };
                     const patCapPaint = (fresh) => {
                         const ov = cfg.ov;
@@ -50604,6 +50732,10 @@ nxtSnap | 92_gl_task_data | retired
                         }
                     },
                     genCounter: (tier, variant) => (NL.fl585 ? genCounter(tier, variant) : null),
+                    patrolInline: (host) => (S.planets.length ? Promise.resolve() : U(loadPlanets)).then(() => (S.patCap ? null : U(() => loadPatrol(false)))).catch(() => { }).then(() => { if (host.isConnected)
+                        openPatrol(null, { host }); }),
+                    patrolEnd: (m) => patrolEnd(m),
+                    patCap: () => (S.patCap ? { ...S.patCap } : null),
                     openGenesis: (base, mode, opts) => (NL.fl531 && NL.fl427 !== false ? stnPrep().catch(() => { }).then(() => openGenesis(base, mode, opts)) : Promise.resolve(null)),
                     stationCount: () => {
                         try {
@@ -53996,6 +54128,144 @@ nxtSnap | 92_gl_task_data | retired
                 tasksBoot = () => { if (booted)
                     return; booted = true; boot(); };
             })();
+    }
+    {
+        NL.patTable = true;
+        (function () {
+            if (!NL.patTable)
+                return;
+            const KEY = "nl2.patTable." + NL.instance;
+            const isOn = () => { try {
+                return localStorage.getItem(KEY) === "1";
+            }
+            catch (e) {
+                return false;
+            } };
+            const setOn = (v) => NL.storeSet(KEY, v ? "1" : "0");
+            let memOn = null;
+            const on = () => (memOn != null ? memOn : isOn());
+            NL.css("nl2-pt", `
+    .patrol-v2[data-nl2-pt]>.expedition-active,.patrol-v2[data-nl2-pt]>.patrol-v2-capbar,.patrol-v2[data-nl2-pt]>.patrol-v2-section-head,.patrol-v2[data-nl2-pt]>.patrol-v2-split{display:none!important}
+    .nl2-pt-cb{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font:600 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7);cursor:pointer;white-space:nowrap}
+    .patrol-v2-capbar .nl2-pt-cb{order:99}
+    .nl2-pt{display:flex;flex-direction:column;gap:14px;margin:0 0 14px}
+    .nl2-pt-panel{background:var(--bg-card);border:1px solid rgba(120,200,255,.14);border-radius:8px}
+    .nl2-pt-cap{display:flex;align-items:center;gap:10px;padding:10px 14px}
+    .nl2-pt-k{font:700 12px Rajdhani,"Exo 2",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--nl2-dim,#8aa3c0)}
+    .nl2-pt-n{font-weight:700;color:var(--nl2-text,#d9e6f7)}.nl2-pt-n.nl2-pt-full{color:var(--nl2-amber,#fbbf24)}
+    .nl2-pt-head{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--nl2-sec-band,rgba(56,189,248,.16));color:var(--nl2-info,#38bdf8);font:700 13px Rajdhani,"Exo 2",sans-serif;letter-spacing:.08em;text-transform:uppercase}
+    .nl2-pt-head>i{display:inline-block;width:3px;height:14px;background:var(--nl2-info,#38bdf8);border-radius:1px}
+    .nl2-pt-host{padding:4px 0 12px}.nl2-pt-host .nl2-fleet-inl{max-width:820px;margin:0 auto}
+    .nl2-pt-cd{display:inline-block;width:8ch;text-align:right;font-variant-numeric:tabular-nums}
+  `);
+            const txt = (e) => ((e && e.textContent) || "").replace(/\s+/g, " ").trim();
+            const cbEl = (checked) => {
+                const i = NL.h("input", { type: "checkbox" });
+                i.checked = checked;
+                i.addEventListener("change", () => { memOn = i.checked; setOn(i.checked); const pv = document.querySelector(".patrol-v2"); if (pv)
+                    apply(pv); });
+                return NL.h("label", { class: "nl2-pt-cb", "data-nl2-pt-cb": "" }, i, "Table view");
+            };
+            const pad = (n) => String(n).padStart(2, "0");
+            const left = (ms) => { if (!(ms > 0))
+                return "0s"; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + "h " + pad(m) + "m" : m + "m " + pad(s % 60) + "s"; };
+            const clock = (t) => {
+                const d = new Date(t), now = new Date();
+                const c = pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
+                return d.getUTCDate() === now.getUTCDate() && d.getUTCMonth() === now.getUTCMonth() ? c : c + " (" + d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + ")";
+            };
+            const cap1 = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "\u2014");
+            const words = (k) => String(k || "").split("_").map(cap1).join(" ");
+            let box = null, capN = null, tbl = null, host = null, tick = 0;
+            function patrols() {
+                const ms = NL.slots && NL.slots.missions ? NL.slots.missions() : [];
+                return ms.filter((m) => m && m.missionType === "patrol" && !["completed", "cancelled", "failed"].includes(m.status)).map((m) => {
+                    const end = NL.pve && NL.pve.patrolEnd ? NL.pve.patrolEnd(m) : null;
+                    const ships = (Array.isArray(m.fleetComposition) ? m.fleetComposition : []).filter((x) => Number(x.quantity) > 0).sort((a, b) => Number(b.quantity) - Number(a.quantity))
+                        .map((x) => NL.fmt(Number(x.quantity)) + " " + (x.shipName || words(x.shipKey))).join(", ");
+                    return { m, end, ships };
+                }).sort((a, b) => (a.end || Infinity) - (b.end || Infinity));
+            }
+            function paint() {
+                if (!box || !box.isConnected) {
+                    stop();
+                    return;
+                }
+                const gb = document.querySelector(".patrol-v2-capbar"), mt = /(\d+)\s*\/\s*(\d+)/.exec(txt(gb)), pc = NL.pve && NL.pve.patCap ? NL.pve.patCap() : null;
+                const used = mt ? +mt[1] : pc ? pc.used : null, total = mt ? +mt[2] : pc ? pc.total : null;
+                const t = used == null ? "\u2014" : used + " / " + total;
+                if (capN.textContent !== t)
+                    capN.textContent = t;
+                capN.classList.toggle("nl2-pt-full", used != null && used >= total);
+                const ps = patrols(), now = Date.now();
+                tbl.update([{ id: "act", label: "Active Patrols (" + ps.length + ")", rows: ps.map(({ m, end, ships }) => ({
+                            key: String(m.id),
+                            vals: { id: "#" + m.id, planet: m.sourcePlanetName || "\u2014", cov: cap1(m.patrolCoverage), mode: cap1(m.patrolMode), ships: ships || "\u2014", status: cap1(m.status === "stationed" ? "patrolling" : m.status), left: end ? left(end - now) : "\u2014", ends: end ? clock(end) : "\u2014" },
+                            sortVals: { left: end || 0, ends: end || 0 },
+                            tips: { ships }
+                        })) }]);
+            }
+            const stop = () => { clearInterval(tick); tick = 0; };
+            function build() {
+                capN = NL.h("span", { class: "nl2-pt-n" }, "\u2014");
+                const capRow = NL.h("div", { class: "nl2-pt-panel nl2-pt-cap" }, NL.h("span", { class: "nl2-pt-k" }, "Patrol Capacity"), capN, cbEl(true));
+                const act = NL.h("div", { class: "nl2-pt-act" });
+                host = NL.h("div", { class: "nl2-pt-host" });
+                const disp = NL.h("div", { class: "nl2-pt-panel nl2-pt-disp" }, NL.h("div", { class: "nl2-pt-head" }, NL.h("i"), "Dispatch Salvage Patrol"), host);
+                box = NL.h("div", { class: "nl2-pt" }, capRow, act, disp);
+                tbl = NL.table.mount(act, { id: "ptact", cols: [
+                        { k: "id", l: "Patrol", w: 90 },
+                        { k: "planet", l: "Planet", w: 110 },
+                        { k: "cov", l: "Coverage", w: 90 },
+                        { k: "mode", l: "Mode", w: 80 },
+                        { k: "ships", l: "Ships", w: "flex" },
+                        { k: "status", l: "Status", w: 110, cell: (r) => NL.h("span", { class: "nl2-t-pill nl2-t-pill-ok" }, r.vals.status) },
+                        { k: "left", l: "Time left", w: 100, cell: (r) => NL.h("span", { class: "nl2-pt-cd" }, r.vals.left) },
+                        { k: "ends", l: "Ends (UTC)", w: 140 }
+                    ] });
+            }
+            function apply(pv) {
+                const gb = pv.querySelector(":scope > .patrol-v2-capbar");
+                if (!on()) {
+                    if (pv.hasAttribute("data-nl2-pt"))
+                        pv.removeAttribute("data-nl2-pt");
+                    if (box) {
+                        stop();
+                        if (tbl && tbl.destroy)
+                            tbl.destroy();
+                        box.remove();
+                        box = null;
+                        tbl = null;
+                        host = null;
+                    }
+                    if (gb && !gb.querySelector("[data-nl2-pt-cb]"))
+                        gb.append(cbEl(false));
+                    return;
+                }
+                if (gb) {
+                    const c = gb.querySelector("[data-nl2-pt-cb]");
+                    if (c)
+                        c.remove();
+                }
+                if (!pv.hasAttribute("data-nl2-pt"))
+                    pv.setAttribute("data-nl2-pt", "");
+                const fresh = !box;
+                if (fresh)
+                    build();
+                if (box.parentNode !== pv) {
+                    const a = pv.querySelector(":scope > .expedition-active") || pv.firstChild;
+                    pv.insertBefore(box, a);
+                }
+                if (!tick) {
+                    paint();
+                    tick = setInterval(paint, 1000);
+                }
+                if (fresh && NL.pve && NL.pve.patrolInline)
+                    NL.pve.patrolInline(host);
+            }
+            NL.watch(".patrol-v2", (pv) => { if (location.pathname === "/fleet")
+                apply(pv); });
+        })();
     }
     {
         NL.hidGapMore = true;

@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.187 · Nov 30, 2026
+
+**🐛 Fixes**
+- The Salvage Patrol dialog has the Carrier hangars box, so carriers on patrol take their hangar ships with them (FL-651)
+
 ## v0.5.186 · Nov 30, 2026
 
 **🚀 Gateway**
