@@ -1,5 +1,25 @@
 # Release notes archive
 
+## v0.5.179 · Nov 28, 2026
+
+**🎨 Look and feel**
+- Section head text is centred in its band, and the band no longer grows or shifts when you expand or collapse a section (GL-488)
+
+**🚀 Shipyard**
+- Queue cards are shorter, with the end time beside the timer (SH-095)
+- A paused queue card has no hourglass (SH-096)
+
+**🔬 Research**
+- The Table View checkbox sits inside the Research tab's outline (RE-056)
+
+**👑 Leader**
+- The page is back to the game's width, and Overview is in two columns: Active Bonuses on the left, Vessel Status and Recent XP on the right (GL-489)
+- Scope tags are colour-coded, effect pills wrap instead of being cut off, and module grades read like "Legendary (4)" (GL-489)
+- Your first click on Modules no longer lands on Overview, on NF2 and S0 (GL-489)
+
+**🛰 PVE**
+- A Capability Readout that opens already filled no longer sticks on "Asking the game…" (FL-612)
+
 ## v0.5.178 · Nov 28, 2026
 
 **🎨 Look and feel**

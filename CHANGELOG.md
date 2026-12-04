@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.199 · Dec 4, 2026
+
+**🎨 Look and feel**
+- Striped table rows now use one stripe colour everywhere, kept apart from the dimmed look of zero cells. An old, unused Mining/Surveys stripe is gone (GL-521)
+- Table hover tips now share one rule for skipping a tip that only repeats what the row already shows (GL-522)
+- Buttons in page banners are styled from one marker rather than a list of pages, so every banner button gets the same look. The Hide box, Gather Fleets and the Overview, Command Center, Moons and Outposts banner buttons all carry it (GL-523)
+
+**🔧 Under the hood**
+- The PVP page's Phalanx button and spy report pop-up move into their own files. Nothing changes on screen (FL-663)
+- Fleet dialogs, the Fleet page, Transfers and spy launch drop their old switches and extra missions reads after a launch. They now read your missions only through the shared slots helper. Nothing changes on screen (GL-536)
+
 ## v0.5.198 · Dec 4, 2026
 
 **🏗 Buildings**
@@ -295,23 +306,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⚙ Behind the scenes**
 - PVE now gets its copy of the game's replies from the shared listener instead of its own fetch and XHR wrappers. Nothing changes on screen (GL-457, second part)
-
-## v0.5.179 · Nov 28, 2026
-
-**🎨 Look and feel**
-- Section head text is centred in its band, and the band no longer grows or shifts when you expand or collapse a section (GL-488)
-
-**🚀 Shipyard**
-- Queue cards are shorter, with the end time beside the timer (SH-095)
-- A paused queue card has no hourglass (SH-096)
-
-**🔬 Research**
-- The Table View checkbox sits inside the Research tab's outline (RE-056)
-
-**👑 Leader**
-- The page is back to the game's width, and Overview is in two columns: Active Bonuses on the left, Vessel Status and Recent XP on the right (GL-489)
-- Scope tags are colour-coded, effect pills wrap instead of being cut off, and module grades read like "Legendary (4)" (GL-489)
-- Your first click on Modules no longer lands on Overview, on NF2 and S0 (GL-489)
-
-**🛰 PVE**
-- A Capability Readout that opens already filled no longer sticks on "Asking the game…" (FL-612)
