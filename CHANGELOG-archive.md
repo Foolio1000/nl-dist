@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.180 · Nov 28, 2026
+
+**👑 Leader**
+- If the script can't tell which Leader tab is open, it now leaves the page as it is instead of switching views (GL-490)
+
+**⚙ Behind the scenes**
+- PVE now gets its copy of the game's replies from the shared listener instead of its own fetch and XHR wrappers. Nothing changes on screen (GL-457, second part)
+
 ## v0.5.179 · Nov 28, 2026
 
 **🎨 Look and feel**

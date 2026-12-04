@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.200 · Dec 4, 2026
+
+**🎨 Look and feel**
+- The Moons, Outposts and Command Center banner buttons now get the same boxed look as Fire Sale, so all seven page banners match (GL-546)
+
+**🐛 Fixes**
+- PVE no longer reads your missions a second time a few seconds after each launch. It waits for the one read that already covers the launch (FL-679)
+
+**🔧 Under the hood**
+- After a launch or recall, every feature now refreshes your missions through one shared reader rather than each doing its own read. A new check stops new "read again right now" calls from coming back. Nothing changes on screen (GL-538)
+
 ## v0.5.199 · Dec 4, 2026
 
 **🎨 Look and feel**
@@ -298,11 +309,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🧩 Other**
 - A read-only check of the send routes, for QA after each release (FL-622)
-
-## v0.5.180 · Nov 28, 2026
-
-**👑 Leader**
-- If the script can't tell which Leader tab is open, it now leaves the page as it is instead of switching views (GL-490)
-
-**⚙ Behind the scenes**
-- PVE now gets its copy of the game's replies from the shared listener instead of its own fetch and XHR wrappers. Nothing changes on screen (GL-457, second part)

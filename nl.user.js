@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.199
+// @version      0.5.200
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.199", features: [] };
+    const NL = window.__nl2 = { version: "0.5.200", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -7524,7 +7524,7 @@ nxtSnap | 92_gl_task_data | retired
                                     window.dispatchEvent(new CustomEvent("nexus:sfx", { detail: { name: "fleet-launch" } }));
                             }
                             catch (e) { }
-                            setTimeout(() => { NL.data.need("missions", { since: Date.now() }); NL.getJson("/api/planets/" + s.sourceId + "/fleet").catch(() => { }); }, 1000);
+                            setTimeout(() => { NL.slots.refresh().catch(() => { }); NL.getJson("/api/planets/" + s.sourceId + "/fleet").catch(() => { }); }, 1000);
                             const mi = (j && (j.mission || j)) || {}, at = Date.parse(mi.arrivesAt) || (s.est && s.est.travelSec ? Date.now() + s.est.travelSec * 1000 : 0);
                             const clock = at ? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
                             return { ok: true, message: "Delivery sent to " + ((s.target && s.target.label) || "the target") + (clock ? ", arriving " + clock : "") + "." };
@@ -25369,7 +25369,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (Date.now() - ownReadAt < FRESH)
                         return;
                     ownReadAt = Date.now();
-                    NL.data.need("missions", { since: Date.now() }).then(() => NL._kick()).catch(() => { });
+                    NL.data.need("missions", { maxAge: FRESH }).then(() => NL._kick()).catch(() => { });
                 }
                 async function recall(m) {
                     busy = m.id;
@@ -25383,7 +25383,7 @@ nxtSnap | 92_gl_task_data | retired
                         recalled.add(m.id);
                         m.status = "returning";
                         ctx.log("recalled", m.id);
-                        NL.data.need("missions", { since: Date.now() }).then(() => NL._kick()).catch(() => { });
+                        NL.slots.refresh().then(() => NL._kick()).catch(() => { });
                     }
                     catch (e) {
                         err.set(m.id, "Recall failed: " + (e && e.message || e));
@@ -30622,7 +30622,6 @@ nxtSnap | 92_gl_task_data | retired
         NL.flExpLaunch = true;
         NL.flPatLaunch = true;
         NL.flPatCap = true;
-        NL.bdNoRead = true;
         const FT_OPTS = [
             ["fl-trim.whbattle", "Reports: mark wormhole battles read"],
             ["fl-trim.mining", "Reports: mark Mining Complete read"],
@@ -30826,9 +30825,6 @@ nxtSnap | 92_gl_task_data | retired
                     NL.badgeAct({ path: /^\/api\/fleet\/expedition$/, mission: /^expedition$/ }, () => {
                         expP.add();
                         paint();
-                        if (NL.bdNoRead === false)
-                            setTimeout(() => { if (NL.data && NL.data.need)
-                                NL.data.need("missions", { since: Date.now() }); }, 1500);
                         setTimeout(paint, 121000);
                     });
                 if (NL.flPatLaunch)
@@ -42992,10 +42988,6 @@ nxtSnap | 92_gl_task_data | retired
                         applyMissions(data);
                         if (S.root)
                             paint();
-                        const w = S.missWait || [];
-                        S.missWait = [];
-                        for (const f of w)
-                            f();
                     }
                     if (NL.fl231 && path === "/api/fleet/survey-reports" && data && Array.isArray(data.reports)) {
                         applyReports(data);
@@ -43672,15 +43664,15 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 async function loadMissions() { applyMissions(await getJson("/api/fleet/missions")); }
                 const ownMiss = () => NL.pveSlots === false || !(NL.slots && NL.slots.refresh);
-                const missAfter = () => (ownMiss() ? loadMissions() : new Promise((res) => {
-                    let done = false;
-                    (S.missWait = S.missWait || []).push(() => { if (!done) {
-                        done = true;
-                        res();
-                    } });
-                    setTimeout(() => { if (done)
-                        return; done = true; missForce = true; loadMissions().catch(() => { }).finally(res); }, window.__nxsTestGap === 0 ? 1500 : 6000);
-                }));
+                const missAfter = (lag) => {
+                    if (ownMiss() || !(NL.data && NL.data.need))
+                        return loadMissions();
+                    const w = NL.data.wrote ? NL.data.wrote("missions") : 0, at = Math.max(w, Date.now() - (lag == null ? 1500 : lag) - 300);
+                    return NL.data.need("missions", { after: at }).then((r) => { if (r && r.fresh && r.data) {
+                        applyMissions(r.data);
+                        return;
+                    } missForce = true; return loadMissions(); }).catch(() => { });
+                };
                 function applyMissions(d) {
                     if (!d || !Array.isArray(d.missions))
                         return;
@@ -48110,7 +48102,7 @@ nxtSnap | 92_gl_task_data | retired
                     S.sLaunched.set(id, Date.now());
                     paint();
                     updateBadge();
-                    const own = ownMiss(), first = () => (own ? stnFreshMissions() : missAfter().then(() => { paint(); updateBadge(); }));
+                    const own = ownMiss(), first = () => (own ? stnFreshMissions() : missAfter(0).then(() => { paint(); updateBadge(); }));
                     setTimeout(() => { first().then(() => { if (S.sLaunched.has(id))
                         setTimeout(stnFreshMissions, own ? 17500 : 20000); }); }, own ? 2500 : 0);
                 }
@@ -48440,7 +48432,7 @@ nxtSnap | 92_gl_task_data | retired
                             S.sLaunched.set(stationId, Date.now());
                             paint();
                             toast("Fleet launched to " + x.name + " from " + c.srcName);
-                            setTimeout(() => { U(() => missAfter()).then(paint); }, 2500);
+                            setTimeout(() => { U(() => missAfter(2500)).then(paint); }, 2500);
                         },
                         onFail: () => { if (NL.stnFresh)
                             stnUnmark(stationId); },
@@ -55485,7 +55477,7 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
         NL.gl497 = true;
         NL.rowStay = true;
         NL.bannerBtn = true;
-        NL.bannerBtnAll = false;
+        NL.bannerBtnAll = true;
         NL.syArt = true;
         NL.gl447 = true;
         NL.feature({
