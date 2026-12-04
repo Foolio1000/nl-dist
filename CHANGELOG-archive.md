@@ -1,5 +1,17 @@
 # Release notes archive
 
+## v0.5.177 · Nov 28, 2026
+
+**🎨 Look and feel**
+- Tables across the script share one look: 40px rows, no zebra striping, and blue section heads on a grey band. Shipyard keeps its alternating rows (GL-474, GL-482)
+
+**🔬 Research**
+- The Research page edits the game's reply through the shared request registry. Nothing changes on screen (GL-461, third part)
+
+**⚙ Behind the scenes**
+- Task data listens to game replies through the shared listener instead of its own fetch and XHR wrappers (GL-457, first part)
+- The Low Bio warning asks through one shared request gate instead of wrapping fetch and XHR itself. It still asks before the same sends (GL-461, first and second parts)
+
 ## v0.5.176 · Nov 28, 2026
 
 **🚀 Shipyard**

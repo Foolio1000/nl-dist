@@ -2,6 +2,23 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.197 · Dec 4, 2026
+
+**🐛 Fixes**
+- Saved game data no longer hands back an older read as fresh when two reads overlap, so pages always show the latest answer (GL-545)
+- On the Overview, a "Confirm recall" no longer carries over to another planet when you switch planets (OV-027)
+- The attack banner keeps "Scouts to beat" even when the Overview's Scouts to beat row is turned off (OV-025)
+- Command Center > Fleet: a planet or moon name in the matrix header opens its Overview even when the shared link isn't loaded (EM-053)
+
+**🎨 Look and feel**
+- Command Center > Fleet: the ship ratio editor's buttons use the standard colours: Add and Save blue, × red, Cancel neutral (EM-057)
+- Command Center's Buildings and Research tabs: planet names use the shared planet link (EM-054)
+
+**🔧 Under the hood**
+- The Moons page and the Send Resources dialog move out of the task data file into their own files, with no change in behaviour (GL-537)
+- 23 old Galaxy, Targets and Espionage switches are retired, with their features staying on, and their docs are updated (FL-664, FL-661)
+- An old planet-page switch is retired (GL-445), and Overview and Command Center code is tidied: STYLE colours, dead code removed, notes matched to the code, a lighter Command Vessel check, the queue-rows switch retired (OV-026, EM-051, EM-052, EM-055, EM-056, EM-059)
+
 ## v0.5.196 · Dec 4, 2026
 
 **🐛 Fixes**
@@ -312,15 +329,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - The header shows only the title and Lab level. The Research tab gets the same outline as Artifacts and Recycling when selected, and the Table View box sits on that tab (RE-053)
 - The lab requirement turns gold when this planet's lab is too low (RE-054)
 - The Currently Researching card sits above the filter row (RE-055)
-
-## v0.5.177 · Nov 28, 2026
-
-**🎨 Look and feel**
-- Tables across the script share one look: 40px rows, no zebra striping, and blue section heads on a grey band. Shipyard keeps its alternating rows (GL-474, GL-482)
-
-**🔬 Research**
-- The Research page edits the game's reply through the shared request registry. Nothing changes on screen (GL-461, third part)
-
-**⚙ Behind the scenes**
-- Task data listens to game replies through the shared listener instead of its own fetch and XHR wrappers (GL-457, first part)
-- The Low Bio warning asks through one shared request gate instead of wrapping fetch and XHR itself. It still asks before the same sends (GL-461, first and second parts)
