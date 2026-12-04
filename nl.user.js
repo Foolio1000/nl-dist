@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.203
+// @version      0.5.204
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.203", features: [] };
+    const NL = window.__nl2 = { version: "0.5.204", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1756,8 +1756,9 @@ nxtSnap | 92_gl_task_data | retired
         NL.fleetHangComp = true;
         NL.fleetTplStep = true;
         NL.fleetHullRow = true;
-        NL.fleetOrder = false;
-        NL.fleetGrpTpl = false;
+        NL.fleetOrder = true;
+        NL.fleetGrpTpl = true;
+        NL.fleetDashPlain = true;
         NL.fleetHwRes = true;
         NL.hwResearched = async () => {
             const pick = (dd) => {
@@ -2328,7 +2329,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (hEl) {
                             const has = !vPend(st) && e && e.fuel != null;
                             hEl.textContent = "";
-                            hEl.append(NL.h("span", { class: "nl2-fleet-key" + (over ? " nl2-bad" : "") }, has ? fmt(e.fuel) : d));
+                            hEl.append(NL.h("span", { class: (has || !NL.fleetDashPlain ? "nl2-fleet-key" : "") + (over ? " nl2-bad" : "") }, has ? fmt(e.fuel) : d));
                             if (has && e.hydrogenAvailable != null)
                                 hEl.append(" ", NL.h("span", { class: "nl2-fleet-rem" }, "(" + fmt(e.hydrogenAvailable - e.fuel) + ")"));
                         }
@@ -31370,7 +31371,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.atkAlcRes = true;
         NL.atkNoSpeed = true;
         NL.atkCvQuiet = true;
-        NL.atkPvp2 = false;
+        NL.atkPvp2 = true;
         NL.salvTransport = true;
         NL.salvSendFixed = true;
         NL.salvHwOff = true;
@@ -31436,7 +31437,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-atk-msg{margin-top:6px;color:#fca5a5}
       .nl2-atk-cf{margin-top:8px;padding:8px;border:1px solid rgba(239,68,68,.5);border-radius:6px;background:rgba(239,68,68,.08);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
       .nl2-atk-raid{display:flex;flex-wrap:wrap;gap:4px 10px}.nl2-atk-raid label{display:inline-flex;gap:4px;align-items:center;font-size:13px}
-      .nl2-atk-raid.nl2-atk-raid2{display:grid;grid-template-columns:repeat(5,max-content);gap:4px 12px;max-width:100%}.nl2-atk-raid2 label{white-space:nowrap}@media (max-width:820px){.nl2-atk-raid.nl2-atk-raid2{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}}
+      .nl2-atk-raid.nl2-atk-raid2{display:grid;grid-template-columns:repeat(5,max-content);justify-content:space-between;gap:4px 8px;width:100%;box-sizing:border-box}.nl2-atk-raid2 label{white-space:nowrap;font-size:12.5px}@media (max-width:900px){.nl2-atk-raid.nl2-atk-raid2{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}}
       .nl2-fleet .nl2-fleet-warn.nl2-atk-need{color:#94a3b8}.nl2-fleet .nl2-fleet-warn.nl2-atk-need.nl2-atk-lo{color:var(--nl2-amber,#fbbf24)}
       .nl2-atk-spy{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}.nl2-atk-spy .nl2-atk-est{font-style:italic;color:var(--nl2-amber,#fbbf24)}
       .nl2-atk-old{padding:0 6px;border-radius:4px;font-size:12px;font-weight:700;border:1px solid var(--nl2-amber,#fbbf24);color:var(--nl2-amber,#fbbf24)}
@@ -36414,7 +36415,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplGrid2 = true;
         NL.tplCurName = true;
         NL.tplPatCov = true;
-        NL.tplPvp = false;
+        NL.tplPvp = true;
         (function fleetTemplates() {
             if (!NL.tplStore)
                 return;

@@ -1,5 +1,33 @@
 # Release notes archive
 
+## v0.5.184 · Nov 29, 2026
+
+**🐛 Fixes**
+- Clicks right after a page opens no longer get lost. If the game redraws a button between your press and release, for example the planet switcher or PVE's Launch Expedition, the click still goes through (GL-499)
+- The left menu's Outposts, Combat Simulator and Logout buttons no longer redraw after every page change, so pressing them works the first time (GL-500)
+- Build times with an icon pad seconds correctly, for example "2m 07s", and their size reads no longer slow the page (GL-502)
+
+**⏱ Times**
+- Times follow one standard across the pages: "4d 23h" instead of "119h 26m", days and hours from 25 hours up (days alone past 10 days), two-digit minutes and seconds, a fixed width so nothing jumps, and the UTC finish time on hover:
+  - Buildings Time column (BU-068)
+  - Research: the Currently Researching card ticks every second, and the table's Status countdown has a fixed width (RE-058)
+  - Research: Artifacts and Recycling tabs (RE-059)
+  - Moon Buildings Time column, plus the moon banner and card countdowns (MO-080)
+  - Shipyard queue headers and the running card's end time (SH-102)
+
+**🚀 Shipyard**
+- Fleet on Planet and the ship list each have their own Table View box, and the search bar sits on the Shipyard header line (SH-103)
+- Column headers sit above the first group (GL-501)
+- The page opens faster, with less work on start-up (SH-104)
+
+**🎨 Look and feel**
+- Our buttons, pills and dropdowns in the picture headers (Moons, Overview, Buildings, Shipyard, Research, Outposts, Command Center) sit on a solid layer, so they're easy to read over the art (GL-497)
+- New option, off by default: block the game's images (Options > Look and feel) (GL-498)
+
+**⚔ PVP and reports**
+- Battle report details list attacker ships, defender ships and defender defenses lost as separate rows of tiles, biggest first with a total. Losses are gold, loot is green, and debris is shown as tiles too (FL-638)
+- The Phalanx pop-up shows Arrives and Returns instead of Ships. Returns reads "Unknown" when the game gives no return time (FL-639)
+
 ## v0.5.183 · Nov 29, 2026
 
 **🐛 Fixes**
