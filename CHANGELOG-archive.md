@@ -1,5 +1,16 @@
 # Release notes archive
 
+## v0.5.192 · Dec 2, 2026
+
+**🌌 Galaxy**
+- The Galaxy table, filters, tags and enemy marks now start switched off. Turn any of them on in settings. If you've already switched one on, it stays on. The PVP page's enemy list still works (GA-012)
+
+**🔔 Badges**
+- Every menu badge now records what clears it, and a new check makes sure each one still points at working code. Nothing changes on screen (GL-525)
+
+**🐛 Fixes**
+- A brand-new install now starts with off-by-default features actually off. Before, it was mistaken for an existing install and switched them on (GL-529)
+
 ## v0.5.191 · Dec 1, 2026
 
 **🧭 Genesis**

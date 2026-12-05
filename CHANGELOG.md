@@ -2,6 +2,24 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.212 · Dec 5, 2026
+
+**📊 Tables**
+- The Empire page's Buildings, Research and Fleet sections now use the standard table, with section headings, planet headers and a grand Total. The Fleet section also shows Shipyard queues by ship class (EM-039)
+- The Overview's Fire Sale dialog uses the standard table too, with the usual buttons column (OV-023)
+
+**⛏️ Salvage Patrol**
+- Patrol Reports are narrower: one Patrol column, no Hacker or Haul lost columns, and small bookmark and delete buttons. Bad outcomes show in red and Thinned in gold (FL-703)
+- The Salvage Patrol dialog colours its Cargo, System Depletion and Escort Rating readouts green, gold or red, so a weak patrol stands out (FL-704)
+
+**🐛 Fixes**
+- The Expedition slot badge no longer shows a slot open right after you launch into your last one (GL-553)
+
+**🧩 Other**
+- System links in tables share one helper: a plain click jumps in place, and Ctrl or middle click still opens a new tab (GL-513)
+- Moving to another page from our links goes through one shared helper (GL-511)
+- Fleet sends build their ship list in one shared place, and damaged ships are sent the same way everywhere (GL-512)
+
 ## v0.5.211 · Dec 5, 2026
 
 **🛰 Fleet tabs**
@@ -177,14 +195,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🔧 Under the hood**
 - Fleet dialogs drop 30 old on/off switches that have been on since 22 Nov or earlier, along with the old code behind them. Nothing changes in how the dialogs work (FL-591, FL-668)
-
-## v0.5.192 · Dec 2, 2026
-
-**🌌 Galaxy**
-- The Galaxy table, filters, tags and enemy marks now start switched off. Turn any of them on in settings. If you've already switched one on, it stays on. The PVP page's enemy list still works (GA-012)
-
-**🔔 Badges**
-- Every menu badge now records what clears it, and a new check makes sure each one still points at working code. Nothing changes on screen (GL-525)
-
-**🐛 Fixes**
-- A brand-new install now starts with off-by-default features actually off. Before, it was mistaken for an existing install and switched them on (GL-529)
