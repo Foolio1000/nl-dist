@@ -5,7 +5,7 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 ## v0.5.212 · Dec 5, 2026
 
 **📊 Tables**
-- The Empire page's Buildings, Research and Fleet sections now use the standard table, with section headings, planet headers and a grand Total. The Fleet section also shows Shipyard queues by ship class (EM-039)
+- The Command Center's Buildings, Research and Fleet sections now use the standard table, with section headings, planet headers and a grand Total. The Fleet section also shows Shipyard queues by ship class (EM-039)
 - The Overview's Fire Sale dialog uses the standard table too, with the usual buttons column (OV-023)
 
 **⛏️ Salvage Patrol**
