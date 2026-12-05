@@ -2,6 +2,24 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.211 · Dec 5, 2026
+
+**🛰 Fleet tabs**
+- What a feature adds to one Fleet tab now belongs to that tab. Switch tabs, leave the Fleet page, or let the game redraw the panel, and all of it is cleared: tables, timers, and an open inline dialog with its countdown. Nothing from Patrol shows up on Expeditions any more (GL-552, FL-699)
+
+**⛏️ Salvage Patrol**
+- The Table view is back, on by default, and while it's on it hides the Launch Patrol bar (FL-695)
+- Patrol Reports are one sortable table: where the haul came from, what was found, what was lost, and a total. Save and Delete still work, and turning Table view off brings back the game's cards (FL-698)
+
+**🧭 Expeditions**
+- Expedition Reports are one table too, with a column for each resource, artifacts, losses in red and any Command Vessel reward. Mark read, Save and Delete still work (FL-701)
+
+**🐛 Fixes**
+- The Salvage Patrol dialog no longer shows empty Cargo, depletion and escort fields. It waits a moment for the game's numbers to settle before reading them (FL-696)
+- The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. The four base resources keep their own columns and the rest share one Rare column, as on Pirates (FL-697)
+- The Patrol tab no longer keeps re-checking the game's form in a loop, which was the CPU and network load behind the v0.5.210 rollback (FL-700)
+- A mining belt the game says is gone stays hidden, even while the game still lists it and after Refresh (FL-702)
+
 ## v0.5.210 · Dec 5, 2026
 
 **↩️ Rollback**
@@ -170,12 +188,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🐛 Fixes**
 - A brand-new install now starts with off-by-default features actually off. Before, it was mistaken for an existing install and switched them on (GL-529)
-
-## v0.5.191 · Dec 1, 2026
-
-**🧭 Genesis**
-- The Genesis Attack dialog takes Bulk Carriers and Transport Shuttles only from the Base type's template, with no auto-fill. When the template is short, a yellow line says how many you need and gives an "Add N Bulk Carriers" button for that launch (FL-665)
-- A template that a launch dialog creates the first time you open it gets a proper name, like "Genesis Ambush 0" or "Wormholes C4", instead of "Template A" (FL-666)
-
-**🌙 Moons**
-- In moon Buildings Table View, a building the game doesn't allow on that moon type shows "Not available on … moons" as a grey bar, like Max Level, with no buttons (MO-081)

@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.191 · Dec 1, 2026
+
+**🧭 Genesis**
+- The Genesis Attack dialog takes Bulk Carriers and Transport Shuttles only from the Base type's template, with no auto-fill. When the template is short, a yellow line says how many you need and gives an "Add N Bulk Carriers" button for that launch (FL-665)
+- A template that a launch dialog creates the first time you open it gets a proper name, like "Genesis Ambush 0" or "Wormholes C4", instead of "Template A" (FL-666)
+
+**🌙 Moons**
+- In moon Buildings Table View, a building the game doesn't allow on that moon type shows "Not available on … moons" as a grey bar, like Max Level, with no buttons (MO-081)
+
 ## v0.5.190 · Nov 30, 2026
 
 **🚀 Fleet dialogs**

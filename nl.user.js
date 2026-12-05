@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.210
+// @version      0.5.211
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.210", features: [] };
+    const NL = window.__nl2 = { version: "0.5.211", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -500,6 +500,7 @@ nl2.genRetreat | 90_pve | own
 nl2.genScoutShips | 90_pve | own
 nl2.genesisLog.* | 90_pve | own
 nl2.patTable.* | 93_fl_pat_table | own
+nl2.expTable.* | 94_fl_exp_reports | own
 nl2.genesisWork.* | 90_pve | own
 nl2.ruinLog.* | 90_pve | own
 nl2.salvageLog.* | 90_pve | own
@@ -1722,6 +1723,7 @@ nxtSnap | 92_gl_task_data | retired
     NL.css("fl-inline", `.nl2-fleet-inl{display:block}.nl2-fleet-inl>.nl2-fleet{width:100%;max-height:none;box-shadow:none}
 .nl2-fleet-inl .nl2-fleet-x,.nl2-fleet-inl .nl2-fleet-foot .nl2-sec{display:none}`);
     NL.fleetSlotStrip = true;
+    NL.fleetScope = true;
     NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
     NL.fleet = (() => {
         const tpls = NL.store("fleet.tpl.");
@@ -2008,6 +2010,12 @@ nxtSnap | 92_gl_task_data | retired
         const speedOf = (o) => { const v = Math.round((Number(o.speed) || 100) / 10) * 10; return Math.min(100, Math.max(10, v)); };
         async function openDialog(o) {
             const INL = !!(NL.fleetInline && o.inline && o.host && o.host.isConnected);
+            let inlClose = null, inlLeft = false;
+            if (INL && NL.fleetScope && o.scope && typeof o.scope.onLeave === "function")
+                o.scope.onLeave(() => { inlLeft = true; if (inlClose)
+                    inlClose();
+                else if (ph)
+                    ph.remove(); });
             if (open && !INL)
                 return { sent: false };
             const PENDING = {};
@@ -2183,7 +2191,8 @@ nxtSnap | 92_gl_task_data | retired
                 let gone = false;
                 const close = () => { if (gone)
                     return; gone = true; clearTimeout(estTimer); if (estCtl)
-                    estCtl.abort(); ov.remove(); document.removeEventListener("keydown", onKey, true); if (open === ov)
+                    estCtl.abort(); if (NL.fleetScope && atkBarEl && atkBarEl.nl2Ab && atkBarEl.nl2Ab.stop)
+                    atkBarEl.nl2Ab.stop(); ov.remove(); document.removeEventListener("keydown", onKey, true); if (open === ov)
                     open = null; resolve({ sent, result }); };
                 const onKey = (e) => { if (e.key === "Escape") {
                     e.stopPropagation();
@@ -3088,6 +3097,9 @@ nxtSnap | 92_gl_task_data | retired
                         setTimeout(() => { msg.className = "nl2-fleet-msg"; refresh(); }, 1500);
                     });
                 (o.host && o.host.isConnected ? o.host : document.body).appendChild(ov);
+                inlClose = close;
+                if (INL && inlLeft)
+                    close();
                 if (typeof NL._kick === "function")
                     NL._kick();
                 draw();
@@ -3107,7 +3119,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 if (NL.fleetCombat && typeof o.ready === "function") {
                     try {
-                        o.ready({ reEstimate, refresh, redraw: draw, reprepare: () => (reprepRef ? reprepRef(st.sourceId, st.mission ? st.mission.value : undefined) : Promise.resolve(false)) });
+                        o.ready({ reEstimate, refresh, redraw: draw, ...(NL.fleetScope ? { close } : {}), reprepare: () => (reprepRef ? reprepRef(st.sourceId, st.mission ? st.mission.value : undefined) : Promise.resolve(false)) });
                     }
                     catch (e) {
                         console.warn("[NL fleet] ready", e);
@@ -3833,6 +3845,208 @@ nxtSnap | 92_gl_task_data | retired
                 })();
             return memo[k];
         };
+    })();
+    NL.fleetTabScope = true;
+    (function () {
+        const live = new Set();
+        NL.scope = function (name, o) {
+            const nodes = new Set(), marks = [], offs = [], ivs = new Set(), tos = new Set(), leaves = [];
+            const s = { name: String(name || "scope"), data: {}, alive: true, t0: Date.now() };
+            const ok = () => s.alive && (!(o && o.active) || o.active());
+            s.active = ok;
+            s.own = (n) => { if (n && s.alive)
+                nodes.add(n); return n; };
+            s.mark = (el, a, v) => {
+                if (!el || !s.alive)
+                    return el;
+                const val = v == null ? "" : String(v);
+                if (el.getAttribute(a) !== val)
+                    el.setAttribute(a, val);
+                if (!marks.some((m) => m[0] === el && m[1] === a))
+                    marks.push([el, a]);
+                return el;
+            };
+            s.listen = (el, ev, fn, opt) => { if (!el || !s.alive)
+                return; el.addEventListener(ev, fn, opt); offs.push(() => el.removeEventListener(ev, fn, opt)); };
+            s.every = (ms, fn) => { if (!s.alive)
+                return 0; const id = setInterval(() => { if (!ok())
+                return; try {
+                fn();
+            }
+            catch (e) {
+                if (NL.err)
+                    NL.err("scope " + s.name, e);
+            } }, ms); ivs.add(id); return id; };
+            s.later = (ms, fn) => { if (!s.alive)
+                return 0; const id = setTimeout(() => { tos.delete(id); if (!s.alive)
+                return; try {
+                fn();
+            }
+            catch (e) {
+                if (NL.err)
+                    NL.err("scope " + s.name, e);
+            } }, ms); tos.add(id); return id; };
+            s.clear = (id) => { if (ivs.delete(id))
+                clearInterval(id); if (tos.delete(id))
+                clearTimeout(id); };
+            s.onLeave = (fn) => { if (typeof fn === "function") {
+                if (s.alive)
+                    leaves.push(fn);
+                else
+                    fn();
+            } };
+            s.timers = () => ivs.size + tos.size;
+            s.end = () => {
+                if (!s.alive)
+                    return;
+                s.alive = false;
+                live.delete(s);
+                for (const id of ivs)
+                    clearInterval(id);
+                for (const id of tos)
+                    clearTimeout(id);
+                ivs.clear();
+                tos.clear();
+                for (const f of offs.splice(0)) {
+                    try {
+                        f();
+                    }
+                    catch (e) { }
+                }
+                for (const f of leaves.splice(0)) {
+                    try {
+                        f(s);
+                    }
+                    catch (e) {
+                        if (NL.err)
+                            NL.err("scope leave " + s.name, e);
+                    }
+                }
+                for (const n of nodes)
+                    if (n.isConnected)
+                        n.remove();
+                nodes.clear();
+                for (const [el, a] of marks.splice(0))
+                    if (el.hasAttribute(a))
+                        el.removeAttribute(a);
+                s.data = {};
+            };
+            live.add(s);
+            return s;
+        };
+        NL.scope.live = () => [...live].map((s) => ({ name: s.name, timers: s.timers(), age: Date.now() - s.t0 }));
+        const LEGACY = [["data-nl2-fstn", () => "stations"], ["data-nl2-ftr", () => "transfers"], ["data-nl2-fpx", (v) => "pve-" + (v || "x")]];
+        const owned = new Map();
+        const txt = (e) => ((e && e.textContent) || "").replace(/\s+/g, " ").trim();
+        const read = () => {
+            if (location.pathname !== "/fleet")
+                return null;
+            const pg = document.querySelector(".fleet-page");
+            if (!pg)
+                return null;
+            for (const [id, el] of owned)
+                if (el.isConnected && el.classList.contains("active"))
+                    return "nl:" + id;
+            for (const [a, f] of LEGACY)
+                if (pg.hasAttribute(a))
+                    return "nl:" + f(pg.getAttribute(a));
+            const b = pg.querySelector(".fleet-command-navigation .fleet-tab.active:not(.nl2-fstn-tab):not(.nl2-fpx-tab):not(.nl2-ftr-tab):not(.nl2-own-tab)");
+            return b ? (NL.fleetTabLabel ? NL.fleetTabLabel(b) : txt(b)) : null;
+        };
+        let cur = null, curSweep = -1;
+        const subs = [];
+        const esc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const match = (tab, label) => label != null && (tab instanceof RegExp ? tab.test(label)
+            : /^nl:/.test(String(tab)) ? label === String(tab) : !/^nl:/.test(label) && new RegExp("^" + esc(tab) + "\\b", "i").test(label));
+        const markPage = (now) => {
+            const pg = document.querySelector(".fleet-page");
+            if (!pg)
+                return;
+            const id = now && owned.has(now.slice(3)) ? now.slice(3) : null;
+            if (id) {
+                if (pg.getAttribute("data-nl2-own") !== id)
+                    pg.setAttribute("data-nl2-own", id);
+            }
+            else if (pg.hasAttribute("data-nl2-own"))
+                pg.removeAttribute("data-nl2-own");
+        };
+        const refresh = () => {
+            const now = read();
+            curSweep = NL.sweeps || 0;
+            markPage(now);
+            if (now === cur)
+                return;
+            const was = cur;
+            cur = now;
+            for (const fn of subs.slice()) {
+                try {
+                    fn(now, was);
+                }
+                catch (e) {
+                    if (NL.err)
+                        NL.err("fleetTab onChange", e);
+                }
+            }
+        };
+        NL.fleetTab = {
+            current: (o) => { if ((o && o.fresh) || curSweep !== (NL.sweeps || 0))
+                refresh(); return cur; },
+            is: (tab, o) => match(tab, NL.fleetTab.current(o)),
+            onChange: (fn) => { subs.push(fn); },
+            own: (id, tabEl) => { if (!id || !tabEl)
+                return; owned.set(String(id), tabEl); tabEl.classList.add("nl2-own-tab"); NL._kick(); },
+        };
+        NL.fleetTabActive = (tab) => NL.fleetTab.is(tab, { fresh: true });
+        NL.watch("body", refresh);
+        NL.onRoute(() => refresh());
+        NL.onFleetTab = function (tab, sel, draw, op) {
+            let sc = null, host = null;
+            const name = "fleetTab:" + (tab instanceof RegExp ? tab.source : tab) + " " + ((op && op.name) || sel);
+            const on = () => NL.fleetTabScope !== false;
+            const end = () => { const s = sc; if (!s)
+                return; sc = null; host = null; s.end(); if (op && typeof op.leave === "function") {
+                try {
+                    op.leave(s);
+                }
+                catch (e) {
+                    if (NL.err)
+                        NL.err("onFleetTab leave " + name, e);
+                }
+            } };
+            const run = () => {
+                const el = !on() ? document.querySelector(sel) : NL.fleetTab.is(tab) ? document.querySelector(sel) : null;
+                if (!el) {
+                    end();
+                    return;
+                }
+                if (sc && host !== el)
+                    end();
+                if (!sc) {
+                    sc = NL.scope(name, { active: () => !on() || NL.fleetTab.is(tab, { fresh: true }) });
+                    host = el;
+                }
+                try {
+                    draw(el, sc);
+                }
+                catch (e) {
+                    if (NL.err)
+                        NL.err("onFleetTab " + name, e);
+                    else
+                        console.warn("[NL] onFleetTab", name, e);
+                }
+            };
+            NL.watch("body", run);
+            NL.fleetTab.onChange(() => { if (sc && on() && !NL.fleetTab.is(tab))
+                end(); });
+            NL.onRoute(() => { if (location.pathname !== "/fleet")
+                end(); });
+            return { end, scope: () => sc };
+        };
+        const PAGE = ":is([data-nl2-fstn],[data-nl2-fpx],[data-nl2-ftr],[data-nl2-own])", OURS = ":is(.nl2-fstn-tab,.nl2-fpx-tab,.nl2-ftr-tab,.nl2-own-tab)";
+        NL.css("fleet-tab-scope", `
+    .fleet-page${PAGE} .fleet-command-navigation .fleet-tab.active:not(${OURS}){color:rgb(241,246,255)!important;background:rgba(8,16,32,.94)!important;border-color:rgb(25,82,107)!important;box-shadow:none!important;font-weight:600!important}
+    .fleet-page .fleet-command-navigation .fleet-tab${OURS}.active{color:rgb(140,220,255)!important;background:rgba(126,212,255,.16)!important;border-color:rgb(92,217,246)!important;box-shadow:inset 0 -2px 0 rgb(92,217,246)!important;font-weight:700!important}
+  `);
     })();
     (function () {
         if (!NL.option)
@@ -29263,8 +29477,6 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 }
                 NL.css("fl-transfer", `
-      .fleet-page[data-nl2-ftr] .fleet-command-navigation .fleet-tab.active:not(.nl2-ftr-tab){color:rgb(241,246,255)!important;background:rgba(8,16,32,.94)!important;border-color:rgb(25,82,107)!important;box-shadow:none!important;font-weight:600!important}
-      .fleet-page .fleet-command-navigation .fleet-tab.nl2-ftr-tab.active{color:rgb(140,220,255)!important;background:rgba(126,212,255,.16)!important;border-color:rgb(92,217,246)!important;box-shadow:inset 0 -2px 0 rgb(92,217,246)!important;font-weight:700!important}
       .fleet-page[data-nl2-ftr] > .fleet-tab-content > :not(.nl2-ftr){display:none!important}
       .fleet-page:not([data-nl2-ftr]) .nl2-ftr:not(.nl2-ftr-x){display:none!important}   
       .nl2-ftr{font:15px Rajdhani,"Exo 2",sans-serif;color:#d9e6f7}
@@ -31262,8 +31474,6 @@ nxtSnap | 92_gl_task_data | retired
                 NL.css("fl-pve-tabs", `
       .fleet-page[data-nl2-fstn] > .fleet-tab-content > :not(.nl2-fstn){display:none!important}
       .fleet-page:not([data-nl2-fstn]) .nl2-fstn{display:none!important}
-      .fleet-page[data-nl2-fstn] .fleet-command-navigation .fleet-tab.active:not(.nl2-fstn-tab){color:rgb(241,246,255)!important;background:rgba(8,16,32,.94)!important;border-color:rgb(25,82,107)!important;box-shadow:none!important;font-weight:600!important}
-      .fleet-page .fleet-command-navigation .fleet-tab.nl2-fstn-tab.active{color:rgb(140,220,255)!important;background:rgba(126,212,255,.16)!important;border-color:rgb(92,217,246)!important;box-shadow:inset 0 -2px 0 rgb(92,217,246)!important;font-weight:700!important}
       .fleet-page .fleet-tab .nl2-fstn-badge{background:#f59e0b!important;color:#111!important}
       .nl2-fstn .nxs-wrap{margin:0}
       .nl2-fpvr{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 14px;margin:0 0 12px;
@@ -32232,7 +32442,13 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-fdb-empty{color:#5f7a94;font:500 14px Rajdhani,sans-serif;padding:6px 8px}
     `);
                 const RES = [["ore", "Ore"], ["silicates", "Silicates"], ["hydrogen", "Hydrogen"], ["alloys", "Alloys"], ["cryo_ice", "Cryo-Ice"], ["quantum_dust", "Quantum Dust"], ["plasma_core", "Plasma Core"], ["bio_extract", "Bio-Extract"], ["dark_matter", "Dark Matter"]];
+                const RICON = (k) => "/images/resources/" + k + ".webp";
                 const ACTIVE = ["outbound", "collecting", "in_combat"];
+                NL.fdbRare = true;
+                const BASE4 = ["ore", "silicates", "hydrogen", "alloys"];
+                const isRare = (k) => NL.fdbRare !== false && !BASE4.includes(k);
+                const rareOf = (res) => RES.filter(([k]) => isRare(k) && num(res[k]) > 0).map(([k, n]) => ({ k, n, v: num(res[k]) })).sort((a, b) => b.v - a.v);
+                const rareCell = (list) => (list.length ? NL.table.rare(list.map((y) => ({ icon: RICON(y.k), v: y.v, name: y.n })), 3) : "\u2014");
                 const clicked = new Map(), CLICK_MS = 90000;
                 const undoOnCancel = (id, opened) => {
                     const k = String(id), at = clicked.get(k), sent = () => !!(NL.pve.launched && (NL.pve.launched("deb", id) || NL.pve.launched("deb", +id)));
@@ -32400,10 +32616,11 @@ nxtSnap | 92_gl_task_data | retired
                 NL.watch(".fleet-page .fleet-command-navigation", () => badge());
                 setInterval(() => { if (document.querySelector(".fleet-page"))
                     badge(); }, 15000);
-                const RICON = (k) => "/images/resources/" + k + ".webp";
                 const DCLS = { "nl2-fdb-g": "nl2-t-ok", "nl2-fdb-y": "nl2-t-warn", "nl2-fdb-r": "nl2-t-bad" };
                 function sharedDraw(box, bar, rows, shown, one) {
-                    const anyOut = rows.some((r) => r.busy) || !!(NL.debEstTimes && NL.pve.debEst), colSig = shown.map((x) => x[0]).join() + "|" + anyOut;
+                    const anyRare = shown.some(([k]) => isRare(k));
+                    shown = shown.filter(([k]) => !isRare(k));
+                    const anyOut = rows.some((r) => r.busy) || !!(NL.debEstTimes && NL.pve.debEst), colSig = shown.map((x) => x[0]).join() + "|" + anyOut + "|" + anyRare;
                     const cdSpan = (x, n, label) => {
                         if (!x || !(x.t > Date.now()))
                             return "\u2014";
@@ -32432,6 +32649,7 @@ nxtSnap | 92_gl_task_data | retired
                                 { k: "dist", l: "Distance", w: 100 },
                                 { k: "exp", l: "Expires", w: 100, cell: (x) => (x.r.exp != null ? NL.h("span", { "data-cd": String(x.r.exp), [TIP]: "Expires " + NL.clock(x.r.exp) }, cd(x.r.exp)) : "\u2014") },
                                 ...shown.map(([k, n]) => ({ k: "l." + k, l: "", w: 100, icon: RICON(k), tip: n })),
+                                ...(anyRare ? [{ k: "rare", l: "Rare", w: 200, cell: (x) => rareCell(rareOf(x.r.res)) }] : []),
                                 { k: "tot", l: "Total", w: "flex" },
                                 ...(anyOut ? [{ k: "ph", l: "Phase time", w: 110, cell: (x) => (x.tr ? cdSpan(x.tr.ph, x.tr.n, x.tr.ph ? x.tr.ph.what : "") : x.ee ? estSpan(x.ee, "ph") : x.r.kind === "deb" && !x.r.busy && NL.debEstTimes && NL.pve.debEst ? "\u2026" : "") }, { k: "trip", l: "Trip time", w: 110, cell: (x) => (x.tr ? cdSpan(x.tr.home, x.tr.n, x.tr.n > 1 ? "Last fleet home at" : "Home at") : x.ee ? estSpan(x.ee, "trip") : x.r.kind === "deb" && !x.r.busy && NL.debEstTimes && NL.pve.debEst ? "\u2026" : "") }] : [])
                             ], actions: { w: 110, list: [
@@ -32475,6 +32693,11 @@ nxtSnap | 92_gl_task_data | retired
                             vals["l." + k] = num(r.res[k]) > 0 ? fmtN(r.res[k]) : "\u2014";
                             sortVals["l." + k] = num(r.res[k]);
                         }
+                        if (anyRare) {
+                            const rl = rareOf(r.res);
+                            sortVals.rare = rl.reduce((a, y) => a + y.v, 0);
+                            vals.rare = rl.map((y) => y.k + y.v).join();
+                        }
                         const tr = r.busy ? trip(r) : null, ee = !r.busy && r.kind === "deb" && NL.debEstTimes && NL.pve.debEst ? NL.pve.debEst(r.o) : null;
                         if (tr) {
                             sortVals.ph = tr.ph ? tr.ph.t : Infinity;
@@ -32488,7 +32711,13 @@ nxtSnap | 92_gl_task_data | retired
                     };
                     const sub = (list) => { if (list.length < 2)
                         return null; const v = { tot: fmtN(list.reduce((a, r) => a + total(r.res), 0)) }; for (const [k] of shown)
-                        v["l." + k] = fmtN(list.reduce((a, r) => a + num(r.res[k]), 0)); return { label: "Total", vals: v }; };
+                        v["l." + k] = fmtN(list.reduce((a, r) => a + num(r.res[k]), 0)); if (anyRare) {
+                        const m = {};
+                        for (const r of list)
+                            for (const y of rareOf(r.res))
+                                m[y.k] = m[y.k] ? { ...m[y.k], v: m[y.k].v + y.v } : { ...y };
+                        v.rare = rareCell(Object.values(m).sort((a, b) => b.v - a.v));
+                    } return { label: "Total", vals: v }; };
                     const todo = rows.filter((r) => !r.busy), out = rows.filter((r) => r.busy);
                     box._t.update([{ id: "todo", label: "To collect", rows: todo.map(rowOf), total: sub(todo) }, { id: "out", label: "Fleets on the way", rows: out.map(rowOf), total: sub(out) }].filter((x) => x.rows.length));
                 }
@@ -34071,8 +34300,6 @@ nxtSnap | 92_gl_task_data | retired
       .fleet-page[data-nl2-fpx] > .fleet-tab-content > :not(.nl2-fpx){display:none!important}
       .fleet-page .nl2-fpx{display:none}
       .fleet-page[data-nl2-fpx="mining"] .nl2-fpx[data-k="mining"],.fleet-page[data-nl2-fpx="ruins"] .nl2-fpx[data-k="ruins"],.fleet-page[data-nl2-fpx="templates"] .nl2-fpx[data-k="templates"]{display:block}
-      .fleet-page[data-nl2-fpx] .fleet-command-navigation .fleet-tab.active:not(.nl2-fpx-tab){color:rgb(241,246,255)!important;background:rgba(8,16,32,.94)!important;border-color:rgb(25,82,107)!important;box-shadow:none!important;font-weight:600!important}
-      .fleet-page .fleet-command-navigation .fleet-tab.nl2-fpx-tab.active{color:rgb(140,220,255)!important;background:rgba(126,212,255,.16)!important;border-color:rgb(92,217,246)!important;box-shadow:inset 0 -2px 0 rgb(92,217,246)!important;font-weight:700!important}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-wrap{margin:0}
       .nl2-fpx-surv{margin:0 0 10px}
       
@@ -42676,6 +42903,7 @@ nxtSnap | 92_gl_task_data | retired
         (function () {
             const W = (ms) => new Promise((r) => setTimeout(r, ms));
             const LOAD_MS = window.__nxsTestGap != null ? 3000 : 30000;
+            const SETTLE_MS = window.__nxsTestGap != null ? 500 : 6000;
             const txt = (e) => ((e && e.textContent) || "").replace(/\s+/g, " ").trim();
             const btnOf = (root, re) => [...root.querySelectorAll("button")].find((b) => re.test(txt(b)));
             async function until(fn, ms) {
@@ -42744,7 +42972,7 @@ nxtSnap | 92_gl_task_data | retired
                 it.click();
                 if (!(await until(() => onPlanet(doc, name), 5000)))
                     return false;
-                await until(() => [...doc.querySelectorAll(".patrol-v2-ship")].map(txt).join("|") !== was, 2500);
+                await until(() => [...doc.querySelectorAll(".patrol-v2-ship")].map(txt).join("|") !== was, SETTLE_MS);
                 return true;
             }
             async function pick(doc, name) {
@@ -42886,13 +43114,16 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 return rateIn(doc, q, pick);
             }
-            async function rateIn(doc, q, pk) {
+            async function rateIn(doc, q, pk, ok) {
+                const LEFT = "Not on the Patrol tab.", gone = () => ok && !ok();
                 const p = panel(doc);
                 if (!p)
                     return fail(LOADFAIL);
                 const on = q.srcName || "this planet";
                 if (!(await pk(doc, q.srcName)))
                     return fail("The game's patrol form couldn't switch to " + on + ".");
+                if (gone())
+                    return fail(LEFT);
                 const cov = COV[q.coverage] && btnOf(p, COV[q.coverage]);
                 if (cov)
                     cov.click();
@@ -42902,6 +43133,10 @@ nxtSnap | 92_gl_task_data | retired
                 const words = (k) => String(k || "").split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
                 const want = q.ships.filter((x) => x && (x.name || x.key) && x.n > 0).map((x) => ({ names: [x.name, words(x.key)].filter(Boolean), n: x.n }));
                 const hit = (r, w) => w.names.some((k) => new RegExp("^" + reEsc(k) + "\\s*\\d", "i").test(txt(r)));
+                await until(() => want.every((w) => [...doc.querySelectorAll(".patrol-v2-ship")].some((r) => hit(r, w))), 3000);
+                if (gone())
+                    return fail(LEFT);
+                const sig = () => [...doc.querySelectorAll(".patrol-v2-cap-row, .patrol-v2-stat, .mining-escort-warning")].map(txt).join("|"), before = sig();
                 for (const r of doc.querySelectorAll(".patrol-v2-ship")) {
                     const inp = r.querySelector("input[type=number]");
                     if (!inp)
@@ -42918,19 +43153,27 @@ nxtSnap | 92_gl_task_data | retired
                 if (want.length)
                     return fail("The game's patrol form doesn't list " + want[0].names[0] + " on " + on + ".");
                 await W(150);
+                await until(() => sig() !== before, SETTLE_MS);
+                await until(() => { const o = readOut(doc); return o.cargo || o.esc; }, SETTLE_MS);
+                await W(300);
+                if (gone())
+                    return fail(LEFT);
                 const out = readOut(doc);
                 return out.cargo || out.esc ? out : fail("The game's patrol form gave no rating for this fleet.");
             }
             async function rateHere(q) {
                 if (!q || !Array.isArray(q.ships))
                     return null;
+                const ok = () => NL.fleetTab.is("Patrol");
+                if (!ok())
+                    return fail("Not on the Patrol tab.");
                 const p = panel(document);
                 if (!p)
                     return fail("The game's patrol form isn't on this page.");
                 const sv = btnOf(p, /^Salvage/);
                 if (sv && !sv.classList.contains("active") && sv.getAttribute("aria-pressed") !== "true")
                     sv.click();
-                const r = await rateIn(document, q, async (doc, name) => !name || onPlanet(doc, name) || switchTo(doc, name));
+                const r = await rateIn(document, q, async (doc, name) => !name || onPlanet(doc, name) || (ok() && switchTo(doc, name)), ok);
                 return r && !r.fail ? Object.assign(r, { stats: statsOf(document) }) : r;
             }
             function statsOf(doc) {
@@ -42973,6 +43216,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl382 = true;
         NL.fl404 = true;
         NL.fl405 = true;
+        NL.fl702 = true;
         NL.fl411 = true;
         NL.fl412 = true;
         NL.fl423 = true;
@@ -45999,7 +46243,7 @@ nxtSnap | 92_gl_task_data | retired
                         summary: true,
                         noSlots: !!cfg.noSlots,
                         hullRow: !!cfg.hullRow,
-                        ...(INL ? { inline: true, host: cfg.host, ...(cfg.onChange ? { onChange: cfg.onChange } : {}), ...(cfg.sumKeys ? { sumKeys: cfg.sumKeys } : {}) } : {}),
+                        ...(INL ? { inline: true, host: cfg.host, ...(cfg.onChange ? { onChange: cfg.onChange } : {}), ...(cfg.sumKeys ? { sumKeys: cfg.sumKeys } : {}), ...(cfg.scope ? { scope: cfg.scope } : {}) } : {}),
                         fields: ["source", "ships", "eta", "home"].concat(cfg.noLeader ? [] : ["leader"]),
                         sources: () => NL.pickList(cfg.allowed).map((p) => ({ id: p.id, name: p.name, note: cfg.distTo ? cfg.distTo(p).toFixed(1) + " ly" : "", def: p.id === cfg.defaultSrc })),
                         prepare: async (sid) => {
@@ -46217,7 +46461,8 @@ nxtSnap | 92_gl_task_data | retired
                                     console.warn("[pve] onKeep", e3);
                                 }
                             } } } : {}),
-                        ready: (h) => { api = h; },
+                        ready: (h) => { api = h; if (INL && h && typeof h.reEstimate === "function")
+                            setTimeout(() => h.reEstimate(), 0); },
                     };
                     const r = await NL.fleet.open(o);
                     if (!INL && (S.modal === ph || (ov && S.modal === ov))) {
@@ -46759,11 +47004,11 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const patFree = () => (S.patCap ? Math.max(0, S.patCap.total - S.patCap.used) : 0);
                 const patCanLaunch = () => !!S.patCap && patFree() >= PAT_COST.orbital;
-                function ptInline(host, L, cfgOf) {
+                function ptInline(host, L, cfgOf, scope) {
                     const V = {};
                     for (const k of ["cap", "fuel", "dur", "cargo", "depl", "esc"])
                         V[k] = NL.h("span", { "data-nl2-pt": k }, "\u2014");
-                    let seq = 0, tm = 0;
+                    let seq = 0, tm = 0, lastSig = null, lastR = null;
                     const paintVals = (r) => {
                         const stale = r === "pending";
                         for (const k of ["fuel", "cargo", "depl", "esc"])
@@ -46800,23 +47045,43 @@ nxtSnap | 92_gl_task_data | retired
                         const src = snap && snap.sourceId != null ? snap.sourceId : (cfgOf().srcNow ? cfgOf().srcNow() : null), nm = loadTemplates().names || {};
                         const ships = ((snap && snap.ships) || []).filter((x) => num(x.qty) > 0).map((x) => ({ key: x.key, name: nm[x.key] || "", n: num(x.qty) }));
                         if (!ships.length) {
+                            lastSig = null;
                             paintVals({ fail: "Choose ships to see the game's ratings." });
                             return;
                         }
                         const srcName = (S.planets.find((p) => p.id === src) || {}).name;
+                        const sig = JSON.stringify([src, L.hours, L.coverage, ships.map((x) => x.key + ":" + x.n).sort()]);
+                        if (sig === lastSig) {
+                            if (lastR !== undefined && lastR !== "pending")
+                                paintVals(lastR);
+                            return;
+                        }
+                        lastSig = sig;
+                        lastR = "pending";
+                        if (!host.isConnected)
+                            return;
                         (NL.patGame && NL.patGame.rateHere ? NL.patGame.rateHere({ srcName, ships, hours: L.hours, coverage: L.coverage }) : Promise.resolve(null))
-                            .then((r) => { if (my === seq)
-                            paintVals(r); }, () => { if (my === seq)
-                            paintVals(null); });
+                            .then((r) => { if (my === seq) {
+                            lastR = r;
+                            paintVals(r);
+                        } }, () => { if (my === seq) {
+                            lastR = null;
+                            lastSig = null;
+                            paintVals(null);
+                        } });
                     };
                     paintVals(null);
+                    if (scope && scope.onLeave)
+                        scope.onLeave(() => { clearTimeout(tm); seq++; });
                     return {
                         inline: true,
                         host,
                         noLeader: false,
                         sumKeys: ["Ships"],
+                        ...(scope ? { scope } : {}),
                         sumExtra: () => [["Capacity", V.cap], ["Fuel", V.fuel], ["Duration", V.dur], ["Cargo", V.cargo], ["System Depletion", V.depl], ["Escort Rating", V.esc]],
-                        onChange: (snap) => { clearTimeout(tm); tm = setTimeout(() => rate(snap), 250); },
+                        onChange: (snap) => { clearTimeout(tm); if (!host.isConnected)
+                            return; tm = setTimeout(() => rate(snap), 250); },
                         keepOpen: () => true,
                     };
                 }
@@ -46974,7 +47239,7 @@ nxtSnap | 92_gl_task_data | retired
                         },
                         keepOpen: () => NL.fl269 !== false && (!NL.opt || NL.opt("pve.patKeep") !== false) && patCanLaunch(),
                         onKeep: () => patCapPaint(),
-                        ...(INL ? ptInline(inl.host, L, () => cfg) : {}),
+                        ...(INL ? ptInline(inl.host, L, () => cfg, inl.scope) : {}),
                     };
                     const patCapPaint = (fresh) => {
                         const ov = cfg.ov;
@@ -50733,8 +50998,8 @@ nxtSnap | 92_gl_task_data | retired
                         }
                     },
                     genCounter: (tier, variant) => (NL.fl585 ? genCounter(tier, variant) : null),
-                    patrolInline: (host) => (S.planets.length ? Promise.resolve() : U(loadPlanets)).then(() => (S.patCap ? null : U(() => loadPatrol(false)))).catch(() => { }).then(() => { if (host.isConnected)
-                        openPatrol(null, { host }); }),
+                    patrolInline: (host, scope) => (S.planets.length ? Promise.resolve() : U(loadPlanets)).then(() => (S.patCap ? null : U(() => loadPatrol(false)))).catch(() => { }).then(() => { if (host.isConnected && (!scope || scope.active()))
+                        openPatrol(null, { host, scope }); }),
                     patrolEnd: (m) => patrolEnd(m),
                     patCap: () => (S.patCap ? { ...S.patCap } : null),
                     openGenesis: (base, mode, opts) => (NL.fl531 && NL.fl427 !== false ? stnPrep().catch(() => { }).then(() => openGenesis(base, mode, opts)) : Promise.resolve(null)),
@@ -50878,6 +51143,14 @@ nxtSnap | 92_gl_task_data | retired
                 const isHumanCheck = (err) => !!err && num(err.status) === 409 && err.code === "HUMAN_CHALLENGE_REQUIRED";
                 const MINE_REFUSE_MS = 600000;
                 function mineRefusedAdd(set) {
+                    if (NL.fl702 && S.mineGone)
+                        for (const [fid, rem] of S.mineGone) {
+                            const hit = S.fieldMap && S.fieldMap.get(+fid);
+                            if (!hit || num(hit.f.remaining) !== rem)
+                                S.mineGone.delete(fid);
+                            else
+                                set.add(fid);
+                        }
                     if (!NL.fl405 || !S.mineRefused)
                         return;
                     for (const [fid, t] of S.mineRefused) {
@@ -51439,8 +51712,15 @@ nxtSnap | 92_gl_task_data | retired
                                 let m = err && err.hc ? err.message : "Launch failed: " + ((err && err.message) || err);
                                 const sc = num(err && err.status);
                                 if (NL.fl405 && sc >= 400 && sc < 500 && sc !== 429 && !(err && (err.hc || isHumanCheck(err))) && !mineSlotFail(err)) {
-                                    (S.mineRefused = S.mineRefused || new Map()).set(+f.id, Date.now());
-                                    m += " " + f.name + " is hidden from the Mining list for 10 minutes (Refresh shows it again).";
+                                    const gone = NL.fl702 && (sc === 404 || /field not found/i.test(String((err && err.message) || "")));
+                                    if (gone) {
+                                        (S.mineGone = S.mineGone || new Map()).set(+f.id, num(f.remaining));
+                                        m += " " + f.name + " is hidden from the Mining list until the game stops listing it.";
+                                    }
+                                    else {
+                                        (S.mineRefused = S.mineRefused || new Map()).set(+f.id, Date.now());
+                                        m += " " + f.name + " is hidden from the Mining list for 10 minutes (Refresh shows it again).";
+                                    }
                                     if (S.mineRoot)
                                         paintMineTab();
                                 }
@@ -54137,15 +54417,16 @@ nxtSnap | 92_gl_task_data | retired
                 return;
             const KEY = "nl2.patTable." + NL.instance;
             const isOn = () => { try {
-                return localStorage.getItem(KEY) === "1";
+                return localStorage.getItem(KEY) !== "0";
             }
             catch (e) {
-                return false;
+                return true;
             } };
             const setOn = (v) => NL.storeSet(KEY, v ? "1" : "0");
             let memOn = null;
             const on = () => (memOn != null ? memOn : isOn());
             NL.css("nl2-pt", `
+    .nl2-fpvr[data-nl2-fpvr="pat"][data-nl2-pt-off]{display:none!important}      
     .patrol-v2[data-nl2-pt]>.expedition-active,.patrol-v2[data-nl2-pt]>.patrol-v2-capbar,.patrol-v2[data-nl2-pt]>.patrol-v2-section-head,.patrol-v2[data-nl2-pt]>.patrol-v2-split{display:none!important}
     .nl2-pt-cb{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font:600 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7);cursor:pointer;white-space:nowrap}
     .patrol-v2-capbar .nl2-pt-cb{order:99}
@@ -54163,8 +54444,7 @@ nxtSnap | 92_gl_task_data | retired
             const cbEl = (checked) => {
                 const i = NL.h("input", { type: "checkbox" });
                 i.checked = checked;
-                i.addEventListener("change", () => { memOn = i.checked; setOn(i.checked); const pv = document.querySelector(".patrol-v2"); if (pv)
-                    apply(pv); });
+                i.addEventListener("change", () => { memOn = i.checked; setOn(i.checked); NL._kick(); });
                 return NL.h("label", { class: "nl2-pt-cb", "data-nl2-pt-cb": "" }, i, "Table view");
             };
             const pad = (n) => String(n).padStart(2, "0");
@@ -54177,7 +54457,7 @@ nxtSnap | 92_gl_task_data | retired
             };
             const cap1 = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "\u2014");
             const words = (k) => String(k || "").split("_").map(cap1).join(" ");
-            let box = null, capN = null, tbl = null, host = null, tick = 0;
+            let box = null, capN = null, tbl = null, host = null;
             function patrols() {
                 const ms = NL.slots && NL.slots.missions ? NL.slots.missions() : [];
                 return ms.filter((m) => m && m.missionType === "patrol" && !["completed", "cancelled", "failed"].includes(m.status)).map((m) => {
@@ -54188,10 +54468,8 @@ nxtSnap | 92_gl_task_data | retired
                 }).sort((a, b) => (a.end || Infinity) - (b.end || Infinity));
             }
             function paint() {
-                if (!box || !box.isConnected) {
-                    stop();
+                if (!box || !box.isConnected)
                     return;
-                }
                 const gb = document.querySelector(".patrol-v2-capbar"), mt = /(\d+)\s*\/\s*(\d+)/.exec(txt(gb)), pc = NL.pve && NL.pve.patCap ? NL.pve.patCap() : null;
                 const used = mt ? +mt[1] : pc ? pc.used : null, total = mt ? +mt[2] : pc ? pc.total : null;
                 const t = used == null ? "\u2014" : used + " / " + total;
@@ -54206,14 +54484,13 @@ nxtSnap | 92_gl_task_data | retired
                             tips: { ships }
                         })) }]);
             }
-            const stop = () => { clearInterval(tick); tick = 0; };
-            function build() {
+            function build(sc) {
                 capN = NL.h("span", { class: "nl2-pt-n" }, "\u2014");
                 const capRow = NL.h("div", { class: "nl2-pt-panel nl2-pt-cap" }, NL.h("span", { class: "nl2-pt-k" }, "Patrol Capacity"), capN, cbEl(true));
                 const act = NL.h("div", { class: "nl2-pt-act" });
                 host = NL.h("div", { class: "nl2-pt-host" });
                 const disp = NL.h("div", { class: "nl2-pt-panel nl2-pt-disp" }, NL.h("div", { class: "nl2-pt-head" }, NL.h("i"), "Dispatch Salvage Patrol"), host);
-                box = NL.h("div", { class: "nl2-pt" }, capRow, act, disp);
+                box = sc.own(NL.h("div", { class: "nl2-pt" }, capRow, act, disp));
                 tbl = NL.table.mount(act, { id: "ptact", cols: [
                         { k: "id", l: "Patrol", w: 90 },
                         { k: "planet", l: "Planet", w: 110 },
@@ -54225,22 +54502,26 @@ nxtSnap | 92_gl_task_data | retired
                         { k: "ends", l: "Ends (UTC)", w: 140 }
                     ] });
             }
-            function apply(pv) {
+            const drop = () => { if (tbl && tbl.destroy)
+                tbl.destroy(); if (box)
+                box.remove(); box = null; tbl = null; host = null; capN = null; };
+            NL.onFleetTab("Patrol", ".patrol-v2", (pv, sc) => {
                 const gb = pv.querySelector(":scope > .patrol-v2-capbar");
                 if (!on()) {
-                    if (pv.hasAttribute("data-nl2-pt"))
-                        pv.removeAttribute("data-nl2-pt");
-                    if (box) {
-                        stop();
-                        if (tbl && tbl.destroy)
-                            tbl.destroy();
-                        box.remove();
-                        box = null;
-                        tbl = null;
-                        host = null;
+                    if (sc.data.on) {
+                        sc.data.on = false;
+                        drop();
+                        if (sc.data.tick) {
+                            clearInterval(sc.data.tick);
+                            sc.data.tick = 0;
+                        }
+                        if (pv.hasAttribute("data-nl2-pt"))
+                            pv.removeAttribute("data-nl2-pt");
+                        for (const e of document.querySelectorAll("[data-nl2-pt-off]"))
+                            e.removeAttribute("data-nl2-pt-off");
                     }
                     if (gb && !gb.querySelector("[data-nl2-pt-cb]"))
-                        gb.append(cbEl(false));
+                        gb.append(sc.own(cbEl(false)));
                     return;
                 }
                 if (gb) {
@@ -54248,24 +54529,442 @@ nxtSnap | 92_gl_task_data | retired
                     if (c)
                         c.remove();
                 }
+                sc.data.on = true;
                 if (!pv.hasAttribute("data-nl2-pt"))
-                    pv.setAttribute("data-nl2-pt", "");
+                    sc.mark(pv, "data-nl2-pt");
+                for (const e of document.querySelectorAll(".nl2-fpvr[data-nl2-fpvr=\"pat\"]:not([data-nl2-pt-off])"))
+                    sc.mark(e, "data-nl2-pt-off");
                 const fresh = !box;
-                if (fresh)
-                    build();
+                if (fresh) {
+                    build(sc);
+                    sc.onLeave(drop);
+                }
                 if (box.parentNode !== pv) {
                     const a = pv.querySelector(":scope > .expedition-active") || pv.firstChild;
                     pv.insertBefore(box, a);
                 }
-                if (!tick) {
+                if (!sc.data.tick) {
                     paint();
-                    tick = setInterval(paint, 1000);
+                    sc.data.tick = sc.every(1000, paint);
                 }
                 if (fresh && NL.pve && NL.pve.patrolInline)
-                    NL.pve.patrolInline(host);
+                    NL.pve.patrolInline(host, sc);
+            });
+        })();
+    }
+    {
+        NL.expReports = true;
+        (function () {
+            if (!NL.expReports)
+                return;
+            const SEL = { list: ".expedition-reports-list", card: ".expedition-report-card", save: ".report-save-btn", del: ".report-delete-btn" };
+            const KEY = "nl2.expTable." + NL.instance;
+            const ON = () => { try {
+                return localStorage.getItem(KEY) !== "0";
             }
-            NL.watch(".patrol-v2", (pv) => { if (location.pathname === "/fleet")
-                apply(pv); });
+            catch (e) {
+                return true;
+            } };
+            const setOn = (v) => NL.storeSet(KEY, v ? "1" : "0");
+            NL.css("nl2-xpr", `
+    .patrol-v2 [data-nl2-xpr-hide]{display:none!important}
+    .nl2-xpr{margin:0 0 14px}
+    .nl2-xpr-bar{display:flex;align-items:center;gap:10px;padding:8px 12px}
+    .nl2-xpr-bar strong{font:700 15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7)}
+    .nl2-xpr-n{color:var(--nl2-dim,#8aa3c0);font:500 15px Rajdhani,"Exo 2",sans-serif}
+    .nl2-xpr-bar label,.nl2-xpr-cb{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:500 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7)}
+    .nl2-xpr-bar label:first-of-type{margin-left:auto}
+    h4+.nl2-xpr-cb{margin:0 0 6px}
+    .nl2-xpr-det{padding:6px 12px 10px 34px;font:400 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7);white-space:normal}
+    .nl2-xpr-det>div{padding:2px 0}
+    .nl2-xpr-det .nl2-xpr-fl{color:var(--nl2-dim,#8aa3c0)}
+    .nl2-xpr-det .nl2-xpr-gen{color:var(--nl2-ok,#4ade80)}
+    .nl2-xpr-rw{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+    .nl2-xpr-rw>span:first-child{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .nl2-xpr-rw>.nl2-t-pill{flex:0 0 auto}
+  `);
+            const txt = (e) => ((e && e.textContent) || "").replace(/\s+/g, " ").trim();
+            const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+            const cap1 = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "");
+            const words = (k) => String(k || "").split("_").filter(Boolean).map(cap1).join(" ");
+            const RES = { ore: "Ore", silicates: "Silicates", hydrogen: "Hydrogen", alloys: "Alloys", cryo_ice: "Cryo-Ice", quantum_dust: "Quantum Dust", plasma_core: "Plasma Core", bio_extract: "Bio-Extract", dark_matter: "Dark Matter", antimatter: "Antimatter", precursor_fragments: "Precursor Fragments" };
+            const resName = (k) => RES[k] || words(k);
+            const RICON = (k) => "/images/resources/" + k + ".webp";
+            const BASE4 = ["ore", "silicates", "hydrogen", "alloys"], NOTRES = ["artifact"];
+            const RARP = { common: "nl2-t-pill", rare: "nl2-t-pill nl2-t-pill-info", epic: "nl2-t-pill nl2-t-pill-purple", legendary: "nl2-t-pill nl2-t-pill-amber" };
+            const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
+            const propUp = (el, want, n) => { let f = fiber(el); for (let i = 0; i < (n || 6) && f; i++, f = f.return) {
+                const p = f.memoizedProps;
+                if (p && typeof p === "object" && p[want] != null)
+                    return p[want];
+            } return null; };
+            const lootList = (o) => Object.entries(o || {}).filter(([k]) => !NOTRES.includes(k)).map(([k, n]) => ({ k, n: num(n) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+            const sumMaps = (ls) => { const m = {}; for (const l of ls)
+                for (const y of l)
+                    m[y.k] = (m[y.k] || 0) + y.n; return Object.entries(m).map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n); };
+            const rareCell = (l) => (l.length ? NL.table.rare(l.map((y) => ({ icon: RICON(y.k), v: y.n, name: resName(y.k) })), 3) : "\u2014");
+            const fmt = (n) => (NL.fmt ? NL.fmt(n) : String(n));
+            function reportMap(list) {
+                const c = NL.data && NL.data.get ? NL.data.get("expeditionReports") : null;
+                const arr = (c && c.data && Array.isArray(c.data.reports) && c.data.reports) || propUp(list, "reports", 8) || [];
+                return new Map(arr.map((r) => [String(r.id), r]));
+            }
+            const idOf = (c, saveB) => { const v = saveB ? propUp(saveB, "reportId", 4) : null; if (v != null)
+                return String(v); const f = fiber(c); return f && f.key != null ? String(f.key) : null; };
+            const lossesOf = (c) => { const t = txt(c.querySelector(".expedition-losses")).replace(/^Losses:\s*/i, ""); return t ? t.split(/,\s*/).map((s) => s.replace(/^(\d[\d,]*)x\s*/, "$1 ")).filter(Boolean) : []; };
+            const rewardsOf = (c, r) => {
+                const items = [...c.querySelectorAll(".leadership-reward-item")];
+                if (items.length)
+                    return items.map((it) => {
+                        const k = txt(it.querySelector(".leadership-reward-kind")), ra = txt(it.querySelector(".leadership-reward-rarity")).toLowerCase();
+                        const full = txt(it);
+                        let name = full;
+                        if (k && name.startsWith(k))
+                            name = name.slice(k.length);
+                        if (ra && name.toLowerCase().endsWith(ra))
+                            name = name.slice(0, -ra.length);
+                        return { kind: k || "", name: name.trim(), rarity: ra || ([...it.classList].find((x) => x.startsWith("rarity-")) || "").slice(7) };
+                    });
+                return (Array.isArray(r.leadershipRewards) ? r.leadershipRewards : []).map((x) => ({ kind: cap1(x.kind), name: x.label || words(x.key), rarity: x.rarity || "" }));
+            };
+            function rowOf(c, i, reps) {
+                const saveB = c.querySelector(SEL.save), delB = c.querySelector(SEL.del);
+                const readB = [...c.querySelectorAll(".expedition-report-actions button, .expedition-report-header button")].find((b) => /mark read/i.test(txt(b))) || null;
+                const r = reps.get(idOf(c, saveB)) || {}, cl = r.combatLog || {};
+                const loot = lootList(r.loot), art = num((r.loot || {}).artifact);
+                const t = Date.parse(r.createdAt);
+                const lc = (Array.isArray(cl.attackerFleet) ? cl.attackerFleet : []).map((f) => f.leadershipCombat).find(Boolean) || null;
+                const vesselDom = c.querySelector(".force-ship-row");
+                const vessel = lc ? lc.name + " \u00B7 Hull " + fmt(num(lc.hullAfter)) + " / " + fmt(num(lc.hullMax)) + " \u00B7 Shield " + fmt(num(lc.shieldAfter)) + " / " + fmt(num(lc.shieldMax)) + (lc.destroyed ? " \u00B7 destroyed" : "")
+                    : vesselDom ? txt(vesselDom.querySelector(".ship-name")) + " \u00B7 " + [...vesselDom.querySelectorAll(".leadership-combat-state > span")].map(txt).join(" \u00B7 ") : "";
+                const saved = !!saveB && (saveB.classList.contains("saved") || saveB.getAttribute("aria-pressed") === "true" || (!!r.isSaved && !saveB.dataset.nl2Toggled));
+                return { c, i, r, id: r.id, t, ev: r.eventTitle || txt(c.querySelector(".expedition-event")), desc: r.eventDescription || txt(c.querySelector(".expedition-report-desc")), gen: txt(c.querySelector(".genesis-found-line")), loot, art, lost: lossesOf(c), rw: rewardsOf(c, r), vessel, unread: c.classList.contains("unread") || (r.isRead === false && !!readB), saveB, delB, readB, saved };
+            }
+            const dateTxt = (t) => { if (!Number.isFinite(t))
+                return "\u2014"; const d = new Date(t), p2 = (n) => String(n).padStart(2, "0"); return d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()); };
+            const fullUtc = (t) => (Number.isFinite(t) ? new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "");
+            const artTxt = (n) => (n ? fmt(n) + " Artifact" + (n === 1 ? "" : "s") : "\u2014");
+            const rwCell = (x) => (x.rw.length ? NL.h("span", { class: "nl2-xpr-rw" }, NL.h("span", null, x.rw.map((y) => [y.kind, y.name].filter(Boolean).join(" \u00B7 ")).join(", ")), ...x.rw.filter((y) => y.rarity).slice(0, 1).map((y) => NL.h("span", { class: RARP[y.rarity] || "nl2-t-pill" }, cap1(y.rarity)))) : "\u2014");
+            function detail(x) {
+                return NL.h("div", { class: "nl2-xpr-det" }, x.desc ? NL.h("div", { class: "nl2-xpr-fl" }, x.desc) : null, x.gen ? NL.h("div", { class: "nl2-xpr-gen" }, x.gen) : null, x.vessel ? NL.h("div", null, x.vessel) : null);
+            }
+            let savedOnly = false;
+            const cbEl = (on) => { const i = NL.h("input", { type: "checkbox" }); i.checked = on; i.addEventListener("change", () => { setOn(i.checked); NL._kick(); }); return NL.h("label", { class: "nl2-xpr-cb", "data-nl2-xpr-cb": "" }, i, "Table view"); };
+            function paint(pv, list, h4, sc) {
+                const cards = [...list.querySelectorAll(SEL.card)];
+                const reps = reportMap(list), rows = cards.map((c, i) => rowOf(c, i, reps));
+                let box = sc.data.box;
+                if (!box) {
+                    const nb = box = sc.data.box = sc.own(NL.h("div", { class: "nl2-xpr nl2-pt-panel" }));
+                    sc.onLeave(() => { if (nb._t) {
+                        nb._t.destroy();
+                        nb._t = null;
+                    } });
+                }
+                if (box.nextElementSibling !== list)
+                    list.parentNode.insertBefore(box, list);
+                if (!list.hasAttribute("data-nl2-xpr-hide"))
+                    sc.mark(list, "data-nl2-xpr-hide");
+                if (h4 && !h4.hasAttribute("data-nl2-xpr-hide"))
+                    sc.mark(h4, "data-nl2-xpr-hide");
+                const shown = savedOnly ? rows.filter((x) => x.saved) : rows;
+                const base = BASE4.filter((k) => shown.some((x) => x.loot.some((y) => y.k === k))), rareOf = (x) => x.loot.filter((y) => !BASE4.includes(y.k));
+                const anyRare = shown.some((x) => rareOf(x).length), colSig = base.join() + "|" + anyRare;
+                const sig = JSON.stringify([savedOnly, colSig, rows.map((x) => [x.id, x.saved, x.unread, x.loot, x.art, x.lost, x.rw, x.gen, x.vessel, !!x.readB])]);
+                if (box.dataset.sig === sig)
+                    return;
+                box.dataset.sig = sig;
+                if (!box._bar) {
+                    const chk = NL.h("input", { type: "checkbox" });
+                    chk.checked = savedOnly;
+                    chk.addEventListener("change", () => { savedOnly = chk.checked; delete box.dataset.sig; NL._kick(); });
+                    box._n = NL.h("span", { class: "nl2-xpr-n" });
+                    box._host = NL.h("div");
+                    box._bar = NL.h("div", { class: "nl2-xpr-bar" }, NL.h("strong", null, "Expedition Reports"), box._n, NL.h("label", null, chk, "Saved only"), cbEl(true));
+                    box.replaceChildren(box._bar, box._host);
+                }
+                if (box._t && box._cs !== colSig) {
+                    box._t.destroy();
+                    box._t = null;
+                    box._host.replaceChildren();
+                }
+                if (!box._t) {
+                    box._cs = colSig;
+                    box._t = NL.table.mount(box._host, { id: "xprep", cols: [
+                            { k: "x", l: "", w: 28, expand: true },
+                            { k: "t", l: "Date (UTC)", w: 104 },
+                            { k: "ev", l: "Event", w: "flex" },
+                            ...base.map((k) => ({ k: "l." + k, l: "", w: 86, icon: RICON(k), tip: resName(k) })),
+                            ...(anyRare ? [{ k: "rare", l: "Rare", w: 170, cell: (x) => rareCell(rareOf(x.r2)) }] : []),
+                            { k: "art", l: "Artifacts", w: 96 },
+                            { k: "lost", l: "Losses", w: 150, cell: (x) => (x.r2.lost.length ? NL.h("span", { class: "nl2-t-bad" }, x.r2.lost.join(", ")) : "\u2014") },
+                            { k: "rw", l: "Command Vessel reward", w: 300, cell: (x) => rwCell(x.r2) },
+                            { k: "note", l: "Note", w: 86, cell: (x) => (x.r2.gen ? NL.h("span", { class: "nl2-t-pill nl2-t-pill-ok" }, "Genesis") : "\u2014") }
+                        ], actions: { w: 90, list: [
+                                { k: "read", label: "Mark read", show: (x) => !!x.r2.readB && x.r2.unread, run: (x) => { x.r2.readB.click(); NL._kick(); } },
+                                { k: "save", label: (x) => (x.r2.saved ? "Saved" : "Save"), cls: "nl2-t-b-info", show: (x) => !!x.r2.saveB, tip: (x) => x.r2.saveB.getAttribute("title") || "", run: (x) => { x.r2.saveB.dataset.nl2Toggled = "1"; x.r2.saveB.click(); NL._kick(); } },
+                                { k: "del", label: "Delete", cls: "nl2-t-b-bad", show: (x) => !!x.r2.delB, tip: (x) => x.r2.delB.getAttribute("title") || "", run: (x) => { x.r2.delB.click(); NL._kick(); } }
+                            ] } });
+                }
+                const unread = rows.filter((x) => x.unread).length;
+                box._n.textContent = rows.length + " report" + (rows.length === 1 ? "" : "s") + (unread ? " \u00B7 " + unread + " unread" : "");
+                const lostSum = (() => { const m = new Map(); for (const x of shown)
+                    for (const l of x.lost) {
+                        const mm = /^([\d,]+)\s+(.*)$/.exec(l);
+                        if (mm)
+                            m.set(mm[2], (m.get(mm[2]) || 0) + num(mm[1].replace(/,/g, "")));
+                    } return [...m].map(([k, n]) => fmt(n) + " " + k); })();
+                const tot = shown.length > 1 ? { label: "Total", vals: Object.assign({}, Object.fromEntries(base.map((k) => ["l." + k, fmt(shown.reduce((s2, x) => s2 + ((x.loot.find((y) => y.k === k) || {}).n || 0), 0))])), anyRare ? { rare: rareCell(sumMaps(shown.map(rareOf))) } : {}, { art: artTxt(shown.reduce((s2, x) => s2 + x.art, 0)), lost: lostSum.length ? NL.h("span", { class: "nl2-t-bad" }, lostSum.join(", ")) : "" }) } : null;
+                box._t.update([{ id: "xrep", label: "Expedition Reports (" + shown.length + ")", rows: shown.slice().sort((a, b) => (b.t || 0) - (a.t || 0) || a.i - b.i).map((x) => {
+                            const lv = (k) => (x.loot.find((y) => y.k === k) || {}).n || 0;
+                            return {
+                                key: "x" + (x.id != null ? x.id : "i" + x.i),
+                                r2: x,
+                                detail: () => detail(x),
+                                cls: x.unread ? "nl2-t-row-unread" : "",
+                                vals: Object.assign({ t: dateTxt(x.t), ev: x.ev || "\u2014", art: artTxt(x.art) }, Object.fromEntries(base.map((k) => ["l." + k, lv(k) ? fmt(lv(k)) : "\u2014"]))),
+                                sortVals: Object.assign({ t: x.t || 0, art: x.art, lost: x.lost.length, rare: rareOf(x).reduce((s2, y) => s2 + y.n, 0), note: x.gen ? 1 : 0, rw: x.rw.length ? 1 + ["common", "rare", "epic", "legendary"].indexOf(x.rw[0].rarity) : 0 }, Object.fromEntries(base.map((k) => ["l." + k, lv(k)]))),
+                                sig: { lost: x.lost.join(), rare: JSON.stringify(rareOf(x)), rw: JSON.stringify(x.rw), note: x.gen },
+                                tips: { t: fullUtc(x.t), ev: x.desc, lost: x.lost.join(", "), rw: x.rw.map((y) => [y.kind, y.name, cap1(y.rarity)].filter(Boolean).join(" \u00B7 ")).join("\n"), note: x.gen }
+                            };
+                        }) }], tot ? { total: tot } : {});
+            }
+            function off(pv, h4, sc) {
+                const b = sc.data.box;
+                if (b) {
+                    if (b._t) {
+                        b._t.destroy();
+                        b._t = null;
+                    }
+                    b.remove();
+                    sc.data.box = null;
+                }
+                for (const e of pv.querySelectorAll("[data-nl2-xpr-hide]"))
+                    e.removeAttribute("data-nl2-xpr-hide");
+                if (h4 && !(h4.nextElementSibling && h4.nextElementSibling.hasAttribute("data-nl2-xpr-cb"))) {
+                    const old = pv.querySelector("[data-nl2-xpr-cb]");
+                    if (old)
+                        old.remove();
+                    h4.after(sc.own(cbEl(false)));
+                }
+            }
+            NL.onFleetTab("Expeditions", ".patrol-v2", (pv, sc) => {
+                const list = pv.querySelector(SEL.list);
+                const h4 = list ? [...pv.querySelectorAll("h4")].find((h) => /expedition reports/i.test(txt(h))) || null : null;
+                if (!list) {
+                    off(pv, null, sc);
+                    return;
+                }
+                if (!ON()) {
+                    off(pv, h4, sc);
+                    return;
+                }
+                const cb = pv.querySelector(":scope > [data-nl2-xpr-cb], h4 + [data-nl2-xpr-cb]");
+                if (cb)
+                    cb.remove();
+                paint(pv, list, h4, sc);
+            }, { name: "exp-reports" });
+        })();
+    }
+    {
+        NL.patReports = true;
+        (function () {
+            if (!NL.patReports)
+                return;
+            const SEL = { list: ".expedition-reports-list", card: ".expedition-report-card", save: ".report-save-btn", del: ".report-delete-btn" };
+            const ON = () => { try {
+                return localStorage.getItem("nl2.patTable." + NL.instance) !== "0";
+            }
+            catch (e) {
+                return true;
+            } };
+            NL.css("nl2-ptr", `
+    .patrol-v2[data-nl2-pt] [data-nl2-ptr-hide]{display:none!important}
+    .nl2-ptr{margin:0 0 14px}
+    .nl2-ptr-bar{display:flex;align-items:center;gap:10px;padding:8px 12px}
+    .nl2-ptr-bar strong{font:700 15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7)}
+    .nl2-ptr-bar .nl2-ptr-n{color:var(--nl2-dim,#8aa3c0);font:500 15px Rajdhani,"Exo 2",sans-serif;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .nl2-ptr-bar label{margin-left:auto;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+    .nl2-ptr-det{padding:6px 12px 10px 34px;font:400 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7);white-space:normal}
+    .nl2-ptr-det .nl2-ptr-fl{color:var(--nl2-dim,#8aa3c0);margin-bottom:4px}
+    .nl2-ptr-find{display:grid;grid-template-columns:150px 260px 200px 1fr;gap:2px 14px;padding:2px 0}
+    .nl2-ptr-find>b{font-weight:700}
+    .nl2-ptr-ic{display:inline-flex;gap:14px;flex-wrap:wrap;align-items:center}
+    .nl2-ptr-find>span:nth-child(3){font-variant-numeric:tabular-nums}
+  `);
+            const txt = (e) => ((e && e.textContent) || "").replace(/\s+/g, " ").trim();
+            const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+            const cap1 = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "");
+            const words = (k) => String(k || "").split("_").filter(Boolean).map(cap1).join(" ");
+            const RES = { ore: "Ore", silicates: "Silicates", hydrogen: "Hydrogen", alloys: "Alloys", cryo_ice: "Cryo-Ice", quantum_dust: "Quantum Dust", plasma_core: "Plasma Core", bio_extract: "Bio-Extract", dark_matter: "Dark Matter" };
+            const resName = (k) => RES[k] || words(k);
+            const DEPL = { fresh: "Untouched", thinned: "Thinned", depleted: "Depleted" };
+            const KIND = { wreck: "Ship wreck", scraps: "Scraps", valuable: "Valuable find", derelict: "Derelict", reactor: "Reactor breach", nothing: "Nothing found" };
+            const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
+            const propUp = (el, want, n) => { let f = fiber(el); for (let i = 0; i < (n || 6) && f; i++, f = f.return) {
+                const p = f.memoizedProps;
+                if (p && typeof p === "object" && p[want] != null)
+                    return p[want];
+            } return null; };
+            const lootList = (o) => Object.entries(o || {}).map(([k, n]) => ({ k, n: num(n) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+            const RICON = (k) => "/images/resources/" + k + ".webp";
+            const BASE4 = ["ore", "silicates", "hydrogen", "alloys"];
+            const lootCell = (l, sign) => (l.length ? NL.h("span", { class: "nl2-ptr-ic" }, ...l.map((y) => NL.table.iconNum(RICON(y.k), (sign || "") + NL.fmt(y.n), { tip: resName(y.k) }))) : "\u2014");
+            const rareCell = (l) => (l.length ? NL.table.rare(l.map((y) => ({ icon: RICON(y.k), v: y.n, name: resName(y.k) })), 3) : "\u2014");
+            const sumMaps = (ls) => { const m = {}; for (const l of ls)
+                for (const y of l)
+                    m[y.k] = (m[y.k] || 0) + y.n; return lootList(m); };
+            const sumOf = (v) => (v && typeof v === "object" ? Object.values(v).reduce((a, x) => a + num(x), 0) : num(v));
+            const outWord = (o) => (o === "attacker_won" ? "won" : o === "defender_won" ? "lost" : o === "draw" ? "draw" : words(o).toLowerCase());
+            const shipsTxt = (l) => (Array.isArray(l) ? l : []).filter((x) => num(x.quantity) > 0).map((x) => NL.fmt(num(x.quantity)) + " " + (x.name || words(x.key))).join(", ");
+            function reportMap(list) {
+                const c = NL.data && NL.data.get ? NL.data.get("patrolReports") : null;
+                const arr = (c && c.data && Array.isArray(c.data.reports) && c.data.reports) || propUp(list, "reports", 8) || [];
+                return new Map(arr.map((r) => [String(r.id), r]));
+            }
+            const idOf = (c, saveB) => { const v = saveB ? propUp(saveB, "reportId", 4) : null; if (v != null)
+                return String(v); const f = fiber(c); return f && f.key != null ? String(f.key) : null; };
+            function rowOf(c, i, recs, reps) {
+                const saveB = c.querySelector(SEL.save), delB = c.querySelector(SEL.del);
+                const r = reps.get(idOf(c, saveB)) || {}, cl = r.combatLog || {}, ev = Array.isArray(cl.patrolEvents) ? cl.patrolEvents : [];
+                const rec = recs.get(String(r.missionId)) || null;
+                const ships = rec && Array.isArray(rec.ships) ? rec.ships.slice().sort((a, b) => num(b.n) - num(a.n)).map((x) => NL.fmt(num(x.n)) + " " + words(x.key)).join(", ") : "";
+                const loot = lootList(r.loot), finds = ev.filter((e) => sumOf(e.loot) > 0).length;
+                const opened = ev.filter((e) => e.sealed && e.hackerOpened).length, shut = ev.filter((e) => e.sealed && !e.hackerOpened).length;
+                const a = cl.armada || null;
+                const pir = a ? [cap1(a.band), [a.tier, a.grade].filter(Boolean).join(" "), outWord(a.outcome) + (a.rounds != null ? " (" + a.rounds + " rounds" + (num(a.enemyDestroyed) ? ", " + NL.fmt(a.enemyDestroyed) + " destroyed" : "") + ")" : "")].filter(Boolean).join(" \u00B7 ") : "None";
+                const haulM = {};
+                if (cl.haulLost === true || (a && a.haulLost === true))
+                    for (const e of ev)
+                        for (const [k, v] of Object.entries(e.found || {})) {
+                            const d = num(v) - num((e.loot || {})[k]);
+                            if (d > 0)
+                                haulM[k] = (haulM[k] || 0) + d;
+                        }
+                const haulL = lootList(haulM), haul = haulL.reduce((s2, x) => s2 + x.n, 0);
+                const sl = Array.isArray(r.shipsLost) ? r.shipsLost : [];
+                const lost = sl.filter((x) => num(x.destroyed) > 0).map((x) => num(x.destroyed) + " " + words(x.key)), dmg = sl.filter((x) => num(x.damaged) > 0).map((x) => num(x.damaged) + " " + words(x.key));
+                const t = Date.parse(r.createdAt);
+                const saved = !!saveB && (saveB.classList.contains("saved") || saveB.getAttribute("aria-pressed") === "true" || (!!r.isSaved && !saveB.dataset.nl2Toggled));
+                return { c, i, r, id: r.id, t, planet: rec ? rec.sourcePlanetName || "" : "", ships, cov: cap1(cl.coverage), hours: num(cl.durationHours || r.durationHours) || null, depl: DEPL[cl.depletion] || cap1(cl.depletion), finds, events: ev.length, ev, loot, haulL, lootN: loot.reduce((s, x) => s + x.n, 0), hack: [opened ? opened + " opened" : "", shut ? shut + " still sealed" : ""].filter(Boolean).join(", "), opened, a, pir, haul, lost, dmg, saveB, delB, saved, flav: r.eventDescription || txt(c.querySelector(".expedition-report-desc")) };
+            }
+            function detail(x) {
+                const lines = x.ev.map((e) => {
+                    if (!e.kind)
+                        return NL.h("div", { class: "nl2-ptr-find" }, NL.h("b", null, e.title || words(e.type) || "Event"), NL.h("span", null, ""), NL.h("span", null, lootCell(lootList(e.loot), "+")), NL.h("span", null, e.description || ""));
+                    const what = e.kind === "derelict" && e.ship ? shipsTxt([e.ship]) + " recovered" : e.kind === "reactor" && e.destroyed ? "Destroyed " + shipsTxt(e.destroyed)
+                        : [e.hull ? words(e.hull) + " hull" : "", e.condition ? words(e.condition).toLowerCase() : ""].filter(Boolean).join(" \u00B7 ");
+                    const note = [e.sealed ? (e.hackerOpened ? "Sealed hold: a hacker cracked it" : "Sealed hold: still locked") : "", e.cargoLimited ? "Holds full: " + NL.fmt(sumOf(e.loot)) + " of " + NL.fmt(sumOf(e.found)) + " taken" : ""].filter(Boolean).join(" \u00B7 ");
+                    return NL.h("div", { class: "nl2-ptr-find" }, NL.h("b", null, KIND[e.kind] || words(e.kind)), NL.h("span", null, what || "\u2014"), NL.h("span", null, lootCell(lootList(e.loot), "+")), NL.h("span", null, note));
+                });
+                if (x.a)
+                    lines.push(NL.h("div", { class: "nl2-ptr-find" }, NL.h("b", null, "Pirates"), NL.h("span", null, x.pir), NL.h("span", null, x.haul ? lootCell(x.haulL, "\u2212") : "\u2014"), NL.h("span", null, [x.haul ? "Haul taken" : "", x.lost.length ? "Lost " + x.lost.join(", ") : ""].filter(Boolean).join(" \u00B7 "))));
+                return NL.h("div", { class: "nl2-ptr-det" }, x.flav ? NL.h("div", { class: "nl2-ptr-fl" }, x.flav) : null, ...lines);
+            }
+            const dateTxt = (t) => { if (!Number.isFinite(t))
+                return "\u2014"; const d = new Date(t), p2 = (n) => String(n).padStart(2, "0"); return d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()); };
+            const fullUtc = (t) => (Number.isFinite(t) ? new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "");
+            let savedOnly = false;
+            function paint(pv, list, sc) {
+                const cards = [...list.querySelectorAll(SEL.card)];
+                const recs = new Map((NL.salvageLog ? NL.salvageLog() : []).map((x) => [String(x.id), x]));
+                const reps = reportMap(list), rows = cards.map((c, i) => rowOf(c, i, recs, reps));
+                let box = sc.data.box;
+                if (!box) {
+                    const nb = box = sc.data.box = sc.own(NL.h("div", { class: "nl2-ptr nl2-pt-panel" }));
+                    sc.onLeave(() => { if (nb._t) {
+                        nb._t.destroy();
+                        nb._t = null;
+                    } });
+                }
+                if (box.nextElementSibling !== list)
+                    list.parentNode.insertBefore(box, list);
+                if (!list.hasAttribute("data-nl2-ptr-hide"))
+                    sc.mark(list, "data-nl2-ptr-hide");
+                const h4 = list.previousElementSibling && list.previousElementSibling.closest("h4") === list.previousElementSibling ? list.previousElementSibling : pv.querySelector(":scope h4");
+                if (h4 && /patrol reports/i.test(txt(h4)) && !h4.hasAttribute("data-nl2-ptr-hide"))
+                    sc.mark(h4, "data-nl2-ptr-hide");
+                const shown = savedOnly ? rows.filter((x) => x.saved) : rows;
+                const base = BASE4.filter((k) => shown.some((x) => x.loot.some((y) => y.k === k))), rareOf = (x) => x.loot.filter((y) => !BASE4.includes(y.k));
+                const anyRare = shown.some((x) => rareOf(x).length), colSig = base.join() + "|" + anyRare;
+                const sig = JSON.stringify([savedOnly, colSig, rows.map((x) => [x.id, x.saved, x.planet, x.ships, x.loot, x.hack, x.pir, x.events, x.haulL])]);
+                if (box.dataset.sig === sig)
+                    return;
+                box.dataset.sig = sig;
+                if (!box._bar) {
+                    const chk = NL.h("input", { type: "checkbox" });
+                    chk.checked = savedOnly;
+                    chk.addEventListener("change", () => { savedOnly = chk.checked; delete box.dataset.sig; const pv2 = box.closest(".patrol-v2"), l2 = pv2 && pv2.querySelector(SEL.list); if (l2 && sc.active())
+                        paint(pv2, l2, sc); });
+                    box._n = NL.h("span", { class: "nl2-ptr-n" });
+                    box._host = NL.h("div");
+                    box._bar = NL.h("div", { class: "nl2-ptr-bar" }, NL.h("strong", null, "Patrol Reports"), box._n, NL.h("label", null, chk, "Saved only"));
+                    box.replaceChildren(box._bar, box._host);
+                }
+                if (box._t && box._cs !== colSig) {
+                    box._t.destroy();
+                    box._t = null;
+                    box._host.replaceChildren();
+                }
+                if (!box._t) {
+                    box._cs = colSig;
+                    box._t = NL.table.mount(box._host, { id: "ptrep", cols: [
+                            { k: "x", l: "", w: 28, expand: true },
+                            { k: "t", l: "Date (UTC)", w: 104 },
+                            { k: "planet", l: "Planet", w: 90 },
+                            { k: "ships", l: "Ships", w: "flex" },
+                            { k: "cov", l: "Coverage", w: 80 },
+                            { k: "hours", l: "Hours", w: 56 },
+                            { k: "depl", l: "Systems", w: 86 },
+                            { k: "finds", l: "Finds", w: 64 },
+                            ...base.map((k) => ({ k: "l." + k, l: "", w: 86, icon: RICON(k), tip: resName(k) })),
+                            ...(anyRare ? [{ k: "rare", l: "Rare", w: 170, cell: (x) => rareCell(rareOf(x.r2)) }] : []),
+                            { k: "hack", l: "Hacker", w: 90 },
+                            { k: "pir", l: "Pirates", w: 200 },
+                            { k: "haul", l: "Haul lost", w: 100, cell: (x) => lootCell(x.r2.haulL) },
+                            { k: "lost", l: "Lost / damaged", w: 140, cell: (x) => (x.r2.lost.length || x.r2.dmg.length ? NL.h("span", null, x.r2.lost.length ? NL.h("span", { class: "nl2-t-bad" }, x.r2.lost.join(", ")) : null, x.r2.lost.length && x.r2.dmg.length ? " \u00B7 " : "", x.r2.dmg.length ? NL.h("span", { class: "nl2-t-warn" }, x.r2.dmg.join(", ")) : null) : "\u2014") }
+                        ], actions: { w: 90, list: [
+                                { k: "save", label: (x) => (x.r2.saved ? "Saved" : "Save"), cls: "nl2-t-b-info", show: (x) => !!x.r2.saveB, tip: (x) => x.r2.saveB.getAttribute("title") || "", run: (x) => { x.r2.saveB.dataset.nl2Toggled = "1"; x.r2.saveB.click(); NL._kick(); } },
+                                { k: "del", label: "Delete", cls: "nl2-t-b-bad", show: (x) => !!x.r2.delB, tip: (x) => x.r2.delB.getAttribute("title") || "", run: (x) => { x.r2.delB.click(); NL._kick(); } }
+                            ] } });
+                }
+                const allLoot = sumMaps(shown.map((x) => x.loot)).sort((a, b) => (BASE4.includes(b.k) - BASE4.includes(a.k)) || (BASE4.indexOf(a.k) - BASE4.indexOf(b.k)) || (b.n - a.n));
+                box._n.replaceChildren(rows.length + " report" + (rows.length === 1 ? "" : "s") + (allLoot.length ? " \u00B7 Loot" : ""), ...(allLoot.length ? [lootCell(allLoot)] : []));
+                const tot = shown.length > 1 ? { label: "Total", vals: Object.assign({ finds: shown.reduce((s2, x) => s2 + x.finds, 0) + " of " + shown.reduce((s2, x) => s2 + x.events, 0) }, Object.fromEntries(base.map((k) => ["l." + k, NL.fmt(shown.reduce((s2, x) => s2 + ((x.loot.find((y) => y.k === k) || {}).n || 0), 0))])), anyRare ? { rare: rareCell(sumMaps(shown.map(rareOf))) } : {}, { haul: lootCell(sumMaps(shown.map((x) => x.haulL))) }) } : null;
+                box._t.update([{ id: "rep", label: "Patrol Reports (" + shown.length + ")", rows: shown.slice().sort((a, b) => (b.t || 0) - (a.t || 0) || a.i - b.i).map((x) => {
+                            const lv = (k) => (x.loot.find((y) => y.k === k) || {}).n || 0;
+                            return {
+                                key: "p" + (x.id != null ? x.id : "i" + x.i),
+                                r2: x,
+                                detail: () => detail(x),
+                                vals: Object.assign({ t: dateTxt(x.t), planet: x.planet || "\u2014", ships: x.ships || "\u2014", cov: x.cov || "\u2014", hours: x.hours || "\u2014", depl: x.depl || "\u2014", finds: x.finds + " of " + x.events, hack: x.hack || "\u2014", pir: x.pir }, Object.fromEntries(base.map((k) => ["l." + k, lv(k) ? NL.fmt(lv(k)) : "\u2014"]))),
+                                sortVals: Object.assign({ t: x.t || 0, hours: x.hours || 0, finds: x.finds, haul: x.haul, lost: x.lost.length + x.dmg.length, rare: rareOf(x).reduce((s2, y) => s2 + y.n, 0) }, Object.fromEntries(base.map((k) => ["l." + k, lv(k)]))),
+                                sig: { lost: x.lost.join() + "|" + x.dmg.join(), rare: JSON.stringify(rareOf(x)), haul: JSON.stringify(x.haulL) },
+                                tips: { t: fullUtc(x.t), ships: x.ships, pir: x.a ? x.pir : "" }
+                            };
+                        }) }], tot ? { total: tot } : {});
+            }
+            function off(pv, sc) {
+                const b = sc.data.box;
+                if (b) {
+                    if (b._t) {
+                        b._t.destroy();
+                        b._t = null;
+                    }
+                    b.remove();
+                    sc.data.box = null;
+                }
+                for (const e of pv.querySelectorAll("[data-nl2-ptr-hide]"))
+                    e.removeAttribute("data-nl2-ptr-hide");
+            }
+            NL.onFleetTab("Patrol", ".patrol-v2", (pv, sc) => {
+                const list = pv.querySelector(SEL.list);
+                if (!list || !ON()) {
+                    off(pv, sc);
+                    return;
+                }
+                paint(pv, list, sc);
+            }, { name: "reports" });
         })();
     }
     {
