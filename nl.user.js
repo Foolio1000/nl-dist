@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.208
+// @version      0.5.209
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.208", features: [] };
+    const NL = window.__nl2 = { version: "0.5.209", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -32232,7 +32232,13 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-fdb-empty{color:#5f7a94;font:500 14px Rajdhani,sans-serif;padding:6px 8px}
     `);
                 const RES = [["ore", "Ore"], ["silicates", "Silicates"], ["hydrogen", "Hydrogen"], ["alloys", "Alloys"], ["cryo_ice", "Cryo-Ice"], ["quantum_dust", "Quantum Dust"], ["plasma_core", "Plasma Core"], ["bio_extract", "Bio-Extract"], ["dark_matter", "Dark Matter"]];
+                const RICON = (k) => "/images/resources/" + k + ".webp";
                 const ACTIVE = ["outbound", "collecting", "in_combat"];
+                NL.fdbRare = true;
+                const BASE4 = ["ore", "silicates", "hydrogen", "alloys"];
+                const isRare = (k) => NL.fdbRare !== false && !BASE4.includes(k);
+                const rareOf = (res) => RES.filter(([k]) => isRare(k) && num(res[k]) > 0).map(([k, n]) => ({ k, n, v: num(res[k]) })).sort((a, b) => b.v - a.v);
+                const rareCell = (list) => (list.length ? NL.table.rare(list.map((y) => ({ icon: RICON(y.k), v: y.v, name: y.n })), 3) : "\u2014");
                 const clicked = new Map(), CLICK_MS = 90000;
                 const undoOnCancel = (id, opened) => {
                     const k = String(id), at = clicked.get(k), sent = () => !!(NL.pve.launched && (NL.pve.launched("deb", id) || NL.pve.launched("deb", +id)));
@@ -32400,10 +32406,11 @@ nxtSnap | 92_gl_task_data | retired
                 NL.watch(".fleet-page .fleet-command-navigation", () => badge());
                 setInterval(() => { if (document.querySelector(".fleet-page"))
                     badge(); }, 15000);
-                const RICON = (k) => "/images/resources/" + k + ".webp";
                 const DCLS = { "nl2-fdb-g": "nl2-t-ok", "nl2-fdb-y": "nl2-t-warn", "nl2-fdb-r": "nl2-t-bad" };
                 function sharedDraw(box, bar, rows, shown, one) {
-                    const anyOut = rows.some((r) => r.busy) || !!(NL.debEstTimes && NL.pve.debEst), colSig = shown.map((x) => x[0]).join() + "|" + anyOut;
+                    const anyRare = shown.some(([k]) => isRare(k));
+                    shown = shown.filter(([k]) => !isRare(k));
+                    const anyOut = rows.some((r) => r.busy) || !!(NL.debEstTimes && NL.pve.debEst), colSig = shown.map((x) => x[0]).join() + "|" + anyOut + "|" + anyRare;
                     const cdSpan = (x, n, label) => {
                         if (!x || !(x.t > Date.now()))
                             return "\u2014";
@@ -32432,6 +32439,7 @@ nxtSnap | 92_gl_task_data | retired
                                 { k: "dist", l: "Distance", w: 100 },
                                 { k: "exp", l: "Expires", w: 100, cell: (x) => (x.r.exp != null ? NL.h("span", { "data-cd": String(x.r.exp), [TIP]: "Expires " + NL.clock(x.r.exp) }, cd(x.r.exp)) : "\u2014") },
                                 ...shown.map(([k, n]) => ({ k: "l." + k, l: "", w: 100, icon: RICON(k), tip: n })),
+                                ...(anyRare ? [{ k: "rare", l: "Rare", w: 200, cell: (x) => rareCell(rareOf(x.r.res)) }] : []),
                                 { k: "tot", l: "Total", w: "flex" },
                                 ...(anyOut ? [{ k: "ph", l: "Phase time", w: 110, cell: (x) => (x.tr ? cdSpan(x.tr.ph, x.tr.n, x.tr.ph ? x.tr.ph.what : "") : x.ee ? estSpan(x.ee, "ph") : x.r.kind === "deb" && !x.r.busy && NL.debEstTimes && NL.pve.debEst ? "\u2026" : "") }, { k: "trip", l: "Trip time", w: 110, cell: (x) => (x.tr ? cdSpan(x.tr.home, x.tr.n, x.tr.n > 1 ? "Last fleet home at" : "Home at") : x.ee ? estSpan(x.ee, "trip") : x.r.kind === "deb" && !x.r.busy && NL.debEstTimes && NL.pve.debEst ? "\u2026" : "") }] : [])
                             ], actions: { w: 110, list: [
@@ -32475,6 +32483,11 @@ nxtSnap | 92_gl_task_data | retired
                             vals["l." + k] = num(r.res[k]) > 0 ? fmtN(r.res[k]) : "\u2014";
                             sortVals["l." + k] = num(r.res[k]);
                         }
+                        if (anyRare) {
+                            const rl = rareOf(r.res);
+                            sortVals.rare = rl.reduce((a, y) => a + y.v, 0);
+                            vals.rare = rl.map((y) => y.k + y.v).join();
+                        }
                         const tr = r.busy ? trip(r) : null, ee = !r.busy && r.kind === "deb" && NL.debEstTimes && NL.pve.debEst ? NL.pve.debEst(r.o) : null;
                         if (tr) {
                             sortVals.ph = tr.ph ? tr.ph.t : Infinity;
@@ -32488,7 +32501,13 @@ nxtSnap | 92_gl_task_data | retired
                     };
                     const sub = (list) => { if (list.length < 2)
                         return null; const v = { tot: fmtN(list.reduce((a, r) => a + total(r.res), 0)) }; for (const [k] of shown)
-                        v["l." + k] = fmtN(list.reduce((a, r) => a + num(r.res[k]), 0)); return { label: "Total", vals: v }; };
+                        v["l." + k] = fmtN(list.reduce((a, r) => a + num(r.res[k]), 0)); if (anyRare) {
+                        const m = {};
+                        for (const r of list)
+                            for (const y of rareOf(r.res))
+                                m[y.k] = m[y.k] ? { ...m[y.k], v: m[y.k].v + y.v } : { ...y };
+                        v.rare = rareCell(Object.values(m).sort((a, b) => b.v - a.v));
+                    } return { label: "Total", vals: v }; };
                     const todo = rows.filter((r) => !r.busy), out = rows.filter((r) => r.busy);
                     box._t.update([{ id: "todo", label: "To collect", rows: todo.map(rowOf), total: sub(todo) }, { id: "out", label: "Fleets on the way", rows: out.map(rowOf), total: sub(out) }].filter((x) => x.rows.length));
                 }
@@ -42676,6 +42695,7 @@ nxtSnap | 92_gl_task_data | retired
         (function () {
             const W = (ms) => new Promise((r) => setTimeout(r, ms));
             const LOAD_MS = window.__nxsTestGap != null ? 3000 : 30000;
+            const SETTLE_MS = window.__nxsTestGap != null ? 500 : 6000;
             const txt = (e) => ((e && e.textContent) || "").replace(/\s+/g, " ").trim();
             const btnOf = (root, re) => [...root.querySelectorAll("button")].find((b) => re.test(txt(b)));
             async function until(fn, ms) {
@@ -42744,7 +42764,7 @@ nxtSnap | 92_gl_task_data | retired
                 it.click();
                 if (!(await until(() => onPlanet(doc, name), 5000)))
                     return false;
-                await until(() => [...doc.querySelectorAll(".patrol-v2-ship")].map(txt).join("|") !== was, 2500);
+                await until(() => [...doc.querySelectorAll(".patrol-v2-ship")].map(txt).join("|") !== was, SETTLE_MS);
                 return true;
             }
             async function pick(doc, name) {
@@ -42902,6 +42922,8 @@ nxtSnap | 92_gl_task_data | retired
                 const words = (k) => String(k || "").split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
                 const want = q.ships.filter((x) => x && (x.name || x.key) && x.n > 0).map((x) => ({ names: [x.name, words(x.key)].filter(Boolean), n: x.n }));
                 const hit = (r, w) => w.names.some((k) => new RegExp("^" + reEsc(k) + "\\s*\\d", "i").test(txt(r)));
+                await until(() => want.every((w) => [...doc.querySelectorAll(".patrol-v2-ship")].some((r) => hit(r, w))), 3000);
+                const sig = () => [...doc.querySelectorAll(".patrol-v2-cap-row, .patrol-v2-stat, .mining-escort-warning")].map(txt).join("|"), before = sig();
                 for (const r of doc.querySelectorAll(".patrol-v2-ship")) {
                     const inp = r.querySelector("input[type=number]");
                     if (!inp)
@@ -42918,6 +42940,9 @@ nxtSnap | 92_gl_task_data | retired
                 if (want.length)
                     return fail("The game's patrol form doesn't list " + want[0].names[0] + " on " + on + ".");
                 await W(150);
+                await until(() => sig() !== before, SETTLE_MS);
+                await until(() => { const o = readOut(doc); return o.cargo || o.esc; }, SETTLE_MS);
+                await W(300);
                 const out = readOut(doc);
                 return out.cargo || out.esc ? out : fail("The game's patrol form gave no rating for this fleet.");
             }
@@ -46217,7 +46242,8 @@ nxtSnap | 92_gl_task_data | retired
                                     console.warn("[pve] onKeep", e3);
                                 }
                             } } } : {}),
-                        ready: (h) => { api = h; },
+                        ready: (h) => { api = h; if (INL && h && typeof h.reEstimate === "function")
+                            setTimeout(() => h.reEstimate(), 0); },
                     };
                     const r = await NL.fleet.open(o);
                     if (!INL && (S.modal === ph || (ov && S.modal === ov))) {
@@ -54137,15 +54163,16 @@ nxtSnap | 92_gl_task_data | retired
                 return;
             const KEY = "nl2.patTable." + NL.instance;
             const isOn = () => { try {
-                return localStorage.getItem(KEY) === "1";
+                return localStorage.getItem(KEY) !== "0";
             }
             catch (e) {
-                return false;
+                return true;
             } };
             const setOn = (v) => NL.storeSet(KEY, v ? "1" : "0");
             let memOn = null;
             const on = () => (memOn != null ? memOn : isOn());
             NL.css("nl2-pt", `
+    body:has(.patrol-v2[data-nl2-pt]) .nl2-fpvr[data-nl2-fpvr="pat"]{display:none!important}      
     .patrol-v2[data-nl2-pt]>.expedition-active,.patrol-v2[data-nl2-pt]>.patrol-v2-capbar,.patrol-v2[data-nl2-pt]>.patrol-v2-section-head,.patrol-v2[data-nl2-pt]>.patrol-v2-split{display:none!important}
     .nl2-pt-cb{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font:600 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7);cursor:pointer;white-space:nowrap}
     .patrol-v2-capbar .nl2-pt-cb{order:99}

@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.209 · Dec 5, 2026
+
+**⛏️ Salvage Patrol**
+- The Patrol tab's Table view is now on by default, and while it's on, it hides the Launch Patrol bar (FL-695)
+
+**🐛 Fixes**
+- The Salvage Patrol dialog no longer shows empty Cargo, depletion and escort fields. The game now works these out a second or two after a fuel check, so the dialog waits for them to settle before reading (FL-696)
+- The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. Ore, silicates, hydrogen and alloys keep their own columns, and every other resource shares one Rare column, as on Pirates (FL-697)
+
 ## v0.5.208 · Dec 5, 2026
 
 **🚀 Fleet dialogs**
@@ -173,18 +182,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🎨 Templates**
 - In the template editor, each ship's box sits right beside its name, so you can't type into the wrong ship. The box you're typing in is highlighted, and filled boxes show their number in bold (FL-657)
-
-## v0.5.189 · Nov 30, 2026
-
-**🚀 Fleet templates**
-- Templates round 2: more editing on the Fleet > Templates tab, with a red Cancel (FL-655)
-
-**🛰 Salvage**
-- The salvage dialog now uses the shared fleet dialog, with the same estimate and send as before (FL-594)
-
-**🎨 Look and feel**
-- Planet name links in dialogs use the text colour everywhere, never the browser's dark blue (GL-518)
-
-**🔧 Under the hood**
-- The shared fleet dialog code is split into two files, with no change in behaviour (FL-590)
-- Block-images mode adds its stylesheet before the page can start loading game art (GL-505 follow-up)

@@ -1,5 +1,20 @@
 # Release notes archive
 
+## v0.5.189 · Nov 30, 2026
+
+**🚀 Fleet templates**
+- Templates round 2: more editing on the Fleet > Templates tab, with a red Cancel (FL-655)
+
+**🛰 Salvage**
+- The salvage dialog now uses the shared fleet dialog, with the same estimate and send as before (FL-594)
+
+**🎨 Look and feel**
+- Planet name links in dialogs use the text colour everywhere, never the browser's dark blue (GL-518)
+
+**🔧 Under the hood**
+- The shared fleet dialog code is split into two files, with no change in behaviour (FL-590)
+- Block-images mode adds its stylesheet before the page can start loading game art (GL-505 follow-up)
+
 ## v0.5.188 · Nov 30, 2026
 
 **🚀 Fleet templates**
