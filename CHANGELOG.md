@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.210 · Dec 5, 2026
+
+**↩️ Rollback**
+- This release puts back v0.5.208's code. The v0.5.209 Patrol and Debris changes made the Patrol tab use far too much CPU and network, and showed the Patrol table on the Expeditions tab, so they're withdrawn until they're fixed (FL-695, FL-696, FL-697)
+
 ## v0.5.209 · Dec 5, 2026
 
 **⛏️ Salvage Patrol**
@@ -174,11 +179,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🌙 Moons**
 - In moon Buildings Table View, a building the game doesn't allow on that moon type shows "Not available on … moons" as a grey bar, like Max Level, with no buttons (MO-081)
-
-## v0.5.190 · Nov 30, 2026
-
-**🚀 Fleet dialogs**
-- The Carrier hangars box follows the ships you pick to launch. It only shows when you pick Carriers along with Fighters, Bombers or Assault Shuttles, and each wing row only appears for ships you picked (FL-656)
-
-**🎨 Templates**
-- In the template editor, each ship's box sits right beside its name, so you can't type into the wrong ship. The box you're typing in is highlighted, and filled boxes show their number in bold (FL-657)

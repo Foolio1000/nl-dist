@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.190 · Nov 30, 2026
+
+**🚀 Fleet dialogs**
+- The Carrier hangars box follows the ships you pick to launch. It only shows when you pick Carriers along with Fighters, Bombers or Assault Shuttles, and each wing row only appears for ships you picked (FL-656)
+
+**🎨 Templates**
+- In the template editor, each ship's box sits right beside its name, so you can't type into the wrong ship. The box you're typing in is highlighted, and filled boxes show their number in bold (FL-657)
+
 ## v0.5.189 · Nov 30, 2026
 
 **🚀 Fleet templates**
