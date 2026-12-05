@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.208 · Dec 5, 2026
+
+**🚀 Fleet dialogs**
+- Every fleet dialog now shows the Fleet Slots strip right under its title, so you can see free slots before you launch. Dialogs that had a "Fleet slots" line in their summary lose it in favour of the strip. Salvage Patrol, which doesn't use a slot, shows none (FL-693)
+
 ## v0.5.207 · Dec 4, 2026
 
 **⛏️ Salvage Patrol**
@@ -183,16 +188,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **🔧 Under the hood**
 - The shared fleet dialog code is split into two files, with no change in behaviour (FL-590)
 - Block-images mode adds its stylesheet before the page can start loading game art (GL-505 follow-up)
-
-## v0.5.188 · Nov 30, 2026
-
-**🚀 Fleet templates**
-- New Fleet > Templates tab: save fleets as named templates and manage them in one place. Your old templates carry over (FL-652, FL-653)
-- PVE launch dialogs and the Mining dialog pick from the same named templates instead of Template A/B and Copy (FL-654)
-
-**🐛 Fixes**
-- The countdown bar on the game's spy and salvage dialogs only shows once the game names the target, so it never guesses from the dialog's text (FL-592)
-- When the fuel room trims a collection's hydrogen cargo, the transports are fitted again to what's actually carried, so you no longer send one too many (FL-593)
-
-**🎨 Look and feel**
-- Fleet tab tables drop the alternating row stripes and highlight the row under your mouse instead (FL-650)

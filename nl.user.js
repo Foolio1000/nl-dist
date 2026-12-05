@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.207
+// @version      0.5.208
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.207", features: [] };
+    const NL = window.__nl2 = { version: "0.5.208", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1721,6 +1721,7 @@ nxtSnap | 92_gl_task_data | retired
     NL.fleetInline = true;
     NL.css("fl-inline", `.nl2-fleet-inl{display:block}.nl2-fleet-inl>.nl2-fleet{width:100%;max-height:none;box-shadow:none}
 .nl2-fleet-inl .nl2-fleet-x,.nl2-fleet-inl .nl2-fleet-foot .nl2-sec{display:none}`);
+    NL.fleetSlotStrip = true;
     NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
     NL.fleet = (() => {
         const tpls = NL.store("fleet.tpl.");
@@ -2873,7 +2874,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (NL.fleetCombat && o.cp)
                         body.append(row("Fleet CP", NL.h("span", { class: "nl2-fleet-v nl2-fleet-ro", "data-nl2-cp": "" })));
                     const sumRows = (NL.fleetCombat && o.summary) || (wantEst && o.summary !== false);
-                    if (!sumRows && !(NL.fleetCombat && o.noSlots) && NL.enabled("gl-fleetslots")) {
+                    if ((NL.fleetSlotStrip ? !o.noSlots : !sumRows && !(NL.fleetCombat && o.noSlots)) && NL.enabled("gl-fleetslots")) {
                         body.append(row("Fleet slots", NL.h("span", { class: "nl2-fleet-v nl2-fleet-ro nl2-fslots-v" }, (NL.fleetSlotsText && NL.fleetSlotsText()) || "\u2014")));
                     }
                     if (NL.fleetAtkBar && o.attackBar && NL.atkCountdown) {
@@ -2891,7 +2892,7 @@ nxtSnap | 92_gl_task_data | retired
                         body.append(NL.h("div", { class: "nl2-fleet-eta nl2-fleet-above" }));
                     if (sumRows) {
                         const g = NL.h("div", { class: "nl2-fleet-sum", "data-nl2-sum": "" });
-                        const lab = (NL.fleetInline && Array.isArray(o.sumKeys) ? o.sumKeys : ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"]).filter((k) => !(k === "Fleet slots" && o.noSlots));
+                        const lab = (NL.fleetInline && Array.isArray(o.sumKeys) ? o.sumKeys : ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"]).filter((k) => !(k === "Fleet slots" && (o.noSlots || NL.fleetSlotStrip)));
                         const keyK = (k) => (k === "Hydrogen" || k === "Travel" || k === "Trip Time");
                         for (const k of lab)
                             g.append(NL.h("span", keyK(k) ? { class: "nl2-fleet-keyk" } : null, k), NL.h("span", { "data-k": k }, "\u2014"));
