@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.193 · Dec 3, 2026
+
+**🔧 Under the hood**
+- Fleet dialogs drop 30 old on/off switches that have been on since 22 Nov or earlier, along with the old code behind them. Nothing changes in how the dialogs work (FL-591, FL-668)
+
 ## v0.5.192 · Dec 2, 2026
 
 **🌌 Galaxy**

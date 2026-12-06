@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.212
+// @version      0.5.213
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.212", features: [] };
+    const NL = window.__nl2 = { version: "0.5.213", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -32959,6 +32959,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl567 = true;
         NL.fl585 = true;
         NL.fl587 = true;
+        NL.fl705 = true;
         NL.fl568 = true;
         NL.feature({
             id: "fl-genesis",
@@ -33184,6 +33185,33 @@ nxtSnap | 92_gl_task_data | retired
                         : "No finished run with this template yet.");
                 const ctrPill = (c) => NL.h("span", { class: "nl2-t-pill " + (c.state === "proven" ? "nl2-t-pill-ok" : "nl2-t-pill-orange"), [TIP]: ctrTip(c) }, c.name);
                 const cdSpan = (t, tip) => (t == null ? "\u2014" : NL.h("span", { "data-cd": String(t), [TIP]: tip + " " + NL.clock(t) }, cd(t)));
+                const typePill = (x) => NL.h("span", { class: "nl2-t-pill " + (x.core ? "nl2-t-pill-purple" : "nl2-t-pill-teal") }, x.vals.type);
+                const CORE_GAR = "Guard 40 Heavy Drones \u00B7 Core + 17 Wardens";
+                function coreStage(run) {
+                    const now = Date.now(), at = (k) => ts(run[k]);
+                    if (at("windowEndsAt") && at("windowEndsAt") > now && !at("strikeAt"))
+                        return { text: "Your decision", t: at("windowEndsAt"), tip: "Decide by", cls: "nl2-t-warn" };
+                    if (at("arrivesAt") && at("arrivesAt") > now)
+                        return { text: "En route", t: at("arrivesAt"), tip: "Arrives" };
+                    if (at("guardAt") && at("guardAt") > now)
+                        return { text: "At the perimeter", t: at("guardAt"), tip: "Guard fight" };
+                    if (at("strikeAt") && at("strikeAt") > now)
+                        return { text: "Core strike", t: at("strikeAt"), tip: "Strike" };
+                    return { text: run.phase ? cap1(run.phase) : "Run under way", t: null };
+                }
+                function coreActiveRow() {
+                    if (!NL.fl705 || !core || core.hasResearch === false)
+                        return null;
+                    const sg = core.signal && typeof core.signal === "object" ? core.signal : null, run = core.run && typeof core.run === "object" ? core.run : null;
+                    const exp = sg ? ts(sg.expiresAt) : null;
+                    const live = sg && (sg.status == null || sg.status === "active") && !(exp && exp <= Date.now());
+                    if (!live && !run)
+                        return null;
+                    const last = sg ? ts(sg.latestArrivalAt) : null;
+                    const st = run ? coreStage(run) : { text: last ? (last > Date.now() ? "Arrive by " + NL.clock(last) : "Too late to arrive") : "Signal found", t: null, cls: last && last <= Date.now() ? "nl2-t-warn" : "" };
+                    const sec = sg && (sg.sectorName || sg.sectorId != null) ? NL.sectorShort(sg.sectorName, sg.sectorId) || "\u2014" : "\u2014";
+                    return { key: "core:" + (sg ? sg.id : run.id), core: true, b: sg ? { sectorName: sg.sectorName } : {}, st, fadeT: exp, vals: { type: "Genesis Core", sector: sec, tun: "\u2014", mass: core.massLimit ? fmtN(core.massLimit) : "\u2014", gar: CORE_GAR }, sortVals: { fade: -Infinity, mass: num(core.massLimit) }, sig: { fade: String(exp), st: st.text + st.t + (st.cls || ""), gar: CORE_GAR } };
+                }
                 let ticking = null;
                 const tick = () => {
                     if (ticking)
@@ -33220,18 +33248,20 @@ nxtSnap | 92_gl_task_data | retired
                         const h1 = NL.h("div", { class: "nl2-fgen-sec" }), h2 = NL.h("div", { class: "nl2-fgen-sec" });
                         box.replaceChildren(NL.h("div"), h1, h2);
                         box._tb = NL.table.mount(h1, { id: "fl-genesis-bases", empty: "No Genesis bases found yet.", cols: [
-                                { k: "type", l: "Base type", w: 110, name: true },
+                                { k: "type", l: "Base type", w: NL.fl705 ? 130 : 110, name: true, ...(NL.fl705 ? { cell: typePill } : {}) },
                                 { k: "sector", l: "Sector", w: 130, cell: (x) => (NL.gl411 && x.b && x.b.sectorName && x.vals.sector !== x.b.sectorName ? NL.h("span", { [TIP]: NL.sectorFull(x.b.sectorName) }, x.vals.sector) : x.vals.sector) },
-                                { k: "fade", l: "Fades in", w: 100, cell: (x) => cdSpan(x.b && ts(x.b.deadlineAt), "Fades") },
+                                { k: "fade", l: "Fades in", w: 100, cell: (x) => cdSpan(x.core ? x.fadeT : x.b && ts(x.b.deadlineAt), "Fades") },
                                 { k: "tun", l: "Tunnels", w: NL.fl568 ? 200 : 130 },
                                 { k: "mass", l: "Mass limit", w: 100 },
                                 { k: "gar", l: "Garrison", w: "flex", wrap: true, cell: (x) => (x.ctr ? NL.h("span", null, ctrPill(x.ctr), " ", x.vals.gar) : x.vals.gar) },
-                                { k: "st", l: "Status", w: 160, cell: (x) => { const s = x.st; return s.t ? NL.h("span", null, s.text + " \u00B7 ", cdSpan(s.t, "Arrives")) : s.text; } },
+                                { k: "st", l: "Status", w: NL.fl705 ? 200 : 160, cell: (x) => { const s = x.st, c = s.cls ? { class: s.cls } : null; return s.t ? NL.h("span", c, s.text + " \u00B7 ", cdSpan(s.t, s.tip || "Arrives")) : c ? NL.h("span", c, s.text) : s.text; } },
                             ], actions: { w: 110, list: [
-                                    { k: "scout", label: "Scout", cls: "nl2-t-b-info", show: (x) => !x.b.garrisonRevealed, enabled: (x) => !x.b.scout && !x.b.attack, tip: (x) => (x.b.scout ? "Scouts are on the way" : "Scout the garrison"), run: (x) => NL.pve.openGenesis(x.b, "scout", { oneClick: true }) },
-                                    { k: "sim", label: "Simulate", cls: "nl2-t-b-info", show: (x) => !!x.b.garrisonRevealed, enabled: (x) => !!simBtn(tab, x.b.id), tip: () => "The game\u2019s Combat Simulator with this garrison (Rift zone)", run: (x) => { const b = simBtn(tab, x.b.id); if (b)
+                                    { k: "scout", label: "Scout", cls: "nl2-t-b-info", show: (x) => !x.core && !x.b.garrisonRevealed, enabled: (x) => !x.b.scout && !x.b.attack, tip: (x) => (x.b.scout ? "Scouts are on the way" : "Scout the garrison"), run: (x) => NL.pve.openGenesis(x.b, "scout", { oneClick: true }) },
+                                    { k: "sim", label: "Simulate", cls: "nl2-t-b-info", show: (x) => !x.core && !!x.b.garrisonRevealed, enabled: (x) => !!simBtn(tab, x.b.id), tip: () => "The game\u2019s Combat Simulator with this garrison (Rift zone)", run: (x) => { const b = simBtn(tab, x.b.id); if (b)
                                             b.click(); } },
-                                    { k: "atk", label: "Attack", cls: "nl2-t-b-bad", enabled: (x) => !x.b.attack, tip: (x) => (x.b.attack ? "An attack is on the way" : "Attack this base"), run: (x) => NL.pve.openGenesis(x.b, "attack") },
+                                    { k: "atk", label: "Attack", cls: "nl2-t-b-bad", show: (x) => !x.core, enabled: (x) => !x.b.attack, tip: (x) => (x.b.attack ? "An attack is on the way" : "Attack this base"), run: (x) => NL.pve.openGenesis(x.b, "attack") },
+                                    { k: "core", label: "Core card", cls: "nl2-t-b-info", show: (x) => !!x.core, enabled: () => !!tab.querySelector(".genesis-core"), tip: () => "The game\u2019s Genesis Core card, below", run: () => { const c = tab.querySelector(".genesis-core"); if (c)
+                                            c.scrollIntoView({ behavior: "smooth", block: "start" }); } },
                                 ] } });
                         box._tr = NL.table.mount(h2, { id: "fl-genesis-reports", empty: "No reports yet.", cols: [
                                 { k: "date", l: "Date", w: 130, cell: (x) => NL.h("span", { [TIP]: NL.clock(x.t) }, x.date) },
@@ -33261,6 +33291,9 @@ nxtSnap | 92_gl_task_data | retired
                         const ctr = NL.fl585 && NL.pve && NL.pve.genCounter ? NL.pve.genCounter(b.tier, b.variant) : null;
                         return { key: "b:" + b.id, b, st, ctr, vals: { type: type(b.tier, b.variant), sector: b.sectorName || b.sectorId != null ? NL.sectorShort(b.sectorName, b.sectorId) || "\u2014" : "\u2014", tun: sizes.length ? sizes.map(cap1).join(", ") : "\u2014", mass: b.massLimit ? fmtN(b.massLimit) : "\u2014", gar: g || (b.scout ? "Scouts on the way" : "Not scouted") }, sortVals: { fade: ts(b.deadlineAt) || Infinity, mass: num(b.massLimit) }, sig: { fade: String(b.deadlineAt), st: st.text + st.t, gar: g + (ctr ? "|" + ctrTip(ctr) : "") } };
                     });
+                    const cRow = coreActiveRow();
+                    if (cRow)
+                        bRows.unshift(cRow);
                     box._tb.update([{ id: "active", label: "Active", tone: "teal", count: bRows.length, rows: bRows }]);
                     const log = logOf(), un = seenGet();
                     const rRows = allReports().map((x) => {
@@ -33293,7 +33326,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const tbl = opt("table", true) !== false;
                     tab.toggleAttribute("data-nl2-gen", tbl);
-                    const sig = [goneCut(), tbl, data ? JSON.stringify([data.bases, (data.reports || []).length, (data.scoutReports || []).length]) : "", JSON.stringify((seenGet() || {}).ids || {}).length, (NL.genesisLog ? NL.genesisLog().length : 0), core ? JSON.stringify((core.history || []).map((h) => h && [h.id, h.outcome, h.guardReportId, h.strikeReportId])) : "", tab.querySelectorAll(".genesis-base-actions button").length].join("|");
+                    const sig = [goneCut(), tbl, data ? JSON.stringify([data.bases, (data.reports || []).length, (data.scoutReports || []).length]) : "", JSON.stringify((seenGet() || {}).ids || {}).length, (NL.genesisLog ? NL.genesisLog().length : 0), core ? JSON.stringify((core.history || []).map((h) => h && [h.id, h.outcome, h.guardReportId, h.strikeReportId])) + (NL.fl705 ? JSON.stringify([core.signal, core.run, core.massLimit]) : "") : "", tab.querySelectorAll(".genesis-base-actions button").length].join("|");
                     if (box.dataset.sig === sig && (!tbl || box._tb)) {
                         if (tbl)
                             tick();
@@ -55880,6 +55913,7 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
 .nl2-t-pill.nl2-t-pill-info{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}
 .nl2-t-pill.nl2-t-pill-purple{border-color:rgba(168,85,247,.55);background:rgba(168,85,247,.12);color:#c084fc}
 .nl2-t-pill.nl2-t-pill-indigo{border-color:rgba(129,140,248,.55);background:rgba(129,140,248,.12);color:#a5b4fc}
+.nl2-t-pill.nl2-t-pill-teal{border-color:rgba(45,212,191,.55);background:rgba(45,212,191,.12);color:#5eead4}
 `));
             const isZ = (v) => typeof v === "number" && Number.isFinite(v) && Math.round(v) === 0 && NL.zeroDash !== false;
             const txtOf = (v) => (v == null || v === "" || isZ(v) ? "\u2014" : typeof v === "number" ? (NL.fmt ? NL.fmt(v) : String(v)) : String(v));

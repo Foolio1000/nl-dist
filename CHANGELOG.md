@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.213 · Dec 6, 2026
+
+**🧬 Genesis**
+- Fleet > Genesis Active now opens with a Genesis Core row: a purple Core pill, how strong the signal is and the game's own "Arrive by" time, with a Core card button that scrolls to the game's card. Base rows get a teal pill, so the Core stands out at a glance (FL-705)
+
 ## v0.5.212 · Dec 5, 2026
 
 **📊 Tables**
@@ -190,8 +195,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **🔧 Under the hood**
 - Saved game data is looked up through an index by address, so pages read it faster. The PVE page also keeps its seen-list short and its debug notes off (GL-462)
 - One shared way to fill in the game's input boxes and one shared way to wait for something to appear on the page, replacing copies in several files. Nothing changes on screen (GL-542, GL-543)
-
-## v0.5.193 · Dec 3, 2026
-
-**🔧 Under the hood**
-- Fleet dialogs drop 30 old on/off switches that have been on since 22 Nov or earlier, along with the old code behind them. Nothing changes in how the dialogs work (FL-591, FL-668)
