@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.213
+// @version      0.5.214
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.213", features: [] };
+    const NL = window.__nl2 = { version: "0.5.214", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -448,6 +448,8 @@ nl2.gl.pickerOrder | 19_gl_planet_order | own
 nl2.gl.yards | 71_em_shq | own
 nl2.gl-dst.done | 17_gl_dst | own
 nl2.gl-rank7d.* | 19_gl_rank7d | own
+nl2.gl-leader.keep | 19_gl_leader | own
+nl2.gl-crew-one.keep | 19_gl_crew | own
 nl2.gl-defense2.map | 18_gl_defense2 | copy | clear cap=350000
 nl2.gl-offense2.map | 18_gl_offense2 | copy | clear cap=350000
 nl2:moondock | 10_global | own
@@ -12919,6 +12921,8 @@ nxtSnap | 92_gl_task_data | retired
         };
         const GRADE = { genius: 4, savant: 3, veteran: 2, specialist: 1 };
         const key = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+        let crOwnMarks = 0;
+        const crGetMarks = (ctx) => { crOwnMarks++; return NL.getJson("/api/artifacts/inventory-marks?kind=crew", ctx).finally(() => { setTimeout(() => { crOwnMarks--; }, 1000); }); };
         NL.feature({
             id: "gl-crew-view",
             set: "Global",
@@ -12996,7 +13000,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (due)
                         return;
                     due = setTimeout(() => { due = null; if (!(marksAt > at))
-                        NL.getJson("/api/artifacts/inventory-marks?kind=crew", ctx); }, 1200);
+                        crGetMarks(ctx); }, 1200);
                 });
                 const COLS = "22px 230px 240px 190px minmax(0,1fr) 170px";
                 NL.css("gl-crew-table", `
@@ -13352,9 +13356,22 @@ nxtSnap | 92_gl_task_data | retired
                 const f = () => Object.assign({ q: "", role: "", grade: "", scope: "owned", soldOnly: false, hideSold: false }, st.get("f", null) || {});
                 const setF = (k, v) => { const o = f(); o[k] = v; st.set("f", o); paint(); };
                 let mods = {}, roleCnt = {}, marked = new Set(), elig = new Map(), marksAt = 0;
+                const KMAX = 500;
+                let keep = new Set((Array.isArray(st.get("keep", null)) ? st.get("keep", null) : []).map(String));
+                const saveKeep = () => { const a = [...keep].slice(-KMAX); keep = new Set(a); st.set("keep", a); };
+                const kept = (r) => r.id != null && keep.has(String(r.id));
+                let keepNote = "", keepNoteT = 0, ready = false;
+                const noRetry = new Set();
                 NL.onData(/^\/api\/leadership(\?|$)/, (p, d) => {
                     if (!d || !Array.isArray(d.modules))
                         return;
+                    if (d.modules.length && keep.size) {
+                        const have = new Set(d.modules.map((x) => String(x && x.id)));
+                        if ([...keep].some((id) => !have.has(id))) {
+                            keep = new Set([...keep].filter((id) => have.has(id)));
+                            saveKeep();
+                        }
+                    }
                     const m = {}, rc = {};
                     for (const x of d.modules) {
                         const md = x && x.metadata;
@@ -13387,6 +13404,18 @@ nxtSnap | 92_gl_task_data | retired
                     marked = new Set(d.markedIds);
                     elig = new Map((Array.isArray(d.eligible) ? d.eligible : []).map((e) => [e.id, e]));
                     marksAt = Math.max(marksAt, at || Date.now());
+                    const hit = crOwnMarks || !ready ? [] : [...marked].filter((id) => keep.has(String(id)) && !noRetry.has(String(id)));
+                    if (hit.length && !busy)
+                        mark(hit, false).then((ok) => {
+                            if (!ok) {
+                                hit.forEach((id) => noRetry.add(String(id)));
+                                return;
+                            }
+                            keepNote = hit.length === 1 ? "1 kept crew unmarked for sale" : hit.length + " kept crew unmarked for sale";
+                            clearTimeout(keepNoteT);
+                            keepNoteT = setTimeout(() => { keepNote = ""; paint(); }, 8000);
+                            paint();
+                        });
                     paint();
                 });
                 const fiberKey = (el) => { const k = Object.keys(el).find((x) => x.startsWith("__reactFiber")); const fb = k && el[k]; return fb && fb.key != null ? String(fb.key) : ""; };
@@ -13414,6 +13443,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-crone td input.nl2-crone-cb{margin:0;width:15px;height:15px;cursor:pointer;vertical-align:middle}
       .nl2-crone td input.nl2-crone-cb:disabled{cursor:not-allowed;opacity:.35}
       .nl2-crone-err{color:var(--nl2-bad,#f87171);font:600 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap}
+      .nl2-crone-note{color:var(--nl2-dim,#8aa3c0);font:500 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap}
       .nl2-crban{position:absolute;right:20px;bottom:14px;display:flex;align-items:center;gap:8px;white-space:nowrap;font:500 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7);z-index:2}
       .nl2-crban b{color:#f1f5f9;font-weight:600}
       .nl2-crban label{display:inline-flex;align-items:center;gap:6px;margin-left:10px;cursor:pointer}
@@ -13482,7 +13512,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     catch (e) { }
                     setTimeout(() => { if (!(marksAt > at))
-                        NL.getJson("/api/artifacts/inventory-marks?kind=crew", ctx); }, 1500);
+                        crGetMarks(ctx); }, 1500);
                 };
                 const setNative = (el, v) => NL.setInput(el, v, { change: el.tagName === "SELECT" });
                 let scopeSet = false, tried = {};
@@ -13544,7 +13574,7 @@ nxtSnap | 92_gl_task_data | retired
                 const unBtn = (r) => !!r.btn && /unassign/i.test(r.btn.textContent || "");
                 const canAct = (r) => !!r.btn && r.btn.isConnected && !r.btn.disabled && !r.btn.closest(".leadership-crew-action.blocked");
                 const sold = (r) => r.id != null && marked.has(r.id);
-                const canSell = (r) => r.id != null && !r.slotted && elig.has(r.id) && !busy;
+                const canSell = (r) => r.id != null && !r.slotted && elig.has(r.id) && !busy && !kept(r);
                 const shown = (r, o) => {
                     if (o.scope === "owned" && !r.owned)
                         return false;
@@ -13581,7 +13611,8 @@ nxtSnap | 92_gl_task_data | retired
                     const cb = (k, txt) => { const i = NL.h("input", { type: "checkbox" }); i.addEventListener("change", () => setF(k, i.checked)); const s = NL.h("span", null, txt); return { lab: NL.h("label", null, i, s), i, s }; };
                     ui.hs = cb("hideSold", "Hide sell");
                     ui.err = NL.h("span", { class: "nl2-crone-err" });
-                    top.append(ui.h2, ui.err, ui.q, ui.role, ui.grade, ui.seg, ui.hs.lab);
+                    ui.note = NL.h("span", { class: "nl2-crone-note" });
+                    top.append(ui.h2, ui.err, ui.note, ui.q, ui.role, ui.grade, ui.seg, ui.hs.lab);
                 };
                 const sellCell = (r) => {
                     if (r.id == null)
@@ -13590,12 +13621,33 @@ nxtSnap | 92_gl_task_data | retired
                     i.checked = sold(r);
                     i.disabled = !canSell(r);
                     i.setAttribute("aria-label", "Sell " + r.name);
-                    if (r.slotted)
+                    if (kept(r))
+                        NL.tip(i, "Kept");
+                    else if (r.slotted)
                         NL.tip(i, "In a crew slot: unassign first");
                     else if (!elig.has(r.id) && !busy)
                         NL.tip(i, "The game does not allow this copy to go to the Guild");
                     i.addEventListener("change", () => { const want = i.checked; mark([r.id], want).then((ok) => { if (!ok)
                         i.checked = !want; }); });
+                    return i;
+                };
+                const keepCell = (r) => {
+                    if (r.id == null)
+                        return "";
+                    const i = NL.h("input", { type: "checkbox", class: "nl2-crone-cb nl2-crone-kb" });
+                    i.checked = kept(r);
+                    i.disabled = busy;
+                    i.setAttribute("aria-label", "Keep " + r.name);
+                    i.addEventListener("change", () => {
+                        keep.delete(String(r.id));
+                        if (i.checked)
+                            keep.add(String(r.id));
+                        saveKeep();
+                        if (i.checked && sold(r))
+                            mark([r.id], false);
+                        else
+                            paint();
+                    });
                     return i;
                 };
                 const mountT = (sec) => {
@@ -13610,6 +13662,7 @@ nxtSnap | 92_gl_task_data | retired
                             { k: "role", l: "Role", w: 230, cell: (r) => (r.role ? r.role + " (" + (liveCnt[r.role] || 0) + ")" : "") },
                             { k: "grade", l: "Grade", w: 120, cell: (r) => (r.grade ? cap(r.grade) + " (" + GR[r.grade] + ")" : "") },
                             { k: "fx", l: "Effects", w: "flex", wrap: true, cell: (r) => { const s = NL.h("span", { "data-nl2-ex": "Leader > Crew effect pills" }, ...r.fx.map((t) => NL.h("span", { class: "nl2-t-pill nl2-t-pill-info nl2-crone-fx" }, t))); return s; } },
+                            { k: "keep", l: "Keep", w: 56, after: true, cell: (r) => keepCell(r) },
                             { k: "sell", l: "Sell", w: 56, after: true, cell: (r) => sellCell(r) },
                         ],
                         actions: { w: 100, list: [{
@@ -13731,9 +13784,9 @@ nxtSnap | 92_gl_task_data | retired
                             key: rk,
                             _r: r,
                             ...r,
-                            sortVals: { name: r.name.toLowerCase(), role: r.role.toLowerCase(), grade: GR[r.grade] || 0, fx: r.fx.length, sell: sold(r) ? 1 : 0 },
+                            sortVals: { name: r.name.toLowerCase(), role: r.role.toLowerCase(), grade: GR[r.grade] || 0, fx: r.fx.length, sell: sold(r) ? 1 : 0, keep: kept(r) ? 1 : 0 },
                             tips: { name: r.full !== r.name ? r.full : "" },
-                            sig: { fx: r.fx.join("|"), sell: [r.id, sold(r), canSell(r)].join("|"), role: r.role + (liveCnt[r.role] || 0) },
+                            sig: { fx: r.fx.join("|"), sell: [r.id, sold(r), canSell(r), kept(r)].join("|"), keep: [r.id, kept(r), busy].join("|"), role: r.role + (liveCnt[r.role] || 0) },
                         };
                     };
                     const chip = sec.querySelector(".leadership-panel-chip"), sm = chip && /(\d+)\s*\/\s*(\d+)/.exec(chip.textContent || "");
@@ -13747,6 +13800,8 @@ nxtSnap | 92_gl_task_data | retired
                         secs.push({ id: "no", label: "Not owned", count: nOwn.length, rows: nOwn.map(toRow) });
                     if (ui.err && ui.err.textContent !== asErr)
                         ui.err.textContent = asErr;
+                    if (ui.note && ui.note.textContent !== keepNote)
+                        ui.note.textContent = keepNote;
                     T.update(secs);
                 };
                 NL.watch(".leadership-crew-roster", (sec) => {
@@ -13775,6 +13830,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (on)
                         paint();
                 });
+                ready = true;
             },
         });
     }
@@ -13848,16 +13904,44 @@ nxtSnap | 92_gl_task_data | retired
                 const RAR = ["common", "rare", "epic", "legendary"];
                 const gradeT = (g) => { const n = RAR.indexOf(g); return g ? cap(g) + (n >= 0 ? " (" + (n + 1) + ")" : "") : ""; };
                 let L = null, marked = new Set(), elig = new Map(), marksAt = 0;
-                NL.onData(/^\/api\/leadership(\?|$)/, (p, d) => { if (d && d.vessel) {
+                const KMAX = 500;
+                let keep = new Set((Array.isArray(st.get("keep", null)) ? st.get("keep", null) : []).map(Number).filter(Number.isFinite));
+                const saveKeep = () => { const a = [...keep].slice(-KMAX); keep = new Set(a); st.set("keep", a); };
+                const kept = (r) => r.id != null && keep.has(r.id);
+                let ownMarks = 0, keepNote = "", keepNoteT = 0, ready = false;
+                const noRetry = new Set();
+                const getMarks = () => { ownMarks++; return NL.getJson("/api/artifacts/inventory-marks?kind=module", ctx).finally(() => { setTimeout(() => { ownMarks--; }, 1000); }); };
+                NL.onData(/^\/api\/leadership(\?|$)/, (p, d) => {
+                    if (!(d && d.vessel))
+                        return;
                     L = d;
+                    if (Array.isArray(d.modules) && d.modules.length && keep.size) {
+                        const have = new Set(d.modules.map((m) => Number(m && m.id)));
+                        if ([...keep].some((id) => !have.has(id))) {
+                            keep = new Set([...keep].filter((id) => have.has(id)));
+                            saveKeep();
+                        }
+                    }
                     NL._kick();
-                } });
+                });
                 NL.onData(/^\/api\/artifacts\/inventory-marks\?(.*&)?kind=module(&|$)/, (p, d, at) => {
                     if (!d)
                         return;
                     marked = new Set((d.markedIds || []).map(Number));
                     elig = new Map((d.eligible || []).map((e) => [Number(e.id), e]));
                     marksAt = at || Date.now();
+                    const hit = ownMarks || !ready ? [] : [...marked].filter((id) => keep.has(id) && !noRetry.has(id));
+                    if (hit.length && !mbusy)
+                        markMods(hit, false).then((ok) => {
+                            if (!ok) {
+                                hit.forEach((id) => noRetry.add(id));
+                                return;
+                            }
+                            keepNote = hit.length === 1 ? "1 kept module unmarked for recycling" : hit.length + " kept modules unmarked for recycling";
+                            clearTimeout(keepNoteT);
+                            keepNoteT = setTimeout(() => { keepNote = ""; mpaint(); }, 8000);
+                            mpaint();
+                        });
                     NL._kick();
                 });
                 NL.css("gl-leader", `
@@ -13949,6 +14033,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-ldmod td input.nl2-ldmod-cb{margin:0;width:15px;height:15px;cursor:pointer;vertical-align:middle}
       .nl2-ldmod td input.nl2-ldmod-cb:disabled{cursor:not-allowed;opacity:.35}
       .nl2-ldmod-err{color:var(--nl2-bad,#f87171);font:600 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap}
+      .nl2-ldmod-note{color:var(--nl2-dim,#8aa3c0);font:500 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap}
     `);
                 let hdr = null, stObs = null, stEl = null;
                 const statusText = (strip) => {
@@ -14230,7 +14315,7 @@ nxtSnap | 92_gl_task_data | retired
                     return (shown >= 0 ? "+" : "") + num + " " + (e.label || "");
                 });
                 const canAct = (r) => !!r.btn && r.btn.isConnected && !r.btn.disabled;
-                const canRec = (r) => r.id != null && !r.equipped && elig.has(r.id) && !mbusy;
+                const canRec = (r) => r.id != null && !r.equipped && elig.has(r.id) && !mbusy && !kept(r);
                 const recOn = (r) => r.id != null && marked.has(r.id);
                 const markMods = async (ids, on) => {
                     if (mbusy || !ids.length)
@@ -14261,7 +14346,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     catch (e) { }
                     setTimeout(() => { if (!(marksAt > at))
-                        NL.getJson("/api/artifacts/inventory-marks?kind=module", ctx); }, 1500);
+                        getMarks(); }, 1500);
                     mpaint();
                     return ok;
                 };
@@ -14272,12 +14357,33 @@ nxtSnap | 92_gl_task_data | retired
                     i.checked = recOn(r);
                     i.disabled = !canRec(r);
                     i.setAttribute("aria-label", "Recycle " + r.name);
-                    if (r.equipped)
+                    if (kept(r))
+                        NL.tip(i, "Kept");
+                    else if (r.equipped)
                         NL.tip(i, "Equipped: unequip first");
                     else if (!elig.has(r.id) && !mbusy)
                         NL.tip(i, "The game does not allow this module to be recycled");
                     i.addEventListener("change", () => { const want = i.checked; markMods([r.id], want).then((ok) => { if (!ok)
                         i.checked = !want; }); });
+                    return i;
+                };
+                const keepCell = (r) => {
+                    if (r.id == null)
+                        return "";
+                    const i = NL.h("input", { type: "checkbox", class: "nl2-ldmod-cb nl2-ldmod-kb" });
+                    i.checked = kept(r);
+                    i.disabled = mbusy;
+                    i.setAttribute("aria-label", "Keep " + r.name);
+                    i.addEventListener("change", () => {
+                        keep.delete(r.id);
+                        if (i.checked)
+                            keep.add(r.id);
+                        saveKeep();
+                        if (i.checked && recOn(r))
+                            markMods([r.id], false);
+                        else
+                            mpaint();
+                    });
                     return i;
                 };
                 const mBuildTop = () => {
@@ -14294,7 +14400,8 @@ nxtSnap | 92_gl_task_data | retired
                     hi.addEventListener("change", () => setMf("hide", hi.checked));
                     mui.hs = { i: hi, s: NL.h("span", null, "Hide recycle") };
                     mui.err = NL.h("span", { class: "nl2-ldmod-err" });
-                    mtop.append(mui.h2, mui.err, mui.q, mui.type, mui.grade, mui.seg, NL.h("label", null, hi, mui.hs.s));
+                    mui.note = NL.h("span", { class: "nl2-ldmod-note" });
+                    mtop.append(mui.h2, mui.err, mui.note, mui.q, mui.type, mui.grade, mui.seg, NL.h("label", null, hi, mui.hs.s));
                 };
                 const mMount = (panel) => {
                     mhost = NL.h("div", { class: "nl2-ldmod" });
@@ -14304,10 +14411,11 @@ nxtSnap | 92_gl_task_data | retired
                         top: mtop,
                         cols: [
                             { k: "slot", l: "Slot", w: 160, cell: (r) => SLOTN[r.slot] || cap(r.slot) },
-                            { k: "name", l: "Module", w: 240, cell: (r) => r.name },
-                            { k: "grade", l: "Grade", w: 140, cell: (r) => gradeT(r.rarity) },
+                            { k: "name", l: "Module", w: 200, cell: (r) => r.name },
+                            { k: "grade", l: "Grade", w: 124, cell: (r) => gradeT(r.rarity) },
                             { k: "fx", l: "Effects", w: "flex", wrap: true, cell: (r) => NL.h("span", { "data-nl2-ex": "Leader > Module effect pills" }, ...(r.fx || []).map((t) => NL.h("span", { class: "nl2-t-pill nl2-t-pill-info nl2-ldmod-fx" }, t))) },
                             { k: "refit", l: "Refit", w: 70, cell: (r) => r.refit || "" },
+                            { k: "keep", l: "Keep", w: 56, after: true, cell: (r) => keepCell(r) },
                             { k: "rec", l: "Recycle", w: 74, after: true, cell: (r) => recCell(r) },
                         ],
                         actions: { w: 100, list: [{
@@ -14340,6 +14448,8 @@ nxtSnap | 92_gl_task_data | retired
                             b.removeAttribute("data-on");
                     }
                     mui.err.textContent = merr;
+                    if (mui.note.textContent !== keepNote)
+                        mui.note.textContent = keepNote;
                     const rows = mods.map((m) => {
                         const d = dom.get(m.key) || {}, md = m.metadata || {};
                         return { id: Number(m.id), key: m.key, slot: m.slot, rarity: m.rarity, level: m.level, equipped: !!m.equipped, name: d.name || md.title || m.key, fx: d.fx && d.fx.length ? d.fx : fxOf(md), refit: d.refit || fmtDur(md.swapDurationSeconds), btn: d.btn || null };
@@ -14362,7 +14472,7 @@ nxtSnap | 92_gl_task_data | retired
                     const hs = "Hide recycle (" + recN + ")";
                     if (mui.hs.s.textContent !== hs)
                         mui.hs.s.textContent = hs;
-                    const row = (r) => ({ ...r, key: r.id != null ? "m" + r.id : r.key, _r: r, cls: r.empty ? "nl2-ldmod-empty" : null, sortVals: { slot: SLOTI[r.slot], grade: RAR.indexOf(r.rarity), name: r.name }, sig: { fx: (r.fx || []).join("|"), rec: [r.id, recOn(r), canRec(r)].join("|") } });
+                    const row = (r) => ({ ...r, key: r.id != null ? "m" + r.id : r.key, _r: r, cls: r.empty ? "nl2-ldmod-empty" : null, sortVals: { slot: SLOTI[r.slot], grade: RAR.indexOf(r.rarity), name: r.name, keep: kept(r) ? 1 : 0, rec: recOn(r) ? 1 : 0 }, sig: { fx: (r.fx || []).join("|"), rec: [r.id, recOn(r), canRec(r), kept(r)].join("|"), keep: [r.id, kept(r), mbusy].join("|") } });
                     const nEq = new Set(eq.map((r) => r.slot)).size;
                     MT.update([{ id: "eq", label: "Equipped", count: nEq + "/" + SLOTS.length, rows: eqRows.map(row) }, ...(f.scope === "equipped" ? [] : [{ id: "ne", label: "Not equipped", count: ne.length, rows: ne.map(row) }])]);
                 };
@@ -14404,7 +14514,7 @@ nxtSnap | 92_gl_task_data | retired
                     mpage = page;
                     if (mode === "modules" && !marksAt && !mods0) {
                         mods0 = setTimeout(() => { if (!marksAt)
-                            NL.getJson("/api/artifacts/inventory-marks?kind=module", ctx); }, 3000);
+                            getMarks(); }, 3000);
                     }
                     mpaint();
                 };
@@ -14419,6 +14529,7 @@ nxtSnap | 92_gl_task_data | retired
                         overview(page);
                     modules(page);
                 });
+                ready = true;
             },
         });
     }
@@ -17970,10 +18081,6 @@ nxtSnap | 92_gl_task_data | retired
             name: "Research badge: artifacts and trader",
             desc: "RE-008: the Research menu badge also counts fewer than 3 active artifacts and a ready Wandering Trader summon.",
             init(ctx) {
-                const OPTS = [["re-badge.artifacts", "Badge when fewer than 3 artifacts are active"], ["re-badge.trader", "Badge when a Wandering Trader summon is ready"]];
-                OPTS.forEach(([key, label]) => { if (NL.option)
-                    NL.option({ key, group: "Research badge", label, type: "checkbox", def: true }); });
-                const optOn = (key) => { const v = NL.opt ? NL.opt(key) : true; return v === undefined || v === null ? true : !!v; };
                 let art = ctx.store.get("art", null), trader = ctx.store.get("trader", null);
                 NL.onData(/^\/api\/artifacts$/, (p, d, at) => {
                     if (!Array.isArray(d))
@@ -17996,7 +18103,7 @@ nxtSnap | 92_gl_task_data | retired
                     const now = Date.now(), wake = [];
                     const set = (src, n, tip) => { ((NL.navBadges = NL.navBadges || {})["/research"] = NL.navBadges["/research"] || {})[src] = { n, tip: n ? tip : "" }; };
                     let a = 0, aTip = "";
-                    if (art && optOn("re-badge.artifacts")) {
+                    if (art) {
                         const live = art.exp.filter((e) => !e || e > now);
                         art.exp.forEach((e) => { if (e > now)
                             wake.push(e); });
@@ -18006,7 +18113,7 @@ nxtSnap | 92_gl_task_data | retired
                         }
                     }
                     let t = 0;
-                    if (trader && optOn("re-badge.trader")) {
+                    if (trader) {
                         if (now >= trader.next)
                             t = 1;
                         else
@@ -18024,8 +18131,6 @@ nxtSnap | 92_gl_task_data | retired
                     if (wake.length)
                         timer = setTimeout(update, Math.min(Math.max(Math.min(...wake) - now + 500, 1000), 2147483000));
                 }
-                OPTS.forEach(([key]) => { if (NL.onOpt)
-                    NL.onOpt(key, () => update()); });
                 update();
                 const firstReads = [["art", "/api/artifacts"], ["trader", "/api/artifacts/trader"]].filter(([k]) => !(k === "art" ? art : trader));
                 firstReads.forEach(([k, path], i) => setTimeout(() => {

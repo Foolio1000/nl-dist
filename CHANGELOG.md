@@ -2,6 +2,18 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.214 · Dec 8, 2026
+
+**🧑‍✈️ Leader**
+- Leader Modules and Crew have a Keep column. A kept copy can't be marked for recycling or sale, and if the game marks one anyway (say from its bulk buttons), the script unmarks it and shows a short note (GL-554)
+
+**🐛 Fixes**
+- The Research badge's Wandering Trader and Artifacts lines now have one on/off each: the Badges switches. The old Research badge boxes are gone, so a box saved off long ago can no longer hide the trader badge (GL-555)
+
+**🧩 Other**
+- Moons page notes brought up to date (MO-086)
+- Code changes now reach the script through one checked landing step, so one change can't overwrite another (GL-556)
+
 ## v0.5.213 · Dec 6, 2026
 
 **🧬 Genesis**
@@ -186,12 +198,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🔧 Under the hood**
 - Every file that types into the game's boxes or waits for the page now uses the shared helpers from v0.5.194 (GL-542, GL-543)
-
-## v0.5.194 · Dec 3, 2026
-
-**🛰 Salvage Patrol**
-- Salvage Patrol templates are now saved separately for each Coverage: Orbital, System and Route. Switching Coverage in the dialog switches the template list, and your existing Salvage Patrol templates move to System (FL-676, FL-677)
-
-**🔧 Under the hood**
-- Saved game data is looked up through an index by address, so pages read it faster. The PVE page also keeps its seen-list short and its debug notes off (GL-462)
-- One shared way to fill in the game's input boxes and one shared way to wait for something to appear on the page, replacing copies in several files. Nothing changes on screen (GL-542, GL-543)

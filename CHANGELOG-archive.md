@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.194 · Dec 3, 2026
+
+**🛰 Salvage Patrol**
+- Salvage Patrol templates are now saved separately for each Coverage: Orbital, System and Route. Switching Coverage in the dialog switches the template list, and your existing Salvage Patrol templates move to System (FL-676, FL-677)
+
+**🔧 Under the hood**
+- Saved game data is looked up through an index by address, so pages read it faster. The PVE page also keeps its seen-list short and its debug notes off (GL-462)
+- One shared way to fill in the game's input boxes and one shared way to wait for something to appear on the page, replacing copies in several files. Nothing changes on screen (GL-542, GL-543)
+
 ## v0.5.193 · Dec 3, 2026
 
 **🔧 Under the hood**
