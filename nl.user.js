@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.214
+// @version      0.5.215
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.214", features: [] };
+    const NL = window.__nl2 = { version: "0.5.215", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -13362,6 +13362,7 @@ nxtSnap | 92_gl_task_data | retired
                 const kept = (r) => r.id != null && keep.has(String(r.id));
                 let keepNote = "", keepNoteT = 0, ready = false;
                 const noRetry = new Set();
+                const lastUn = new Map(), UNGAP = 60000;
                 NL.onData(/^\/api\/leadership(\?|$)/, (p, d) => {
                     if (!d || !Array.isArray(d.modules))
                         return;
@@ -13404,7 +13405,9 @@ nxtSnap | 92_gl_task_data | retired
                     marked = new Set(d.markedIds);
                     elig = new Map((Array.isArray(d.eligible) ? d.eligible : []).map((e) => [e.id, e]));
                     marksAt = Math.max(marksAt, at || Date.now());
-                    const hit = crOwnMarks || !ready ? [] : [...marked].filter((id) => keep.has(String(id)) && !noRetry.has(String(id)));
+                    const hit = crOwnMarks || !ready ? [] : [...marked].filter((id) => keep.has(String(id)) && !noRetry.has(String(id)) && Date.now() - (lastUn.get(String(id)) || 0) >= UNGAP);
+                    if (hit.length && !busy)
+                        hit.forEach((id) => lastUn.set(String(id), Date.now()));
                     if (hit.length && !busy)
                         mark(hit, false).then((ok) => {
                             if (!ok) {
@@ -13910,6 +13913,7 @@ nxtSnap | 92_gl_task_data | retired
                 const kept = (r) => r.id != null && keep.has(r.id);
                 let ownMarks = 0, keepNote = "", keepNoteT = 0, ready = false;
                 const noRetry = new Set();
+                const lastUn = new Map(), UNGAP = 60000;
                 const getMarks = () => { ownMarks++; return NL.getJson("/api/artifacts/inventory-marks?kind=module", ctx).finally(() => { setTimeout(() => { ownMarks--; }, 1000); }); };
                 NL.onData(/^\/api\/leadership(\?|$)/, (p, d) => {
                     if (!(d && d.vessel))
@@ -13930,7 +13934,9 @@ nxtSnap | 92_gl_task_data | retired
                     marked = new Set((d.markedIds || []).map(Number));
                     elig = new Map((d.eligible || []).map((e) => [Number(e.id), e]));
                     marksAt = at || Date.now();
-                    const hit = ownMarks || !ready ? [] : [...marked].filter((id) => keep.has(id) && !noRetry.has(id));
+                    const hit = ownMarks || !ready ? [] : [...marked].filter((id) => keep.has(id) && !noRetry.has(id) && Date.now() - (lastUn.get(id) || 0) >= UNGAP);
+                    if (hit.length && !mbusy)
+                        hit.forEach((id) => lastUn.set(id, Date.now()));
                     if (hit.length && !mbusy)
                         markMods(hit, false).then((ok) => {
                             if (!ok) {

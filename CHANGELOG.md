@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.215 · Dec 8, 2026
+
+**🧑‍✈️ Leader**
+- Keep on Leader Modules and Crew sends at most one automatic unmark per kept copy per minute, so a game that keeps re-marking a copy can't cause a stream of requests (GL-558)
+
+**🧩 Other**
+- The pre-publish check now fails if any part of the script has no owner on the team roster (GL-557)
+
 ## v0.5.214 · Dec 8, 2026
 
 **🧑‍✈️ Leader**
@@ -183,18 +191,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - A shared game-store reader moves into the data file, so Shipyard and other pages can use it (GL-544)
 - Shipyard code tidied: the Fleet on Planet table has its own file, the cancel warning file is renamed, and two old switches are retired. Nothing changes on screen (SH-108, SH-109, SH-110, SH-111)
 - The Research page code is split into four smaller files, with dead styles removed and some small speed-ups. Nothing changes on screen (RE-061, RE-062, RE-063, RE-064, RE-065, RE-066)
-
-## v0.5.195 · Dec 3, 2026
-
-**🏗 Buildings, Research and Shipyard**
-- The Hide box on the Buildings and Research banners now sits inside the banner, as it does on Shipyard, instead of being placed by hand. The shared header code has its own file. Nothing should look different (GL-540, GL-541)
-- Buildings page clean-up from the 3 Dec review: old code removed and the build-time sizing shared, with no change on screen (BU-069, BU-070, GL-539)
-- Seven old on/off switches are retired and their features stay on: five in the Buildings table, the build-time format, and the planet picker order (planets in the game's order, nearest one preselected) (BU-071)
-
-**🛰 Stations**
-- The Fleet > Stations tables are always on, and the old Stations table switches are retired (FL-674)
-- When you delete a station route, its station no longer shows as routed until you reload (FL-669)
-- Stations tab code tidied into clearer parts, with no change in behaviour (FL-670, FL-671, FL-672, FL-673, FL-675)
-
-**🔧 Under the hood**
-- Every file that types into the game's boxes or waits for the page now uses the shared helpers from v0.5.194 (GL-542, GL-543)

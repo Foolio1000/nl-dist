@@ -1,5 +1,20 @@
 # Release notes archive
 
+## v0.5.195 · Dec 3, 2026
+
+**🏗 Buildings, Research and Shipyard**
+- The Hide box on the Buildings and Research banners now sits inside the banner, as it does on Shipyard, instead of being placed by hand. The shared header code has its own file. Nothing should look different (GL-540, GL-541)
+- Buildings page clean-up from the 3 Dec review: old code removed and the build-time sizing shared, with no change on screen (BU-069, BU-070, GL-539)
+- Seven old on/off switches are retired and their features stay on: five in the Buildings table, the build-time format, and the planet picker order (planets in the game's order, nearest one preselected) (BU-071)
+
+**🛰 Stations**
+- The Fleet > Stations tables are always on, and the old Stations table switches are retired (FL-674)
+- When you delete a station route, its station no longer shows as routed until you reload (FL-669)
+- Stations tab code tidied into clearer parts, with no change in behaviour (FL-670, FL-671, FL-672, FL-673, FL-675)
+
+**🔧 Under the hood**
+- Every file that types into the game's boxes or waits for the page now uses the shared helpers from v0.5.194 (GL-542, GL-543)
+
 ## v0.5.194 · Dec 3, 2026
 
 **🛰 Salvage Patrol**
