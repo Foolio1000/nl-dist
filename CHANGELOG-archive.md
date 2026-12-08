@@ -1,5 +1,16 @@
 # Release notes archive
 
+## v0.5.196 · Dec 4, 2026
+
+**🐛 Fixes**
+- Spy dialogs no longer throw an error in the background when the game's missions list can't be read right after a launch or a recall (FL-659)
+
+**🔧 Under the hood**
+- Data step 4 is finished: the old fetch and XHR wrappers in the task data, Bio warning, Research and PVE code are gone. Everything now reads game data through one shared path, with no change on screen (GL-534)
+- A shared game-store reader moves into the data file, so Shipyard and other pages can use it (GL-544)
+- Shipyard code tidied: the Fleet on Planet table has its own file, the cancel warning file is renamed, and two old switches are retired. Nothing changes on screen (SH-108, SH-109, SH-110, SH-111)
+- The Research page code is split into four smaller files, with dead styles removed and some small speed-ups. Nothing changes on screen (RE-061, RE-062, RE-063, RE-064, RE-065, RE-066)
+
 ## v0.5.195 · Dec 3, 2026
 
 **🏗 Buildings, Research and Shipyard**

@@ -2,6 +2,18 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.217 · Dec 8, 2026
+
+**🚀 Fleet badge**
+- An active Genesis Core signal now shows on the Fleet badge and the Genesis tab, as "Genesis Core: signal, arrive by <time>". It goes away once you send a fleet or the arrival time passes. Before this, the badge never counted the Core signal (FL-716)
+- During a Genesis Core run, "Genesis Core: your decision by <time>" shows while the strike-or-pull-out window is open. It goes away once you decide or the window closes (FL-717)
+
+**🛰️ Fleet > Debris**
+- Clicking Collect no longer makes the row jump down and back. In normal mode the pile stays under To collect until the fleet actually launches; in One click mode it moves at once and comes back if you cancel (FL-719)
+- Hide is now a red X that hides the pile in the script's own list, with no game confirm (FL-720)
+- Hidden piles go in a collapsed Hidden (n) section, each with a blue Restore button, and they no longer count toward the Debris tab badge (FL-721)
+- Distance now sits right after Total (FL-722), and an empty resource column totals "—" instead of "0" (FL-723)
+
 ## v0.5.215 · Dec 8, 2026
 
 **🧑‍✈️ Leader**
@@ -180,14 +192,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - The Moons page and the Send Resources dialog move out of the task data file into their own files, with no change in behaviour (GL-537)
 - 23 old Galaxy, Targets and Espionage switches are retired, with their features staying on, and their docs are updated (FL-664, FL-661)
 - An old planet-page switch is retired (GL-445), and Overview and Command Center code is tidied: STYLE colours, dead code removed, notes matched to the code, a lighter Command Vessel check, the queue-rows switch retired (OV-026, EM-051, EM-052, EM-055, EM-056, EM-059)
-
-## v0.5.196 · Dec 4, 2026
-
-**🐛 Fixes**
-- Spy dialogs no longer throw an error in the background when the game's missions list can't be read right after a launch or a recall (FL-659)
-
-**🔧 Under the hood**
-- Data step 4 is finished: the old fetch and XHR wrappers in the task data, Bio warning, Research and PVE code are gone. Everything now reads game data through one shared path, with no change on screen (GL-534)
-- A shared game-store reader moves into the data file, so Shipyard and other pages can use it (GL-544)
-- Shipyard code tidied: the Fleet on Planet table has its own file, the cancel warning file is renamed, and two old switches are retired. Nothing changes on screen (SH-108, SH-109, SH-110, SH-111)
-- The Research page code is split into four smaller files, with dead styles removed and some small speed-ups. Nothing changes on screen (RE-061, RE-062, RE-063, RE-064, RE-065, RE-066)
