@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.219 · Dec 9, 2026
+
+**🏗️ Buildings**
+- The Queued pill on the Buildings table is now indigo, so queued buildings stand apart from the grey ones that can't be built yet (BU-072)
+
 ## v0.5.218 · Dec 9, 2026
 
 **🚀 Genesis Core**
@@ -175,12 +180,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **🔧 Under the hood**
 - The PVP page's Phalanx button and spy report pop-up move into their own files. Nothing changes on screen (FL-663)
 - Fleet dialogs, the Fleet page, Transfers and spy launch drop their old switches and extra missions reads after a launch. They now read your missions only through the shared slots helper. Nothing changes on screen (GL-536)
-
-## v0.5.198 · Dec 4, 2026
-
-**🏗 Buildings**
-- Building payback (ROI) now values every resource by this server's RSS weights only. The old trader-rate valuation is gone, so the page no longer reads the trader prices (SH-055)
-
-**🔧 Under the hood**
-- Data step 5 is finished: ten features drop their old switches and private reads and get game data only through the shared data helper. Nothing changes on screen (GL-535)
-- Fleet Reports, the Espionage tab, Quick Spy, the opened spy report and the Galaxy table drop their old hand-built tables. They now always use the standard table, with the same columns (FL-662)

@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.198 · Dec 4, 2026
+
+**🏗 Buildings**
+- Building payback (ROI) now values every resource by this server's RSS weights only. The old trader-rate valuation is gone, so the page no longer reads the trader prices (SH-055)
+
+**🔧 Under the hood**
+- Data step 5 is finished: ten features drop their old switches and private reads and get game data only through the shared data helper. Nothing changes on screen (GL-535)
+- Fleet Reports, the Espionage tab, Quick Spy, the opened spy report and the Galaxy table drop their old hand-built tables. They now always use the standard table, with the same columns (FL-662)
+
 ## v0.5.197 · Dec 4, 2026
 
 **🐛 Fixes**

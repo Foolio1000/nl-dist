@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.218
+// @version      0.5.219
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.218", features: [] };
+    const NL = window.__nl2 = { version: "0.5.219", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -17385,7 +17385,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (ul) {
                         const sp = [...ul.querySelectorAll(":scope > span:not(.building-upgrading-separator):not(.qol-completion)")].find((x) => !x.matches(".game-glyph, .ui-icon, [class*=\"glyph\"]") && txt(x));
                         const t = sp ? txt(sp) : ul.querySelector(".qol-completion, .countdown, time") ? "Building" : "Queued";
-                        return { t, cls: /queued/i.test(t) ? "" : "nl2-t-pill-ok" };
+                        return { t, cls: /queued/i.test(t) ? "nl2-t-pill-indigo" : "nl2-t-pill-ok" };
                     }
                     if (card.querySelector(".building-action-area > .building-maxed"))
                         return { t: "Max Level", cls: "" };
