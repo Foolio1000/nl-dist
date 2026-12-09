@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.201 · Dec 4, 2026
+
+**🚀 Fleet dialogs**
+- In dialogs with templates, the Template and Launch boxes now have joined − and + buttons, and the up and down arrow keys step them too. Fleet dialogs that show cargo also add each ship's hull after its speed, and so does the Genesis Attack dialog (FL-680)
+
 ## v0.5.200 · Dec 4, 2026
 
 **🎨 Look and feel**
