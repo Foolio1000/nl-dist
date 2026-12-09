@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.220
+// @version      0.5.221
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.220", features: [] };
+    const NL = window.__nl2 = { version: "0.5.221", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -25644,7 +25644,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-frp-dt.nl2-frp-dt2 tr+tr>th,.nl2-frp-dt.nl2-frp-dt2 tr+tr>td{border-top:1px solid rgba(255,255,255,.11)!important}
       .nl2-frp-tl{display:flex;flex-wrap:wrap;gap:6px 8px}
       .nl2-frp-it{display:inline-flex;gap:6px;align-items:baseline;padding:2px 9px;border-radius:5px;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.18);white-space:nowrap}
-      .nl2-frp-it b{font-weight:700}.nl2-frp-tl-bad .nl2-frp-it b{color:var(--nl2-amber,#fbbf24)}.nl2-frp-tl-ok .nl2-frp-it b{color:var(--nl2-ok,#4ade80)}
+      .nl2-frp-it b{font-weight:700}.nl2-frp-tl-bad .nl2-frp-it b{color:var(--nl2-bad,#f87171)}.nl2-frp-dt td.nl2-frp-bad{color:var(--nl2-bad,#f87171)}.nl2-frp-tl-ok .nl2-frp-it b{color:var(--nl2-ok,#4ade80)}
       .nl2-frp-tot{color:var(--nl2-dim,#8aa3c0);align-self:center;font-size:13px;margin-left:4px}`);
                 const num = (v) => (Number.isFinite(+v) ? +v : 0);
                 const fmtN = (n) => Math.round(n).toLocaleString("en-US");
@@ -25817,12 +25817,14 @@ nxtSnap | 92_gl_task_data | retired
                             const t = x.gain.reduce((a, [, n]) => a + num(n), 0);
                             x.gainTxt += " \u00B7 " + Math.round((t / x.cap) * 100) + "% of " + fmtN(x.cap) + " cargo";
                         }
+                        x.lost = x.kind === "raid" ? ships(r.shipsLost, "lost") : x.kind === "bat" ? ships(r.currentUserBattleSide === "defender" ? r.defenderLosses : r.attackerLosses).filter((y) => !isDef(y)) : [];
+                        x.lostN = x.lost.reduce((a, y) => a + y.n, 0);
                         x.age = txt(x.c, ".rep-time");
                         x.stamp = stamp(x.at);
                     }
                     return rows;
                 }
-                const SORT = { type: (x) => x.type, loc: (x) => x.loc, colony: (x) => x.colony, res: (x) => x.res, fleet: (x) => x.fleet, gain: (x) => x.gain.reduce((a, [, n]) => a + num(n), 0), rounds: (x) => (x.rounds == null ? -1 : x.rounds), age: (x) => (x.at == null ? -x.i : x.at) };
+                const SORT = { type: (x) => x.type, loc: (x) => x.loc, colony: (x) => x.colony, res: (x) => x.res, fleet: (x) => x.fleet, gain: (x) => x.gain.reduce((a, [, n]) => a + num(n), 0), lost: (x) => x.lostN || 0, rounds: (x) => (x.rounds == null ? -1 : x.rounds), age: (x) => (x.at == null ? -x.i : x.at) };
                 const readOnce = new Set();
                 const readOnOpen = (x) => { if (!NL.frpReadOpen || !x.unread || readOnce.has(x.key))
                     return; const b = gameBtn(x.c, "read"); if (!b || b.disabled)
@@ -25939,13 +25941,14 @@ nxtSnap | 92_gl_task_data | retired
                             cols: [
                                 { k: "x", l: "", w: 34, expand: true, sort: false },
                                 { k: "type", l: "Type", w: 130 },
-                                { k: "loc", l: "Location", w: 175 },
+                                { k: "loc", l: "Location", w: 150 },
                                 { k: "colony", l: "Colony", w: 90, cell: (r) => (r.x.colony ? pvpPlaceLink(r.x.colony, { ownOnly: true }) : "\u2014") },
                                 { k: "res", l: "Result", w: 100, cell: (r) => (r.x.res ? NL.h("span", { class: "nl2-t-pill nl2-frp-st nl2-frp-" + r.x.resCls + " " + (resTone[r.x.resCls] || "") }, r.x.res) : "\u2014") },
+                                { k: "lost", l: "Lost", w: 75, cell: (r) => (r.x.lostN ? NL.h("span", { class: "nl2-t-bad" }, fmtN(r.x.lostN) + (r.x.lostN === 1 ? " ship" : " ships")) : "\u2014") },
                                 { k: "fleet", l: "Fleet", w: "flex" },
-                                { k: "gain", l: "Gains", w: 200, cell: (r) => (r.x.gain.length ? NL.h("span", {}, ...resCell(r.x.gain)) : r.x.gainTxt || "\u2014") },
-                                { k: "rounds", l: "Rounds", w: 60 },
-                                { k: "age", l: "Time", w: 190 },
+                                { k: "gain", l: "Gains", w: 190, cell: (r) => (r.x.gain.length ? NL.h("span", {}, ...resCell(r.x.gain)) : r.x.gainTxt || "\u2014") },
+                                { k: "rounds", l: "Rounds", w: 70 },
+                                { k: "age", l: "Time", w: 150 },
                             ],
                             actions: { w: 80, list: [
                                     { k: "read", label: "Mark Read", show: (r) => !!(r.x.unread && btnOf(r.x, "read")), tip: () => "Mark this report read (the game's own button)", run: (r) => go(r.x, "read") },
@@ -25970,9 +25973,9 @@ nxtSnap | 92_gl_task_data | retired
                         cls: "nl2-frp-row" + (x.unread ? " nl2-frp-unread nl2-t-row-unread" : ""),
                         detail: () => NL.h("div", { class: "nl2-frp-det" }, NL.h("div", { class: "nl2-frp-dh" }, x.type + " \u00B7 ", NL.h("span", { class: "nl2-frp-loc" }, x.loc), NL.h("span", { class: "nl2-frp-nv" }, navBtns(i, n, step(i)))), detailsT(x)),
                         vals: { type: x.type, loc: x.loc || "", colony: x.colony || "", fleet: x.fleet || "", rounds: x.rounds != null ? String(x.rounds) : "", age: x.stamp || x.age || "" },
-                        sortVals: { gain: SORT.gain(x), rounds: SORT.rounds(x), age: SORT.age(x) },
-                        sig: { res: x.res + "|" + x.resCls, gain: x.gainTxt },
-                        tips: { x: open === x.key ? "Close" : "Show details", type: x.type, loc: locTip(x) || "", colony: x.colony || "", fleet: x.fleet || "", gain: x.gain.length ? x.gainTxt : "", age: x.stamp ? x.age || "" : "" },
+                        sortVals: { gain: SORT.gain(x), lost: SORT.lost(x), rounds: SORT.rounds(x), age: SORT.age(x) },
+                        sig: { res: x.res + "|" + x.resCls, gain: x.gainTxt, lost: String(x.lostN) },
+                        tips: { x: open === x.key ? "Close" : "Show details", type: x.type, loc: locTip(x) || "", colony: x.colony || "", fleet: x.fleet || "", gain: x.gain.length ? x.gainTxt : "", lost: x.lostN ? "Ships lost: " + shipTxt(x.lost.slice().sort((a, b) => b.n - a.n)) : "", age: x.stamp ? x.age || "" : "" },
                     })));
                 }
                 function paintTable(list, rows) { return paintShared(list, rows); }
