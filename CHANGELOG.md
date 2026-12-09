@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.220 · Dec 9, 2026
+
+**🔬 Research**
+- The Artifacts tab is now a table, with each artifact's rarity shown as a coloured pill in the game's own colours. Clicking a row opens the game's artifact dialog. Research and Artifacts also get a Cards | Table switch at the right end of the tab bar, in place of the old Table View box. Table is the default, and your choice is remembered (RE-068)
+
+**🧩 Other**
+- Pages that offer both cards and a table now share one Cards | Table switch, which is set to Table by default (GL-562)
+- Active Patrols and Patrol Reports show their group heading above the column headers, and the headers fold away with the group (GL-563)
+
 ## v0.5.219 · Dec 9, 2026
 
 **🏗️ Buildings**
@@ -169,14 +178,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🔧 Under the hood**
 - After a launch or recall, every feature now refreshes your missions through one shared reader rather than each doing its own read. A new check stops new "read again right now" calls from coming back. Nothing changes on screen (GL-538)
-
-## v0.5.199 · Dec 4, 2026
-
-**🎨 Look and feel**
-- Striped table rows now use one stripe colour everywhere, kept apart from the dimmed look of zero cells. An old, unused Mining/Surveys stripe is gone (GL-521)
-- Table hover tips now share one rule for skipping a tip that only repeats what the row already shows (GL-522)
-- Buttons in page banners are styled from one marker rather than a list of pages, so every banner button gets the same look. The Hide box, Gather Fleets and the Overview, Command Center, Moons and Outposts banner buttons all carry it (GL-523)
-
-**🔧 Under the hood**
-- The PVP page's Phalanx button and spy report pop-up move into their own files. Nothing changes on screen (FL-663)
-- Fleet dialogs, the Fleet page, Transfers and spy launch drop their old switches and extra missions reads after a launch. They now read your missions only through the shared slots helper. Nothing changes on screen (GL-536)

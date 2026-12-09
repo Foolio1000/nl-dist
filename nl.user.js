@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.219
+// @version      0.5.220
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.219", features: [] };
+    const NL = window.__nl2 = { version: "0.5.220", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -443,6 +443,7 @@ nl2.setopen.* | 04_registry | own
 nl2.em-tabs.todo | 03_ui | own
 nl2.rss-weights | 13_gl_update | own
 nl2.gl.* | 10_global | own
+nl2.view.* | 98_ui_std | own
 nl2.gl.rankList | 10_global | copy | clear
 nl2.gl.pickerOrder | 19_gl_planet_order | own
 nl2.gl.yards | 71_em_shq | own
@@ -18591,19 +18592,17 @@ nxtSnap | 92_gl_task_data | retired
             id: "re-table",
             set: "Research",
             name: "Research Table View",
-            desc: "RE-013: a Table View checkbox on the Research page: every research of all three branches in one table.",
+            desc: "RE-013 / RE-068: a Cards | Table switch on the Research page (Table by default): every research of all three branches in one table.",
             init(ctx) {
                 NL.css("re-table", [
                     ".research-page[data-nl2-retbl] .research-grid{display:none!important}",
                     ".research-page[data-nl2-retabs] .res-branch-tab[data-nl2-br]{display:none!important}",
                     ".research-page[data-nl2-retbl] .filter-row .chip{display:none!important}",
                     ".research-page:not([data-nl2-retabs]) .nl2-retab,.research-page:not([data-nl2-retabs]) .nl2-retabw{display:none!important}",
-                    ".nl2-retv{display:inline-flex;align-items:center;margin:0 10px 0 -4px;cursor:pointer;align-self:center}",
+                    "[data-nl2-retabbar]{display:flex!important;align-items:center}.nl2-revsw{margin-left:auto;display:inline-flex;align-items:center;gap:0;padding-left:12px}.nl2-revsw>[data-nl2-off]{display:none!important}",
                     ".nl2-retabw{display:inline-flex;align-items:center;border:1px solid transparent;border-radius:8px;box-sizing:border-box}",
                     ".nl2-retabw.nl2-on{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.12)}",
                     ".research-page .nl2-retabw .res-branch-tab.nl2-retab{border:0!important;background:none!important;padding-right:8px!important}",
-                    ".nl2-retabw .nl2-retv{margin:0 12px 0 0}",
-                    ".nl2-retv input{margin:0;width:14px;height:14px;cursor:pointer}",
                     ".nl2-relablow{color:var(--nl2-amber,#fbbf24)!important}",
                     ".research-page .res-branch-tab.nl2-retab.active{color:#e7f6ff!important}",
                     ".nl2-retb{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:10px;background:rgba(10,16,32,.85);border:1px solid #1f2a40;font-family:Rajdhani,\"Exo 2\",sans-serif;font-size:14px;color:#c9d4e3}",
@@ -18643,7 +18642,7 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-t[data-nl2-t=\"re\"] .nl2-retb-br{display:inline-block;width:18px;height:18px;border-radius:4px;text-align:center;font-size:11px;line-height:18px;font-weight:700;margin-right:7px;vertical-align:1px}.nl2-t[data-nl2-t=\"re\"] .nl2-retb-br.nl2-m{background:#3a1520;color:#ff6b7f;border:1px solid #6a2535}.nl2-t[data-nl2-t=\"re\"] .nl2-retb-br.nl2-e{background:#3a2a10;color:#f5b83d;border:1px solid #6a4a18}.nl2-t[data-nl2-t=\"re\"] .nl2-retb-br.nl2-s{background:#10243a;color:#6fb0ff;border:1px solid #1e4f7a}",
                     ".nl2-retb tr.nl2-retb-gap td{height:18px;padding:0!important;border:0!important;background:transparent!important}.nl2-retb tr.nl2-retb-gap+tr.nl2-retb-bar td{border-top:1px solid #2a3446}",
                 ].join(""));
-                let on = ctx.store.get("on", true);
+                let on = NL.viewMode("re.research") === "table";
                 const BRANCHES = ["military", "economy", "science"];
                 const BR = /^\s*(military|economy|science)/i;
                 const brOf = (b) => { const m = BR.exec(b && b.textContent || ""); return m ? m[1].toLowerCase() : null; };
@@ -19472,27 +19471,24 @@ nxtSnap | 92_gl_task_data | retired
                         window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
                     }
                 }
-                let box = null, cbx = null, rtab = null, rtabw = null;
-                const tvTip = () => NL.tip(box, on ? "disable table view" : "enable table view");
-                const placeBox = () => {
-                    if (!box) {
-                        cbx = NL.h("input", { type: "checkbox", onchange: () => { on = cbx.checked; ctx.store.set("on", on); sig = ""; tvTip(); paint(); reRefresh(); } });
-                        box = NL.h("label", { class: "nl2-retv" }, cbx);
-                        cbx.addEventListener("click", (e) => e.stopPropagation());
-                        box.addEventListener("click", (e) => e.stopPropagation());
+                let vsw = null, vswRe = null, vswArt = null, rtab = null, rtabw = null;
+                const ART = /^\s*artifacts/i;
+                const artsOpen = () => branchTabs().some((x) => x.classList.contains("active") && ART.test(x.textContent || ""));
+                const placeSwitch = (first) => {
+                    if (!vsw) {
+                        vswRe = NL.viewSwitch("re.research", (m) => { on = m === "table"; sig = ""; paint(); reRefresh(); });
+                        vswArt = NL.viewSwitch("re.artifacts", () => { NL._kick(); });
+                        vsw = NL.h("span", { class: "nl2-revsw" }, vswRe, vswArt);
+                        vsw.addEventListener("click", (e) => e.stopPropagation());
                     }
-                    if (cbx.checked !== on)
-                        cbx.checked = on;
-                    tvTip();
-                    const brs = branchTabs().filter((x) => x.hasAttribute("data-nl2-br"));
-                    if (on) {
-                        if (rtabw && rtabw.lastElementChild !== box)
-                            rtabw.appendChild(box);
-                        return;
-                    }
-                    const host = brs.find((x) => x.classList.contains("active")) || brs[0];
-                    if (host && host.isConnected && host.nextElementSibling !== box)
-                        host.after(box);
+                    const bar = first.parentElement;
+                    if (bar && bar.lastElementChild !== vsw)
+                        bar.appendChild(vsw);
+                    if (bar)
+                        NL.setAttr(bar, "data-nl2-retabbar", "");
+                    const re = !!activeBranch(), art = !re && artsOpen();
+                    NL.setAttr(vswRe, "data-nl2-off", re ? null : "");
+                    NL.setAttr(vswArt, "data-nl2-off", art ? null : "");
                 };
                 NL.watch(".research-page .res-branch-tab", (b) => {
                     if (b.classList.contains("nl2-retab"))
@@ -19528,7 +19524,7 @@ nxtSnap | 92_gl_task_data | retired
                     const ab = activeBranch();
                     if (ab && ctx.store.get("br", null) !== ab)
                         ctx.store.set("br", ab);
-                    placeBox();
+                    placeSwitch(first);
                 });
                 NL.watch(".research-page", paint);
                 const DUR = /^(?=.*\d)(\d+d\s*)?(\d+h\s*)?(\d+m\s*)?(\d+s)?$/;
@@ -19855,6 +19851,256 @@ nxtSnap | 92_gl_task_data | retired
                     NL.setAttr(pg, "data-nl2-reord", on ? "" : null);
                     kids.forEach((c, i) => NL.setAttr(c, "data-nl2-ro", !on ? null : c === card ? "2" : i < fi ? "1" : "3"));
                 });
+            },
+        });
+    }
+    {
+        NL.feature({
+            id: "re-arts",
+            set: "Research",
+            name: "Artifacts table",
+            desc: "RE-068: Research > Artifacts as a table (Cards | Table switch, Table by default): sections, every artifact detail in columns, our own filter and recycling rows, Resource packs folded at the bottom.",
+            init() {
+                if (NL.reArts === false)
+                    return;
+                const H = (...a) => NL.h(...a);
+                const P = ".artifacts-page[data-nl2-arttbl]";
+                NL.css("re-arts", [
+                    `${P} > .resource-packs, ${P} > .artifact-toolbar, ${P} > .inventory-mark-toolbar, ${P} > .artifact-section{display:none!important}`,
+                    ".artifacts-page:not([data-nl2-arttbl]) > .nl2-arts{display:none!important}",
+                    ".nl2-arts{margin:8px 0 0;font:14px Rajdhani,\"Exo 2\",sans-serif;color:var(--nl2-text,#d9e6f7)}",
+                    ".nl2-arts-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}",
+                    ".nl2-arts-row input[type=\"search\"]{flex:1 1 220px;min-width:160px;height:28px;box-sizing:border-box}",
+                    ".nl2-arts-row .nl2-arts-n{color:var(--nl2-dim,#8a96a6);white-space:nowrap}.nl2-arts-row .nl2-arts-sp{flex:1}",
+                    ".nl2-arts-row .nl2-arts-lab{color:var(--nl2-head,#8fb3d9);font-weight:600}",
+                    ".nl2-arts-row label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}",
+                    ".nl2-arts-det{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:6px 4px}",
+                    ".nl2-arts-det .nl2-arts-desc{flex:1 1 100%;color:var(--nl2-dim,#8a96a6)}",
+                    ".nl2-arts-det input[type=\"number\"]{width:56px;height:24px;box-sizing:border-box}",
+                    ".nl2-arts-b,.nl2-arts-c{height:26px;box-sizing:border-box;padding:0 10px;border-radius:6px;font:600 13px Rajdhani,\"Exo 2\",sans-serif;cursor:pointer;white-space:nowrap}",
+                    ".nl2-arts-b{border:1px solid rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}",
+                    ".nl2-arts-b.ok{border-color:rgba(74,222,128,.55);background:rgba(74,222,128,.12);color:var(--nl2-ok,#4ade80)}",
+                    ".nl2-arts-b.bad{border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.12);color:var(--nl2-bad,#f87171)}",
+                    ".nl2-arts-b:disabled{opacity:.45;cursor:default}",
+                    ".nl2-arts-c{border:1px solid rgba(148,163,184,.35);background:transparent;color:var(--nl2-dim,#8a96a6);margin-right:4px}",
+                    ".nl2-arts-c[aria-pressed=\"true\"]{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}",
+                ].join(""));
+                let arts = [], marks = null;
+                NL.onData(/^\/api\/artifacts(\?|$)/, (p, d) => { if (Array.isArray(d)) {
+                    arts = d;
+                    sig = "";
+                    NL._kick();
+                } });
+                NL.onData(/^\/api\/artifacts\/inventory-marks\?(.*&)?kind=artifacts?(&|$)/, (p, d) => { if (d && Array.isArray(d.markedIds)) {
+                    marks = new Set(d.markedIds);
+                    sig = "";
+                    NL._kick();
+                } });
+                const on = () => NL.viewMode("re.artifacts") === "table";
+                const page = () => document.querySelector(".artifacts-page");
+                const txt = (el) => (el ? el.textContent || "" : "").replace(/\s+/g, " ").trim();
+                const planets = () => { const m = {}; document.querySelectorAll(".artifacts-page select.artifact-planet-filter option").forEach((o) => { if (o.value)
+                    m[o.value] = txt(o); }); return m; };
+                const TIERS = { common: "nl2-t-pill", rare: "nl2-t-pill nl2-t-pill-rare", epic: "nl2-t-pill nl2-t-pill-purple", legendary: "nl2-t-pill nl2-t-pill-legend" };
+                const RES = [["activationCostOre", "ore"], ["activationCostSilicates", "sil"], ["activationCostHydrogen", "H2"], ["activationCostAlloys", "alloys"], ["activationCostEnergy", "energy"]];
+                const costOf = (def) => RES.filter(([k]) => +def[k] > 0).map(([k, l]) => NL.fmt(+def[k], true) + " " + l).join(" \u00B7 ");
+                const cardsNow = () => [...document.querySelectorAll(".artifacts-page > .artifact-section .artifact-card")];
+                function cardInfo(card) {
+                    const sec = card.closest(".artifact-section"), secT = txt(sec && sec.querySelector("h1,h2,h3,h4"));
+                    const tierEl = [...card.querySelectorAll(".artifact-tier-badge")].find((b) => TIERS[txt(b).toLowerCase()]);
+                    const loc = txt(card.querySelector(".artifact-location")).replace(/^(bound to|located on)\s*:\s*/i, "");
+                    const qm = /(\d+)/.exec(txt(card.querySelector(".artifact-stack-count")));
+                    return { card, name: txt(card.querySelector(".artifact-name")), qty: qm ? +qm[1] : 1, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT) };
+                }
+                const keyOf = (c) => [c.trans ? "t" : "i", c.name, c.loc, c.status].join("|");
+                const cardFor = (key) => cardsNow().find((c) => keyOf(cardInfo(c)) === key) || null;
+                function copiesOf(c, pl) {
+                    return arts.filter((a) => a.definition && a.definition.name === c.name && !!a.isTranscended === c.trans
+                        && (pl[a.planetId] === c.loc || (a.hubId != null && !pl[a.planetId])));
+                }
+                const secOf = (c) => (c.trans ? "trans" : /^active/i.test(c.status) ? "active" : /listed|market|hub/i.test(c.status) ? "listed" : "coll");
+                function rowOf(c, pl) {
+                    const cps = copiesOf(c, pl), def = (cps[0] || arts.find((a) => a.definition && a.definition.name === c.name) || {}).definition || {}, now = Date.now();
+                    const ends = cps.map((a) => Date.parse(a.activationEndsAt || a.studyEndsAt || "") || 0).filter((t) => t > now).sort((a, b) => a - b)[0] || 0;
+                    const fixed = c.trans;
+                    const marked = marks && cps.length ? cps.filter((a) => marks.has(a.id)).length : null;
+                    const st = c.status + (ends ? " \u00B7 " + NL.duration((ends - now) / 1000) : "");
+                    return {
+                        key: keyOf(c),
+                        name: c.name,
+                        d: c,
+                        open: openSet.has(keyOf(c)),
+                        link: (r) => toggle(r.key),
+                        vals: { qty: c.qty, scope: c.scope || "\u2014", loc: c.loc || "\u2014", fx: c.effect || "\u2014", dur: fixed || !(+def.duration > 0) ? "\u2014" : NL.duration(+def.duration), prep: fixed || !(+def.activationTime > 0) ? "\u2014" : NL.duration(+def.activationTime), cost: fixed ? "\u2014" : costOf(def) || "\u2014", st, rec: secOf(c) !== "coll" || marked == null ? "\u2014" : marked + " / " + c.qty },
+                        sortVals: { dur: fixed ? null : +def.duration || null, prep: fixed ? null : +def.activationTime || null, rar: ["common", "rare", "epic", "legendary"].indexOf(c.tier), st: ends || null },
+                        cellCls: { st: /^active/i.test(c.status) ? "nl2-t-ok" : "" },
+                        detail: (r) => detailOf(r.key),
+                        sig: { rar: c.tier, st, open: String(openSet.has(keyOf(c))) },
+                    };
+                }
+                const openSet = new Set();
+                function expandCard(key, want) {
+                    const card = cardFor(key);
+                    if (!card)
+                        return;
+                    const isOpen = !!card.querySelector(".artifact-details"), hd = card.querySelector(".artifact-card-header");
+                    if (hd && isOpen !== want)
+                        hd.click();
+                }
+                function toggle(key) {
+                    const was = openSet.has(key);
+                    if (was)
+                        openSet.delete(key);
+                    else
+                        openSet.add(key);
+                    expandCard(key, !was);
+                    sig = "";
+                    setTimeout(() => { sig = ""; NL._kick(); }, 150);
+                    NL._kick();
+                }
+                const BTN = (cls, label, run) => H("button", { type: "button", class: "nl2-arts-b" + (cls ? " " + cls : ""), onclick: (e) => { e.stopPropagation(); run(); } }, label);
+                function detailOf(key) {
+                    const card = cardFor(key), det = card && card.querySelector(".artifact-details");
+                    if (!det)
+                        return H("div", { class: "nl2-arts-det" }, H("span", { class: "nl2-arts-desc" }, "Opening\u2026"));
+                    const desc = [...det.childNodes].map((n) => (n.nodeType === 3 ? n.nodeValue : n.matches && !n.matches("button") && !n.querySelector("button, input") ? n.textContent : "")).join(" ").replace(/\s+/g, " ").trim();
+                    const out = H("div", { class: "nl2-arts-det" }, H("span", { class: "nl2-arts-desc" }, desc));
+                    const q = card.querySelector(".inventory-mark-quantity input[type=\"number\"]");
+                    if (q) {
+                        const box = H("input", { type: "number", min: q.min || "0", max: q.max || "", value: q.value, onchange: () => { const g = (cardFor(key) || card).querySelector(".inventory-mark-quantity input[type=\"number\"]"); if (g)
+                                NL.setInput(g, box.value); } });
+                        out.append(H("label", null, "For recycling ", box, " / " + (q.max || "")));
+                    }
+                    for (const b of det.querySelectorAll("button")) {
+                        const label = txt(b), cls = b.classList.contains("activate-btn") ? "ok nl2-t-b-ok" : b.classList.contains("artifact-discard-btn") ? "bad nl2-t-b-bad" : "";
+                        out.append(BTN(cls, label, () => { const c2 = cardFor(key), g = c2 && [...c2.querySelectorAll(".artifact-details button")].find((x) => txt(x) === label); if (g && !g.disabled)
+                            g.click(); setTimeout(() => { sig = ""; NL._kick(); }, 400); }));
+                    }
+                    return out;
+                }
+                let host = null, ui = null, tbl = null, sig = "";
+                const gq = (s) => document.querySelector(".artifacts-page " + s);
+                function buildUi() {
+                    const search = H("input", { type: "search", placeholder: "Search by name or effect\u2026", oninput: () => { const g = gq(".artifact-search input"); if (g)
+                            NL.setInput(g, search.value); } });
+                    const chips = H("span", { class: "nl2-arts-chips" }), plan = H("select", { onchange: () => { const g = gq("select.artifact-planet-filter"); if (g)
+                            NL.setInput(g, plan.value); } });
+                    const n = H("span", { class: "nl2-arts-n" });
+                    const xfer = BTN("", "Transfer multiple", () => { const g = gq(".artifact-bulk-transfer-open"); if (g)
+                        g.click(); });
+                    const quals = H("span", { class: "nl2-arts-chips" });
+                    const markBtn = BTN("", "Mark matching items", () => { const g = markGame(/^mark matching/i); if (g)
+                        g.click(); });
+                    const clearBtn = BTN("", "Clear marks", () => { const g = markGame(/^clear marks/i); if (g)
+                        g.click(); });
+                    const only = H("input", { type: "checkbox", onchange: () => { const g = gq(".inventory-mark-toolbar input[type=\"checkbox\"]"); if (g && g.checked !== only.checked)
+                            g.click(); } });
+                    const mk = H("span", { class: "nl2-arts-n" });
+                    const r1 = H("div", { class: "nl2-arts-row" }, search, chips, plan, n);
+                    const r2 = H("div", { class: "nl2-arts-row" }, xfer, H("span", { class: "nl2-arts-lab" }, "For recycling"), quals, markBtn, clearBtn, H("label", null, only, "Marked only"), H("span", { class: "nl2-arts-sp" }), mk);
+                    const tw = H("div", { class: "nl2-arts-tbl" });
+                    host = H("div", { class: "nl2-arts" }, r1, r2, tw);
+                    ui = { search, chips, plan, n, xfer, quals, markBtn, clearBtn, only, mk, tw };
+                }
+                const markGame = (re) => [...document.querySelectorAll(".artifacts-page .inventory-mark-toolbar button")].find((b) => re.test(txt(b)));
+                const isOnBtn = (b) => b.classList.contains("active") || b.getAttribute("aria-pressed") === "true" || b.classList.contains("selected");
+                function mirrorChips(box, games, klass) {
+                    const labels = games.map(txt);
+                    if (box.dataset.l !== labels.join("|")) {
+                        box.dataset.l = labels.join("|");
+                        box.replaceChildren(...labels.map((l, i) => H("button", { type: "button", class: "nl2-arts-c", "data-k": klass, onclick: (e) => { e.stopPropagation(); const g = (klass === "q" ? [...document.querySelectorAll(".artifacts-page .inventory-mark-toolbar .inventory-quality")] : [...document.querySelectorAll(".artifacts-page .artifact-tier-filters button")])[i]; if (g)
+                                g.click(); } }, l)));
+                    }
+                    games.forEach((g, i) => { const c = box.children[i]; if (c)
+                        NL.setAttr(c, "aria-pressed", String(isOnBtn(g))); });
+                }
+                function syncUi() {
+                    const gs = gq(".artifact-search input");
+                    if (gs && document.activeElement !== ui.search && ui.search.value !== gs.value)
+                        ui.search.value = gs.value;
+                    mirrorChips(ui.chips, [...document.querySelectorAll(".artifacts-page .artifact-tier-filters button")], "f");
+                    const gp = gq("select.artifact-planet-filter");
+                    if (gp) {
+                        const ol = [...gp.options].map((o) => o.value + "=" + txt(o)).join("|");
+                        if (ui.plan.dataset.l !== ol) {
+                            ui.plan.dataset.l = ol;
+                            ui.plan.replaceChildren(...[...gp.options].map((o) => H("option", { value: o.value }, txt(o))));
+                        }
+                        if (ui.plan.value !== gp.value)
+                            ui.plan.value = gp.value;
+                    }
+                    NL.setAttr(ui.plan, "hidden", gp ? null : "");
+                    const set = (el, t) => { if (el.textContent !== t)
+                        el.textContent = t; };
+                    set(ui.n, txt(gq(".artifact-filter-results")));
+                    const gx = gq(".artifact-bulk-transfer-open");
+                    set(ui.xfer, gx ? txt(gx) : "Transfer multiple");
+                    NL.setAttr(ui.xfer, "hidden", gx ? null : "");
+                    mirrorChips(ui.quals, [...document.querySelectorAll(".artifacts-page .inventory-mark-toolbar .inventory-quality")], "q");
+                    const gm = markGame(/^mark matching/i), gc = markGame(/^clear marks/i);
+                    set(ui.markBtn, gm ? txt(gm) : "Mark matching items");
+                    ui.markBtn.disabled = !gm || gm.disabled;
+                    ui.clearBtn.disabled = !gc || gc.disabled;
+                    const go = gq(".inventory-mark-toolbar input[type=\"checkbox\"]");
+                    if (go)
+                        ui.only.checked = go.checked;
+                    const head = gq(".inventory-mark-heading");
+                    set(ui.mk, head ? txt(head).replace(/^for recycling\s*/i, "") : "");
+                }
+                const COLS = [
+                    { k: "name", l: "Artifact", w: "flex", name: true },
+                    { k: "qty", l: "Qty", w: 46 },
+                    { k: "rar", l: "Rarity", w: 110, cell: (r) => (r.d && r.d.tier ? H("span", { class: TIERS[r.d.tier] || "nl2-t-pill" }, r.d.tier[0].toUpperCase() + r.d.tier.slice(1)) : "") },
+                    { k: "scope", l: "Scope", w: 70 },
+                    { k: "loc", l: "Planet", w: 96 },
+                    { k: "fx", l: "Effect", w: 220 },
+                    { k: "dur", l: "Duration", w: 80 },
+                    { k: "prep", l: "Prep", w: 80 },
+                    { k: "cost", l: "Cost", w: 170 },
+                    { k: "st", l: "Status", w: 150 },
+                    { k: "rec", l: "Recycle", w: 70 },
+                ];
+                const SECS = [["active", "Active"], ["trans", "Transcended"], ["coll", "Collection"], ["listed", "Listed"]];
+                function packRows() {
+                    const rp = gq(".resource-packs");
+                    if (!rp)
+                        return [];
+                    const about = txt(rp.querySelector("p"));
+                    return [...rp.querySelectorAll(".resource-pack")].map((b, i) => ({ key: "pack|" + i + "|" + txt(b), name: txt(b), pack: i, tips: { name: about }, vals: { qty: "", scope: "", loc: "", fx: "", dur: "", prep: "", cost: "", st: "", rec: "" } }));
+                }
+                function paint() {
+                    const pg = page();
+                    if (!pg)
+                        return;
+                    const tOn = on();
+                    NL.setAttr(pg, "data-nl2-arttbl", tOn ? "" : null);
+                    if (!tOn)
+                        return;
+                    if (!host)
+                        buildUi();
+                    const ph = pg.querySelector(":scope > .page-header");
+                    if (host.parentElement !== pg) {
+                        if (ph)
+                            ph.after(host);
+                        else
+                            pg.prepend(host);
+                    }
+                    syncUi();
+                    if (!tbl)
+                        tbl = NL.table.mount(ui.tw, { id: "rea", cols: COLS, actions: { w: 96, list: [{ k: "open", label: "Open\u2026", show: (r) => r.pack != null, run: (r) => { const g = [...document.querySelectorAll(".artifacts-page .resource-pack")][r.pack]; if (g)
+                                            g.click(); } }] } });
+                    const pl = planets(), rows = cardsNow().map((c) => rowOf(cardInfo(c), pl));
+                    const packs = packRows();
+                    const s = JSON.stringify([rows.map((r) => [r.key, r.vals, r.open]), packs.map((p) => p.key), marks ? marks.size : -1]) + Math.floor(Date.now() / 30000);
+                    if (s === sig)
+                        return;
+                    sig = s;
+                    const secs = SECS.map(([id, l]) => { const rs = rows.filter((r) => secOf(r.d) === id); return { id, label: l + " (" + rs.length + ")", rows: rs }; }).filter((x) => x.rows.length || x.id !== "listed");
+                    if (packs.length)
+                        secs.push({ id: "packs", label: "Resource packs (" + packs.length + ")", closed: true, rows: packs });
+                    tbl.update(secs);
+                }
+                NL.watch(".artifacts-page", paint);
             },
         });
     }
@@ -54885,7 +55131,7 @@ nxtSnap | 92_gl_task_data | retired
                 host = NL.h("div", { class: "nl2-pt-host" });
                 const disp = NL.h("div", { class: "nl2-pt-panel nl2-pt-disp" }, NL.h("div", { class: "nl2-pt-head" }, NL.h("i"), "Dispatch Salvage Patrol"), host);
                 box = sc.own(NL.h("div", { class: "nl2-pt" }, capRow, act, disp));
-                tbl = NL.table.mount(act, { id: "ptact", cols: [
+                tbl = NL.table.mount(act, { id: "ptact", oneGroup: true, cols: [
                         { k: "id", l: "Patrol", w: 90 },
                         { k: "planet", l: "Planet", w: 110 },
                         { k: "cov", l: "Coverage", w: 90 },
@@ -55308,7 +55554,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 if (!box._t) {
                     box._cs = colSig;
-                    box._t = NL.table.mount(box._host, { id: "ptrep", cols: [
+                    box._t = NL.table.mount(box._host, { id: "ptrep", oneGroup: true, cols: [
                             { k: "x", l: "", w: 28, expand: true },
                             { k: "t", l: "Date (UTC)", w: 104 },
                             { k: "planet", l: "Planet", w: 80 },
@@ -56240,7 +56486,7 @@ table.nl2-t-tbl tr.nl2-t-sbar>td{padding:6px 8px;border-bottom:0;background:none
 table.nl2-t-tbl tr.nl2-t-sec>td>.nl2-t-bar{display:inline-block;width:3px;height:14px;margin-right:8px;vertical-align:middle;background:var(--nl2-t-c);border-radius:1px}
 table.nl2-t-tbl tr.nl2-t-vsp>td{padding:0!important;border:0!important;background:none!important;height:inherit}
 table.nl2-t-tbl tr.nl2-t-sec>td>.nl2-t-chev{display:inline-block;width:12px;font-size:11px}
-table.nl2-t-tbl tbody:first-of-type>tr.nl2-t-sec:first-child>td{padding-top:5px} 
+table.nl2-t-tbl tbody:first-of-type>tr.nl2-t-sec:first-child>td,table.nl2-t-tbl>thead>tr.nl2-t-sec:first-child>td{padding-top:5px} 
 .nl2-t-slots{display:flex;align-items:center;overflow:hidden;gap:14px}
 .nl2-t-slot{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .nl2-t-slot>svg,.nl2-t-slot>img,.nl2-t-slot>.nl2-t-ic{flex:0 0 auto;width:14px;height:14px;opacity:.7;display:inline-flex}
@@ -56299,6 +56545,9 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
 .nl2-t-pill.nl2-t-pill-purple{border-color:rgba(168,85,247,.55);background:rgba(168,85,247,.12);color:#c084fc}
 .nl2-t-pill.nl2-t-pill-indigo{border-color:rgba(129,140,248,.55);background:rgba(129,140,248,.12);color:#a5b4fc}
 .nl2-t-pill.nl2-t-pill-teal{border-color:rgba(45,212,191,.55);background:rgba(45,212,191,.12);color:#5eead4}
+
+.nl2-t-pill.nl2-t-pill-rare{border-color:rgba(74,158,255,.55);background:rgba(74,158,255,.12);color:#7cb8ff}
+.nl2-t-pill.nl2-t-pill-legend{border-color:rgba(234,179,8,.55);background:rgba(234,179,8,.12);color:#facc15}
 `));
             const isZ = (v) => typeof v === "number" && Number.isFinite(v) && Math.round(v) === 0 && NL.zeroDash !== false;
             const txtOf = (v) => (v == null || v === "" || isZ(v) ? "\u2014" : typeof v === "number" ? (NL.fmt ? NL.fmt(v) : String(v)) : String(v));
@@ -56777,9 +57026,9 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                     }
                 }, true);
                 let secDown = null, secUpAt = 0;
-                const secOf = (e) => { const h = e.target.closest && e.target.closest("tr.nl2-t-sec"); const tb = h && h.closest("tbody[data-sec]"); return tb && !e.target.closest(".nl2-t-ctl") ? tb.dataset.sec : null; };
+                const secOf = (e) => { const h = e.target.closest && e.target.closest("tr.nl2-t-sec"); const tb = h && (h.closest("tbody[data-sec]") || (h.dataset.sec != null ? h : null)); return tb && !e.target.closest(".nl2-t-ctl") ? (tb.dataset.sec) : null; };
                 function toggleSec(id) {
-                    const tb = [...table.tBodies].find((x) => x.dataset.sec === id), h = tb && tb.querySelector("tr.nl2-t-sec");
+                    const bb = bodies.get(id), h = bb && bb.head;
                     if (!h)
                         return;
                     const k = "open." + id;
@@ -56855,9 +57104,13 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                                 head = H("tr", { class: "nl2-t-sec" + (sec.hidden ? " nl2-t-hid" : "") }, H("td", { colspan: String(nCells) }, H("span", { class: "nl2-t-bar" }), H("span", { class: "nl2-t-chev" }), H("span", { class: "nl2-t-lab" })));
                                 head.addEventListener("click", (e) => { if (e.target.closest(".nl2-t-ctl") || Date.now() - secUpAt < 700)
                                     return; toggleSec(sec.id); });
-                                tb.appendChild(head);
+                                head.dataset.sec = sec.id;
+                                if (opts.oneGroup && !bodies.size)
+                                    thead.insertBefore(head, headRow);
+                                else
+                                    tb.appendChild(head);
                             }
-                            b = { tb, head, rows: new Map() };
+                            b = { tb, head, rows: new Map(), inHead: !!head && head.parentNode === thead };
                             bodies.set(sec.id, b);
                         }
                         if (prev.nextSibling !== b.tb)
@@ -56929,8 +57182,8 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                             const std = sbar.firstElementChild;
                             if (std.firstChild !== sec.bar || std.childNodes.length !== 1)
                                 std.replaceChildren(sec.bar);
-                            if (b.head ? b.head.nextSibling !== sbar : b.tb.firstChild !== sbar) {
-                                if (b.head)
+                            if (b.head && !b.inHead ? b.head.nextSibling !== sbar : b.tb.firstChild !== sbar) {
+                                if (b.head && !b.inHead)
                                     b.head.after(sbar);
                                 else
                                     b.tb.prepend(sbar);
@@ -56942,7 +57195,9 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                             b.bar = null;
                         }
                         const keep = new Set();
-                        let at = b.bar || b.head, z = 0;
+                        let at = b.bar || (b.inHead ? null : b.head), z = 0;
+                        if (b.inHead)
+                            headRow.hidden = !open;
                         const virt = open && opts.virtual !== false && rows.length > VMAX && !rows.some((r) => r.detail && isOpen(r));
                         b.vrows = virt ? rows : null;
                         b.vopen = open;
@@ -57051,6 +57306,10 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                     for (const [id, b] of bodies)
                         if (!seen.has(id)) {
                             b.tb.remove();
+                            if (b.inHead) {
+                                b.head.remove();
+                                headRow.hidden = false;
+                            }
                             bodies.delete(id);
                         }
                     const anyRow = list.some((x) => (x.rows || []).length);
@@ -57315,6 +57574,27 @@ ${BCTL}:is(select):where([class*="nl2-"],[class*="nl2-"] *){background-color:var
                 }
             },
         });
+        (() => {
+            const st = NL.store("view.");
+            NL.viewMode = (key) => (st.get(key, "table") === "cards" ? "cards" : "table");
+            NL.viewSwitch = (key, onChange) => {
+                NL.css("gl-view-switch", ".nl2-vsw{display:inline-flex;box-sizing:border-box;height:28px;border:1px solid rgba(148,163,184,.35);border-radius:6px;overflow:hidden;vertical-align:middle;flex:0 0 auto}"
+                    + ".nl2-vsw>button{all:unset;box-sizing:border-box;padding:0 12px;height:100%;display:inline-flex;align-items:center;cursor:pointer;font:600 14px Rajdhani,\"Exo 2\",sans-serif;color:var(--nl2-dim,#8aa3c0)}"
+                    + ".nl2-vsw>button+button{border-left:1px solid rgba(148,163,184,.35)}"
+                    + ".nl2-vsw>button:hover{color:var(--nl2-text,#d9e6f7)}"
+                    + ".nl2-vsw>button[aria-pressed=\"true\"]{background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8);cursor:default}");
+                const box = NL.h("span", { class: "nl2-vsw", role: "group", "aria-label": "View", "data-nl2-view": key });
+                const paint = () => { const m = NL.viewMode(key); for (const b of box.children)
+                    b.setAttribute("aria-pressed", String(b.dataset.m === m)); };
+                for (const [m, l] of [["cards", "Cards"], ["table", "Table"]]) {
+                    box.append(NL.h("button", { type: "button", "data-m": m, onclick: (e) => { e.preventDefault(); if (NL.viewMode(key) === m)
+                            return; st.set(key, m); paint(); if (onChange)
+                            onChange(m); } }, l));
+                }
+                paint();
+                return box;
+            };
+        })();
     }
     function nl2Start() {
         try {

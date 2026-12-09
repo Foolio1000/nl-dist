@@ -1,5 +1,16 @@
 # Release notes archive
 
+## v0.5.199 · Dec 4, 2026
+
+**🎨 Look and feel**
+- Striped table rows now use one stripe colour everywhere, kept apart from the dimmed look of zero cells. An old, unused Mining/Surveys stripe is gone (GL-521)
+- Table hover tips now share one rule for skipping a tip that only repeats what the row already shows (GL-522)
+- Buttons in page banners are styled from one marker rather than a list of pages, so every banner button gets the same look. The Hide box, Gather Fleets and the Overview, Command Center, Moons and Outposts banner buttons all carry it (GL-523)
+
+**🔧 Under the hood**
+- The PVP page's Phalanx button and spy report pop-up move into their own files. Nothing changes on screen (FL-663)
+- Fleet dialogs, the Fleet page, Transfers and spy launch drop their old switches and extra missions reads after a launch. They now read your missions only through the shared slots helper. Nothing changes on screen (GL-536)
+
 ## v0.5.198 · Dec 4, 2026
 
 **🏗 Buildings**
