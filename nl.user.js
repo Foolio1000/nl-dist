@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.217
+// @version      0.5.218
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.217", features: [] };
+    const NL = window.__nl2 = { version: "0.5.218", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -501,6 +501,7 @@ nl2.genSeen.* | 69_fl_genesis | own
 nl2.genRetreat | 90_pve | own
 nl2.genScoutShips | 90_pve | own
 nl2.genesisLog.* | 90_pve | own
+nl2.genCoreLog.* | 90_pve | own
 nl2.patTable.* | 93_fl_pat_table | own
 nl2.expTable.* | 94_fl_exp_reports | own
 nl2.genesisWork.* | 90_pve | own
@@ -3775,6 +3776,7 @@ nxtSnap | 92_gl_task_data | retired
         let wroteAt = 0;
         const NOT_WRITE = /estimate|preview|simulat|search|validate|\/scan\/(targets|sectors)/;
         D.wrote = () => wroteAt;
+        D.paused = () => Date.now() < net.until;
         if (typeof NL.onWrite === "function")
             NL.onWrite({ test: () => true }, (path) => {
                 try {
@@ -33099,6 +33101,7 @@ nxtSnap | 92_gl_task_data | retired
         })();
     }
     {
+        NL.fleetCoreSend = true;
         NL.flGenesis = true;
         NL.fl567 = true;
         NL.fl585 = true;
@@ -33354,7 +33357,7 @@ nxtSnap | 92_gl_task_data | retired
                     const last = sg ? ts(sg.latestArrivalAt) : null;
                     const st = run ? coreStage(run) : { text: last ? (last > Date.now() ? "Arrive by " + NL.clock(last) : "Too late to arrive") : "Signal found", t: null, cls: last && last <= Date.now() ? "nl2-t-warn" : "" };
                     const sec = sg && (sg.sectorName || sg.sectorId != null) ? NL.sectorShort(sg.sectorName, sg.sectorId) || "\u2014" : "\u2014";
-                    return { key: "core:" + (sg ? sg.id : run.id), core: true, b: sg ? { sectorName: sg.sectorName } : {}, st, fadeT: exp, vals: { type: "Genesis Core", sector: sec, tun: "\u2014", mass: core.massLimit ? fmtN(core.massLimit) : "\u2014", gar: CORE_GAR }, sortVals: { fade: -Infinity, mass: num(core.massLimit) }, sig: { fade: String(exp), st: st.text + st.t + (st.cls || ""), gar: CORE_GAR } };
+                    return { key: "core:" + (sg ? sg.id : run.id), core: true, b: sg ? { sectorName: sg.sectorName } : {}, st, fadeT: exp, sg, run, vals: { type: "Genesis Core", sector: sec, tun: "\u2014", mass: core.massLimit ? fmtN(core.massLimit) : "\u2014", gar: CORE_GAR }, sortVals: { fade: -Infinity, mass: num(core.massLimit) }, sig: { fade: String(exp), st: st.text + st.t + (st.cls || ""), gar: CORE_GAR } };
                 }
                 let ticking = null;
                 const tick = () => {
@@ -33374,15 +33377,38 @@ nxtSnap | 92_gl_task_data | retired
                     }, 1000);
                 };
                 const CORE_WHY = { guard: "The guard held the perimeter." };
+                const CORE_DAY = 24 * 3600000;
+                const coreGone = (r) => Date.now() - (ts(r.resolvedAt || r.createdAt) || 0) > CORE_DAY;
+                function coreLosses(r) {
+                    const L = NL.genCoreLog ? NL.genCoreLog() : {}, reps = [r.guardReportId, r.strikeReportId].filter((v) => v != null).map((id) => L[String(id)]);
+                    if (reps.some((x) => !x))
+                        return { missing: true, tip: coreGone(r) ? "The battle report expired before it was recorded (reports last about a day)" : "The battle report has not been read yet" };
+                    const by = new Map(), add = (k, def, d, g, nm) => { const o = by.get(k) || { key: k, shipDefId: def, destroyed: 0, damaged: 0 }; o.destroyed += d; o.damaged = Math.max(o.damaged, g); if (nm && !o.name)
+                        o.name = nm; by.set(k, o); };
+                    for (const p of Array.isArray(r.pulseResult) ? r.pulseResult : [])
+                        if (p && p.key)
+                            add(p.key, p.shipDefId, num(p.destroyed), 0);
+                    for (const x of reps)
+                        for (const l of Array.isArray(x.attackerLosses) ? x.attackerLosses : [])
+                            if (l && l.key)
+                                add(l.key, l.shipDefId, num(l.destroyed != null ? l.destroyed : l.lost), num(l.damaged), l.name);
+                    return { list: [...by.values()] };
+                }
                 function coreRepRow(tab, x, un) {
                     const r = x.r, t = ts(r.createdAt) || 0, fl = (Array.isArray(r.sentFleet) ? r.sentFleet : []).filter((f) => f && num(f.quantity) > 0);
-                    const n = fl.reduce((a, f) => a + num(f.quantity), 0), rw = r.reward && typeof r.reward === "object" ? r.reward : {};
+                    const n = fl.filter((f) => f.key !== LEADER).reduce((a, f) => a + num(f.quantity), 0), rw = r.reward && typeof r.reward === "object" ? r.reward : null;
                     const win = r.outcome === "victory" || r.outcome === "win", unread = !!(un && !un.ids[x.key]);
                     const why = [cap1(r.path), CORE_WHY[r.outcomeReason] || cap1(r.outcomeReason)].filter(Boolean).join(" \u00B7 ");
-                    const sentAll = fl.map((f) => fmtN(f.quantity) + " " + (f.name || cap1(f.key))).join(", ");
-                    return { key: x.key, kind: "core", r, t, cls: unread ? "nl2-t-row-unread" : "", link: () => { markRead(x.key); if (r.repId && !isGone(t))
-                            openBattle(tab, r.repId, t); }, date: t ? new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "\u2014", res: win ? ["Victory", "nl2-t-ok"] : r.outcome === "defeat" ? ["Defeat", "nl2-t-bad"] : [cap1(r.outcome) || "\u2014", ""], resTip: why, sentAll, lostAll: "", dmgAll: "", burnt: 0, vals: { type: "Genesis Core", sent: n ? fmtN(n) + " ships" : "\u2014", lead: r.commanderAttached == null ? "\u2014" : r.commanderAttached ? "Yes" : "No", lost: "\u2014", dmg: "\u2014", stored: "\u2014", home: rw.alloys != null ? fmtN(rw.alloys) : "\u2014", burnt: "\u2014", frag: rw.fragments != null ? fmtN(rw.fragments) : "\u2014", art: rw.artifactTier ? cap1(rw.artifactTier) : "\u2014" }, sortVals: { date: t, sent: n, lost: 0, dmg: 0, stored: 0, home: num(rw.alloys), burnt: 0, frag: num(rw.fragments) }, sig: { res: "core" + r.outcome + why, sent: sentAll, lost: "\u2014" + unread, dmg: "\u2014" } };
+                    const sentAll = fleetTxt(fl);
+                    const del = (rw && rw.delivered) || {}, ov = (rw && rw.overflow) || {}, paid = !!rw || r.outcome === "defeat";
+                    const rv = (v) => (paid ? fmtN(v) : "\u2014");
+                    const cl = coreLosses(r), lost = cl.list ? lostOf(cl.list) : null, dmg = cl.list ? dmgOf(cl.list) : null;
+                    const nLost = lost ? lost.filter((l) => !l.leader).reduce((a, l) => a + l.n, 0) : 0, nDmg = dmg ? dmg.reduce((a, l) => a + l.n, 0) : 0;
+                    const rs = NL.fl587 && cl.list ? rssShare({ attackerFleet: fl, attackerLosses: cl.list }) : null;
+                    return { key: x.key, kind: "core", r, t, cls: unread ? "nl2-t-row-unread" : "", rssTip: rs ? rs.tip : "", naTip: cl.missing ? cl.tip : "", link: () => { markRead(x.key); if (r.repId && !isGone(t))
+                            openBattle(tab, r.repId, t); }, date: t ? new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "\u2014", res: win ? ["Victory", "nl2-t-ok"] : r.outcome === "defeat" ? ["Defeat", "nl2-t-bad"] : [cap1(r.outcome) || "\u2014", ""], resTip: why, sentAll, lostAll: lost && lost.length ? lost.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", dmgAll: dmg && dmg.length ? dmg.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", burnt: num(ov.alloys), vals: { type: "Genesis Core", sent: n ? fmtN(n) + " ships" : "\u2014", lead: r.commanderAttached == null ? "\u2014" : r.commanderAttached ? "Yes" : "No", lost: lost == null ? "\u2014" : nLost ? fmtN(nLost) + " ships" : "None", dmg: dmg == null ? "\u2014" : nDmg ? fmtN(nDmg) + " ships" : "None", rss: rs ? rs.txt : "\u2014", stored: rv(rw && rw.rolledAlloys), home: rv(del.alloys), burnt: rv(ov.alloys), frag: rv(del.fragments), art: del.artifactTier ? cap1(del.artifactTier) : "\u2014" }, sortVals: { date: t, rss: rs ? rs.lost : -1, sent: n, lost: nLost, dmg: nDmg, stored: num(rw && rw.rolledAlloys), home: num(del.alloys), burnt: num(ov.alloys), frag: num(del.fragments) }, sig: { res: "core" + r.outcome + why, sent: sentAll, lost: (lost ? String(nLost) : "\u2014" + cl.tip) + unread, dmg: dmg ? String(nDmg) : "\u2014" + cl.tip, rss: rs ? rs.tip : "\u2014" + cl.tip } };
                 }
+                const naCell = (x, k) => NL.h("span", { "data-nl2-na": k, [TIP]: x.naTip }, x.vals[k]);
                 function draw(box, tab) {
                     if (!box._tb || !box.contains(box._tb.el)) {
                         if (box._tb)
@@ -33406,6 +33432,7 @@ nxtSnap | 92_gl_task_data | retired
                                     { k: "atk", label: "Attack", cls: "nl2-t-b-bad", show: (x) => !x.core, enabled: (x) => !x.b.attack, tip: (x) => (x.b.attack ? "An attack is on the way" : "Attack this base"), run: (x) => NL.pve.openGenesis(x.b, "attack") },
                                     { k: "core", label: "Core card", cls: "nl2-t-b-info", show: (x) => !!x.core, enabled: () => !!tab.querySelector(".genesis-core"), tip: () => "The game\u2019s Genesis Core card, below", run: () => { const c = tab.querySelector(".genesis-core"); if (c)
                                             c.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+                                    { k: "catk", label: "Attack", cls: "nl2-t-b-bad", show: (x) => !!(NL.fleetCoreSend && x.core && x.sg && !x.run && !(ts(x.sg.latestArrivalAt) && ts(x.sg.latestArrivalAt) <= Date.now())), enabled: () => !!(NL.pve && NL.pve.openGenesisCore), tip: () => "Send a fleet to the Genesis Core", run: (x) => NL.pve.openGenesisCore(x.sg) },
                                 ] } });
                         box._tr = NL.table.mount(h2, { id: "fl-genesis-reports", empty: "No reports yet.", cols: [
                                 { k: "date", l: "Date", w: 130, cell: (x) => NL.h("span", { [TIP]: NL.clock(x.t) }, x.date) },
@@ -33413,9 +33440,9 @@ nxtSnap | 92_gl_task_data | retired
                                 { k: "res", l: "Result", w: 120, cell: (x) => NL.h("span", x.resTip ? { class: x.res[1], [TIP]: x.resTip } : { class: x.res[1] }, x.res[0]) },
                                 { k: "sent", l: "Ships sent", w: "flex", cell: (x) => (x.sentAll ? NL.h("span", { [TIP]: x.sentAll }, x.vals.sent) : x.vals.sent) },
                                 { k: "lead", l: "Leader", w: 80 },
-                                { k: "lost", l: "Lost", w: 120, cell: (x) => (x.lostAll ? NL.h("span", { class: "nl2-t-bad", [TIP]: x.lostAll }, x.vals.lost) : x.vals.lost) },
-                                { k: "dmg", l: "Damaged", w: 120, cell: (x) => (x.dmgAll ? NL.h("span", { class: "nl2-t-warn", [TIP]: x.dmgAll }, x.vals.dmg) : x.vals.dmg) },
-                                ...(NL.fl587 ? [{ k: "rss", l: "RSS lost / dmg", w: 130, tip: "Share of the total fleet RSS (every ship sent, leader left out) that was lost / damaged", cell: (x) => (x.rssTip ? NL.h("span", { [TIP]: x.rssTip }, x.vals.rss) : x.vals.rss) }] : []),
+                                { k: "lost", l: "Lost", w: 120, cell: (x) => (x.lostAll ? NL.h("span", { class: "nl2-t-bad", [TIP]: x.lostAll }, x.vals.lost) : x.naTip ? naCell(x, "lost") : x.vals.lost) },
+                                { k: "dmg", l: "Damaged", w: 120, cell: (x) => (x.dmgAll ? NL.h("span", { class: "nl2-t-warn", [TIP]: x.dmgAll }, x.vals.dmg) : x.naTip ? naCell(x, "dmg") : x.vals.dmg) },
+                                ...(NL.fl587 ? [{ k: "rss", l: "RSS lost / dmg", w: 130, tip: "Share of the total fleet RSS (every ship sent, leader left out) that was lost / damaged", cell: (x) => (x.rssTip ? NL.h("span", { [TIP]: x.rssTip }, x.vals.rss) : x.naTip ? naCell(x, "rss") : x.vals.rss) }] : []),
                                 { k: "stored", l: "Stores", w: 100 },
                                 { k: "home", l: "Carried home", w: 110 },
                                 { k: "burnt", l: "Burnt", w: 90, cell: (x) => (num(x.burnt) > 0 ? NL.h("span", { class: "nl2-t-bad", [TIP]: "Alloys burnt: no hold left for them" }, x.vals.burnt) : x.vals.burnt) },
@@ -33470,7 +33497,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const tbl = opt("table", true) !== false;
                     tab.toggleAttribute("data-nl2-gen", tbl);
-                    const sig = [goneCut(), tbl, data ? JSON.stringify([data.bases, (data.reports || []).length, (data.scoutReports || []).length]) : "", JSON.stringify((seenGet() || {}).ids || {}).length, (NL.genesisLog ? NL.genesisLog().length : 0), core ? JSON.stringify((core.history || []).map((h) => h && [h.id, h.outcome, h.guardReportId, h.strikeReportId])) + (NL.fl705 ? JSON.stringify([core.signal, core.run, core.massLimit]) : "") : "", tab.querySelectorAll(".genesis-base-actions button").length].join("|");
+                    const sig = [goneCut(), tbl, data ? JSON.stringify([data.bases, (data.reports || []).length, (data.scoutReports || []).length]) : "", JSON.stringify((seenGet() || {}).ids || {}).length, (NL.genesisLog ? NL.genesisLog().length : 0), core ? JSON.stringify((core.history || []).map((h) => h && [h.id, h.outcome, h.guardReportId, h.strikeReportId, coreGone(h)])) + (NL.genCoreLog ? Object.keys(NL.genCoreLog()).length : "") + (NL.fl705 ? JSON.stringify([core.signal, core.run, core.massLimit]) : "") : "", tab.querySelectorAll(".genesis-base-actions button").length].join("|");
                     if (box.dataset.sig === sig && (!tbl || box._tb)) {
                         if (tbl)
                             tick();
@@ -36914,6 +36941,7 @@ nxtSnap | 92_gl_task_data | retired
                 { k: "pt", label: "Patrols", re: /^pt:/, scopes: NL.tplPatCov ? PT_COVS.map((c) => "pt:salvage:" + c) : ["pt:salvage"] },
                 { k: "ex", label: "Expeditions", re: /^ex:/, scopes: ["dead", "rift"].flatMap((z) => [1, 2, 3, 4].map((d) => "ex:" + z + ":" + d)) },
                 { k: "gen", label: "Genesis", re: /^gen:/, scopes: [] },
+                ...(NL.fleetCoreSend ? [{ k: "core", label: "Genesis Core", re: /^core:/, scopes: ["core:genesis"] }] : []),
                 { k: "mine", label: "Mining", re: /^mine:/, scopes: ["mine:all"] },
                 ...(NL.tplPvp ? [{ k: "pvp", label: "PVP", re: /^pvp:/, scopes: ["pvp:attack", "pvp:raid"] }] : []),
             ];
@@ -36934,6 +36962,8 @@ nxtSnap | 92_gl_task_data | retired
                     return (EXP[p[1]] || cap1(p[1])) + " depth " + p[2];
                 if (p[0] === "gen")
                     return NL.genType ? NL.genType(...String(p[1] || "").split(" ")) : cap1(p[1]);
+                if (s === "core:genesis")
+                    return "Genesis Core";
                 if (s === "mine:all")
                     return "Mining";
                 if (NL.tplPvp && p[0] === "pvp" && p[1])
@@ -46317,7 +46347,7 @@ nxtSnap | 92_gl_task_data | retired
                             return null;
                         const v = leaderAt(sid);
                         if (v)
-                            return { value: false, available: true };
+                            return { value: !!(cfg.leaderOn && NL.fleetCoreSend), available: true };
                         const LD = ldL(), L = LD && LD.vessel, nm = (L && L.callsign) || "Leader";
                         return { value: false, available: false, reason: !L ? "no leader" : (L.status !== "ready" || L.assignedMissionId) ? nm + " is busy" : nm + " is on " + ((S.planets.find((p) => p.id === L.currentPlanetId) || {}).name || "another planet") };
                     };
@@ -47172,6 +47202,76 @@ nxtSnap | 92_gl_task_data | retired
                             w.missions[m.id] = { seen: Date.now(), sourcePlanetId: m.sourcePlanetId != null ? m.sourcePlanetId : null, sourcePlanetName: m.sourcePlanetName || null, departsAt: m.departsAt || null, missionType: m.missionType };
                     genTry(w);
                     genSave(w);
+                }
+                const GEN_CORE_KEY = "nl2.genCoreLog." + (NL.instance || "x"), GEN_CORE_MAX = 60, coreIds = new Map(), coreTimers = new Map();
+                NL.genCoreLog = () => { const m = lsGet(GEN_CORE_KEY, null); return m && typeof m === "object" && !Array.isArray(m) ? m : {}; };
+                function coreKeep(id, data) {
+                    if (!NL.genesisRec || !data || typeof data !== "object")
+                        return;
+                    const rep = data.report && typeof data.report === "object" ? data.report : data, m = NL.genCoreLog();
+                    if (m[id] || !Array.isArray(rep.attackerLosses))
+                        return;
+                    const c = coreIds.get(String(id)) || {};
+                    m[id] = { runId: c.runId != null ? c.runId : null, kind: c.kind || null, at: Date.now(), attackerFleet: rep.attackerFleet || null, attackerLosses: rep.attackerLosses };
+                    const keys = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at));
+                    for (const k of keys.slice(GEN_CORE_MAX))
+                        delete m[k];
+                    try {
+                        NL.storeSet(GEN_CORE_KEY, JSON.stringify(m));
+                    }
+                    catch (e) { }
+                }
+                function coreRuns(data) {
+                    if (!NL.genesisRec || !data || typeof data !== "object" || !Array.isArray(data.history))
+                        return;
+                    const have = NL.genCoreLog(), now = Date.now();
+                    for (const h of data.history) {
+                        if (!h || h.id == null || !(h.outcome || h.phase === "done"))
+                            continue;
+                        for (const [kind, id] of [["guard", h.guardReportId], ["strike", h.strikeReportId]]) {
+                            if (id == null)
+                                continue;
+                            const k = String(id);
+                            coreIds.set(k, { runId: h.id, kind });
+                            if (!have[k] && NL.data && NL.data.get) {
+                                const g = NL.data.get("report", { id: k });
+                                if (g && g.data) {
+                                    coreKeep(k, g.data);
+                                    continue;
+                                }
+                            }
+                            if (have[k] || coreTimers.has(k) || now - (tsOf(h.resolvedAt || h.createdAt) || now) > GEN_DAY)
+                                continue;
+                            if (genWork().tried[k])
+                                continue;
+                            coreTimers.set(k, setTimeout(() => {
+                                coreTimers.delete(k);
+                                if (NL.genCoreLog()[k])
+                                    return;
+                                if (NL.data && NL.data.paused && NL.data.paused())
+                                    return;
+                                const w = genWork();
+                                if (w.tried[k])
+                                    return;
+                                w.tried[k] = Date.now();
+                                genSave(w);
+                                if (NL.data && NL.data.need)
+                                    NL.data.need("report", { id: k }).then((r) => { if (r && r.data)
+                                        coreKeep(k, r.data); });
+                            }, NL.__genCoreWait != null ? NL.__genCoreWait : 120000));
+                        }
+                    }
+                }
+                const coreBattle = (path, data) => { const id = (path.match(/\/api\/fleet\/reports\/(\d+)/) || [])[1]; if (id && coreIds.has(id))
+                    coreKeep(id, data); };
+                if (NL.onData) {
+                    NL.onData(/^\/api\/genesis-core(\?|$)/, (path, data) => coreRuns(data));
+                    NL.onData(/^\/api\/fleet\/reports\/\d+(\?|$)/, coreBattle);
+                    if (NL.cache && NL.cache.latest) {
+                        const c = NL.cache.latest(/^\/api\/genesis-core(\?|$)/);
+                        if (c && c.data)
+                            coreRuns(c.data);
+                    }
                 }
                 if (NL.onData) {
                     NL.onData(/^\/api\/rogue-bases(\?|$)/, (path, data) => { if (data && typeof data === "object")
@@ -48211,17 +48311,19 @@ nxtSnap | 92_gl_task_data | retired
                         i.dispatchEvent(new Event("input", { bubbles: true }));
                         cfg.redraw();
                     };
-                    const massV = document.createElement("span"), massL = document.createElement("span");
-                    massL.textContent = "Mass";
+                    const massV = document.createElement("span");
                     massV.textContent = "\u2014";
                     const massPaint = (e, pend) => {
                         const ml = num(e && e.massLimit) || num(b.massLimit) || num((GEN_TIERS[b.tier] || {}).massLimit), m = e ? num(e.mass) : null;
-                        massV.textContent = pend ? "\u2026" : m != null && ml ? fmt(m) + " / " + fmt(ml) + " (" + Math.round(m / ml * 100) + "%)" : ml ? "\u2014 / " + fmt(ml) : "\u2014";
-                        massV.classList.toggle("nl2-bad", !pend && m != null && ml > 0 && m > ml);
-                        const ships = massV.parentElement && massV.parentElement.querySelector("[data-k=\"Ships\"]");
-                        if (ships && ships.nextElementSibling !== massL) {
-                            ships.after(massL);
-                            massL.after(massV);
+                        massV.classList.toggle("nl2-fleet-stale", !!pend);
+                        if (!pend) {
+                            massV.textContent = m != null && ml ? fmt(m) + " / " + fmt(ml) + " (" + Math.round(m / ml * 100) + "%)" : ml ? "\u2014 / " + fmt(ml) : "\u2014";
+                            massV.classList.toggle("nl2-bad", m != null && ml > 0 && m > ml);
+                        }
+                        const lab = massV.previousElementSibling, ships = massV.parentElement && massV.parentElement.querySelector("[data-k=\"Ships\"]");
+                        if (ships && lab && ships.nextElementSibling !== lab) {
+                            ships.after(lab);
+                            lab.after(massV);
                         }
                     };
                     const cfg = {
@@ -48274,6 +48376,140 @@ nxtSnap | 92_gl_task_data | retired
                         send: (x) => genPost("/api/rogue-bases/" + b.id + "/attack", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}), retreatThreshold: rt, hangarAssignments: x.hangar || {} }),
                         logLaunch: logLaunch("gen", b.id),
                         done: (x) => { toast("Attack sent to " + label + " from " + x.srcName + "."); genReload(); },
+                    };
+                    return fleetDialog2(cfg);
+                }
+                const CORE_GUARD = "40 Heavy Drones \u00B7 Core + 17 Wardens", CORE_EST_NET = { id: "pve-core-est", _net: { until: 0, backoff: 0 } };
+                function openGenesisCore(signal) {
+                    const gc = S.genesis && typeof S.genesis === "object" ? S.genesis : {};
+                    const sg = signal && signal.id != null ? signal : gc.signal;
+                    const last = sg ? tsOf(sg.latestArrivalAt) : null;
+                    if (!sg || sg.id == null || (sg.status != null && sg.status !== "active")) {
+                        toast("There is no open Genesis Core signal.", true);
+                        return null;
+                    }
+                    if (gc.run && typeof gc.run === "object") {
+                        toast("A run to the Genesis Core is already under way.", true);
+                        return null;
+                    }
+                    if (last && last <= Date.now()) {
+                        toast("Too late: a fleet can no longer reach the Genesis Core in time.", true);
+                        return null;
+                    }
+                    if (!S.planets.length) {
+                        toast("No planet to launch from.", true);
+                        return null;
+                    }
+                    const ml = num(gc.massLimit) || 400000, sec = sg.sectorName || sg.sectorId != null ? NL.sectorShort(sg.sectorName, sg.sectorId) : "";
+                    let dst = null, path = "hack", order = "wait", lastEst = null;
+                    const hackers = () => (dst ? num(dst.act.hacker_ship) : 0);
+                    const hackLbl = (e) => {
+                        const c = e && e.forecast && e.forecast.hackChance != null ? Math.round(num(e.forecast.hackChance) * 100) + "%" : null, n = hackers();
+                        return "Hack" + (n || c ? " \u00B7 " + (n ? fmt(n) + " hacker" + (n === 1 ? "" : "s") : "no hackers") + (c ? ", " + c : "") : "");
+                    };
+                    const sel = (k, opts) => "<select class=\"nxs-sel\" data-" + k + ">" + opts.map(([v, l]) => "<option value=\"" + v + "\">" + esc(l) + "</option>").join("") + "</select>";
+                    const fc = document.createElement("i");
+                    fc.textContent = "\u2014";
+                    const coreShipNm = (k) => ((dst && dst.ships.find((x) => x.key === k)) || {}).name || cap1(String(k || "").replace(/_/g, " "));
+                    const fcPaint = (e) => {
+                        const a = e && e.forecast && e.forecast.adaptation;
+                        if (!a) {
+                            if (!e)
+                                return;
+                            fc.textContent = "\u2014";
+                            return;
+                        }
+                        const rf = Array.isArray(a.rapidFire) ? a.rapidFire.map((r) => "x" + num(r.multiplier) + " vs " + coreShipNm(r.key)).join(" \u00B7 ") : "";
+                        fc.replaceChildren("Core adapts to ", Object.assign(document.createElement("b"), { textContent: String(a.weapon || "\u2014") }), rf ? " \u00B7 " + rf : "");
+                    };
+                    let cOv = null;
+                    const massV = document.createElement("span");
+                    massV.textContent = "\u2014 / " + fmt(ml);
+                    const massPaint = (e, pend) => {
+                        massV.classList.toggle("nl2-fleet-stale", !!pend);
+                        if (!pend) {
+                            const m = e && e.mass != null ? num(e.mass) : null, l = num(e && e.massLimit) || ml;
+                            massV.textContent = m != null ? fmt(m) + " / " + fmt(l) + " (" + Math.round(m / l * 100) + "%)" : "\u2014 / " + fmt(l);
+                            massV.classList.toggle("nl2-bad", m != null && m > l);
+                        }
+                        const lab = massV.previousElementSibling, ships = massV.parentElement && massV.parentElement.querySelector("[data-k=\"Ships\"]");
+                        if (lab && ships && ships.nextElementSibling !== lab) {
+                            ships.after(lab);
+                            lab.after(massV);
+                        }
+                    };
+                    const hackPaint = () => { const o = cOv && cOv.querySelector("[data-cpath] option[value=\"hack\"]"); if (o)
+                        o.textContent = hackLbl(lastEst); };
+                    const info = "<span class=\"nxs-dim\">Perimeter</span><span>" + sel("cpath", [["hack", "Hack"], ["force", "Force"]]) + "</span>"
+                        + "<span class=\"nxs-dim\">After the scan</span><span>" + sel("corder", [["wait", "Wait for my decision"], ["attack_now", "Attack now"]]) + "</span>"
+                        + "<span class=\"nxs-dim\">Target</span><span>Genesis Core" + (sec ? " <span class=\"nxs-dim\">\u00B7 Rift \u00B7 " + esc(sec) + "</span>" : "") + "</span>"
+                        + "<span class=\"nxs-dim\">Passage</span><span>Any hull size \u00B7 mass up to " + fmt(ml) + "</span>"
+                        + "<span class=\"nxs-dim\">Guard</span><span>" + CORE_GUARD + "</span>"
+                        + (last ? "<span class=\"nxs-dim\">Arrive by</span><span>" + esc(NL.clock ? NL.clock(last) : new Date(last).toLocaleString()) + "</span>" : "")
+                        + "<span class=\"nxs-dim\">Forecast</span><span data-cfc></span>";
+                    const cfg = {
+                        live: ["core", sg.id],
+                        hangar: true,
+                        leaderOn: true,
+                        sumExtra: () => [["Mass", massV]],
+                        title: "Attack \u00B7 Genesis Core" + (sec ? " (" + sec + ")" : ""),
+                        infoHtml: info,
+                        onOpen: (ov) => {
+                            cOv = ov;
+                            const h = ov.querySelector("[data-cfc]");
+                            if (h)
+                                h.append(fc);
+                            hackPaint();
+                            ov.addEventListener("change", (e) => { const t = e.target; if (t.hasAttribute("data-cpath")) {
+                                path = t.value;
+                                if (cfg.rerender)
+                                    cfg.rerender();
+                            }
+                            else if (t.hasAttribute("data-corder"))
+                                order = t.value; });
+                        },
+                        allowed: S.planets.slice(),
+                        distTo: null,
+                        defaultSrc: lastSrc("core", S.planets).id,
+                        srcKind: "core",
+                        tplKey: "core:genesis",
+                        tplName: "Genesis Core",
+                        missionType: "genesis_core",
+                        target: {},
+                        cp: null,
+                        hullRow: true,
+                        wantShips: null,
+                        autoFill: null,
+                        estimate: async (st, ships) => {
+                            dst = st;
+                            massPaint(null, true);
+                            const r = await NL.postJson("/api/genesis-core/signals/" + sg.id + "/estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}), path }, CORE_EST_NET);
+                            const j = r && r.ok ? r.data : null;
+                            lastEst = j && typeof j === "object" ? j : null;
+                            fcPaint(lastEst);
+                            hackPaint();
+                            massPaint(lastEst, false);
+                            return lastEst ? { ...lastEst, fuelCost: num(lastEst.fuelCost), travelTime: num(lastEst.travelTimeSeconds != null ? lastEst.travelTimeSeconds : lastEst.travelTime) } : null;
+                        },
+                        notes: (st) => { dst = st; hackPaint(); massPaint(st.ships.some((x) => num(st.act[x.key]) > 0) ? st.est : null, false); return ""; },
+                        check: (list) => {
+                            if (!list.length)
+                                return "";
+                            const e = dst && dst.est, out = [], m = num(e && e.massLimit) || ml;
+                            if (e && num(e.mass) > m)
+                                out.push("Fleet mass " + fmt(num(e.mass)) + " is over the " + fmt(m) + " limit.");
+                            for (const p of e && Array.isArray(e.problems) ? e.problems : []) {
+                                const k = typeof p === "string" ? p : String((p && (p.message || p.code || p.key)) || "");
+                                if (k && !(k === "mass_exceeded" && out.length))
+                                    out.push(GEN_PROBLEM[k] || k);
+                            }
+                            if (path === "hack" && !hackers())
+                                out.push("Hack needs Hacker ships; pick some, or choose Force.");
+                            return out.join(" ");
+                        },
+                        send: (x) => genPost("/api/genesis-core/signals/" + sg.id + "/dispatch", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}), path, scanOrder: order, hangarAssignments: x.hangar || {} }),
+                        logLaunch: logLaunch("core", sg.id),
+                        done: (x) => { toast("Fleet sent to the Genesis Core from " + x.srcName + "."); setTimeout(() => { U(() => Promise.all([getJson("/api/genesis-core"), missAfter()])).catch(() => { }); }, 1500); },
                     };
                     return fleetDialog2(cfg);
                 }
@@ -51173,6 +51409,7 @@ nxtSnap | 92_gl_task_data | retired
                         openPatrol(null, { host, scope }); }),
                     patrolEnd: (m) => patrolEnd(m),
                     patCap: () => (S.patCap ? { ...S.patCap } : null),
+                    openGenesisCore: (signal) => (NL.fleetCoreSend && NL.fl427 !== false ? stnPrep().catch(() => { }).then(() => openGenesisCore(signal)) : Promise.resolve(null)),
                     openGenesis: (base, mode, opts) => (NL.fl531 && NL.fl427 !== false ? stnPrep().catch(() => { }).then(() => openGenesis(base, mode, opts)) : Promise.resolve(null)),
                     stationCount: () => {
                         try {
