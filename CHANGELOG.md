@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.226 · Dec 10, 2026
+
+**🔔 Badges**
+- New Mining Complete reports, and Mining Raids where nothing was lost, are now marked read automatically, so they don't pile up as unread (FL-746)
+
+**🐛 Fixes**
+- Research > Artifacts table: better spacing between the controls and the headers, the Planet column shows the planet or "Global", the Duration column says "Transcended" for transcended artifacts, and artifacts the game shows under a newer name are no longer blank rows (RE-072)
+
 ## v0.5.225 · Dec 10, 2026
 
 **📊 Fleet > Reports**
@@ -154,15 +162,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🐛 Fixes**
 - Send Resources to an outpost now shows its estimate. Hydrogen Cost, Remainder, Travel Time, Total Time and Home By used to read "—" every time (FL-691)
-
-## v0.5.205 · Dec 4, 2026
-
-**🐛 Fixes**
-- The Leader box in launch dialogs is now greyed out and unticked while your leader is away on a mission, with "<name> is busy" beside it. If the leader leaves while a dialog is open, the box clears, and the launch goes out without a leader (FL-689)
-- Research's Time column now sorts by the time each row actually shows, including the Fragments pick, and rows showing "—" stay at the bottom (RE-067)
-
-**🎨 Look and feel**
-- In every table, rows with no value in the sorted column now stay at the bottom whichever way you sort. Only the rows with values change order (GL-550)
-
-**🚀 Fleet dialogs**
-- Templates gain a Copy button, and the template buttons now use the standard button styles (FL-690)

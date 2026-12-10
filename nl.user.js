@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.225
+// @version      0.5.226
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.225", features: [] };
+    const NL = window.__nl2 = { version: "0.5.226", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -19876,6 +19876,7 @@ nxtSnap | 92_gl_task_data | retired
                     ".artifacts-page:not([data-nl2-arttbl]) > .nl2-arts{display:none!important}",
                     ".nl2-arts{margin:8px 0 0;font:14px Rajdhani,\"Exo 2\",sans-serif;color:var(--nl2-text,#d9e6f7)}",
                     ".nl2-arts-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}",
+                    ".nl2-arts-tbl{margin-top:16px}",
                     ".nl2-arts-row input[type=\"search\"]{flex:1 1 220px;min-width:160px;height:28px;box-sizing:border-box}",
                     ".nl2-arts-row .nl2-arts-n{color:var(--nl2-dim,#8a96a6);white-space:nowrap}.nl2-arts-row .nl2-arts-sp{flex:1}",
                     ".nl2-arts-row .nl2-arts-lab{color:var(--nl2-head,#8fb3d9);font-weight:600}",
@@ -19917,12 +19918,15 @@ nxtSnap | 92_gl_task_data | retired
                     const loc = txt(card.querySelector(".artifact-location")).replace(/^(bound to|located on)\s*:\s*/i, "");
                     const qm = /(\d+)/.exec(txt(card.querySelector(".artifact-stack-count")));
                     const studying = card.classList.contains("studying"), unid = studying || card.classList.contains("unidentified");
-                    return { card, name: txt(card.querySelector(".artifact-name")), qty: qm ? +qm[1] : 1, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT), unid, about: unid ? txt(card.querySelector(".artifact-description")) : "", study: unid ? card.querySelector(".study-btn") : null, studying, timer: studying ? txt(card.querySelector(".artifact-timer")).replace(/^identified in\s*:?\s*/i, "") : "" };
+                    const im = card.querySelector("img[src*=\"/artifacts/\"]"), km = im && /\/artifacts\/([a-z0-9_]+)\.\w+/i.exec(im.getAttribute("src") || "");
+                    return { card, defKey: km ? km[1] : "", name: txt(card.querySelector(".artifact-name")), qty: qm ? +qm[1] : 1, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT), unid, about: unid ? txt(card.querySelector(".artifact-description")) : "", study: unid ? card.querySelector(".study-btn") : null, studying, timer: studying ? txt(card.querySelector(".artifact-timer")).replace(/^identified in\s*:?\s*/i, "") : "" };
                 }
+                const placeOf = (loc) => { const m = /^permanent\s*\(([^)]*)\)?/i.exec(loc || ""); return !m ? loc : /global|all/i.test(m[1]) || !m[1].trim() ? "Global" : m[1].trim(); };
                 const keyOf = (c) => [c.unid ? "u" : c.trans ? "t" : "i", c.name, c.loc, c.status].join("|");
+                const sameDef = (a, c) => !!a.definition && (c.defKey ? a.definition.key === c.defKey : a.definition.name === c.name);
                 const cardFor = (key) => cardsNow().find((c) => keyOf(cardInfo(c)) === key) || null;
                 function copiesOf(c, pl) {
-                    return arts.filter((a) => a.definition && a.definition.name === c.name && !!a.isTranscended === c.trans
+                    return arts.filter((a) => sameDef(a, c) && !!a.isTranscended === c.trans
                         && (pl[a.planetId] === c.loc || (a.hubId != null && !pl[a.planetId])));
                 }
                 const secOf = (c) => (c.unid ? "unid" : /^active/i.test(c.status) ? "active" : c.trans ? "trans" : /listed|market|hub/i.test(c.status) ? "listed" : "coll");
@@ -19937,7 +19941,7 @@ nxtSnap | 92_gl_task_data | retired
                         d: c,
                         open: openSet.has(keyOf(c)),
                         link: (r) => toggle(r.key),
-                        vals: { qty: c.qty, scope: "\u2014", loc: c.loc || "\u2014", fx: c.about || "\u2014", dur: "\u2014", prep: studyT(c), cost: "\u2014", st, rec: "\u2014" },
+                        vals: { qty: c.qty, scope: "\u2014", loc: placeOf(c.loc) || "\u2014", fx: c.about || "\u2014", dur: "\u2014", prep: studyT(c), cost: "\u2014", st, rec: "\u2014" },
                         sortVals: { rar: -1, st: ends || null },
                         tips: { fx: c.about },
                         detail: (r) => detailOf(r.key),
@@ -19947,7 +19951,7 @@ nxtSnap | 92_gl_task_data | retired
                 function rowOf(c, pl) {
                     if (c.unid)
                         return unidRow(c, pl);
-                    const cps = copiesOf(c, pl), def = (cps[0] || arts.find((a) => a.definition && a.definition.name === c.name) || {}).definition || {}, now = Date.now();
+                    const cps = copiesOf(c, pl), def = (cps[0] || arts.find((a) => sameDef(a, c)) || {}).definition || {}, now = Date.now();
                     const ends = cps.map((a) => Date.parse(a.activationEndsAt || a.studyEndsAt || "") || 0).filter((t) => t > now).sort((a, b) => a - b)[0] || 0;
                     const fixed = c.trans;
                     const marked = marks && cps.length ? cps.filter((a) => marks.has(a.id)).length : null;
@@ -19958,7 +19962,7 @@ nxtSnap | 92_gl_task_data | retired
                         d: c,
                         open: openSet.has(keyOf(c)),
                         link: (r) => toggle(r.key),
-                        vals: { qty: c.qty, scope: c.scope || "\u2014", loc: c.loc || "\u2014", fx: c.effect || "\u2014", dur: fixed || !(+def.duration > 0) ? "\u2014" : NL.duration(+def.duration), prep: fixed || !(+def.activationTime > 0) ? "\u2014" : NL.duration(+def.activationTime), cost: fixed ? "\u2014" : costOf(def) || "\u2014", st, rec: secOf(c) !== "coll" || marked == null ? "\u2014" : marked + " / " + c.qty },
+                        vals: { qty: c.qty, scope: c.scope || "\u2014", loc: placeOf(c.loc) || "\u2014", fx: c.effect || "\u2014", dur: fixed ? "Transcended" : !(+def.duration > 0) ? "\u2014" : NL.duration(+def.duration), prep: fixed || !(+def.activationTime > 0) ? "\u2014" : NL.duration(+def.activationTime), cost: fixed ? "\u2014" : costOf(def) || "\u2014", st, rec: secOf(c) !== "coll" || marked == null ? "\u2014" : marked + " / " + c.qty },
                         sortVals: { dur: fixed ? null : +def.duration || null, prep: fixed ? null : +def.activationTime || null, rar: ["common", "rare", "epic", "legendary"].indexOf(c.tier), st: ends || null },
                         cellCls: { st: /^active/i.test(c.status) ? "nl2-t-ok" : "" },
                         detail: (r) => detailOf(r.key),
@@ -20081,8 +20085,8 @@ nxtSnap | 92_gl_task_data | retired
                     { k: "rar", l: "Rarity", w: 100, cell: (r) => (r.d && r.d.tier ? H("span", { class: TIERS[r.d.tier] || "nl2-t-pill" }, r.d.tier[0].toUpperCase() + r.d.tier.slice(1)) : "") },
                     { k: "scope", l: "Scope", w: 64 },
                     { k: "loc", l: "Planet", w: 110 },
-                    { k: "fx", l: "Effect", w: 190 },
-                    { k: "dur", l: "Duration", w: 76 },
+                    { k: "fx", l: "Effect", w: 166 },
+                    { k: "dur", l: "Duration", w: 100 },
                     { k: "prep", l: "Prep", w: 76 },
                     { k: "cost", l: "Cost", w: 160 },
                     { k: "st", l: "Status", w: 112, cell: (r) => (r.d && r.d.unid && r.vals.st === "Study" ? studyBtn(r.key) : r.vals.st) },
@@ -31666,7 +31670,10 @@ nxtSnap | 92_gl_task_data | retired
         ];
         const FT_KEEP = new Set(["fl-trim.expslot", "fl-trim.patslot"]);
         const ftReset = () => !!NL.flBadgeReset;
-        FT_OPTS.forEach(([key, label]) => { if (NL.option && (!ftReset() || FT_KEEP.has(key)))
+        NL.ftAutoRead = true;
+        const FT_AUTO = new Set(["fl-trim.mining", "fl-trim.raid"]);
+        const ftKept = (k) => !ftReset() || FT_KEEP.has(k) || (NL.ftAutoRead && FT_AUTO.has(k));
+        FT_OPTS.forEach(([key, label]) => { if (NL.option && ftKept(key))
             NL.option({ key, group: "Fleet badges", label, type: "checkbox", def: true }); });
         const FT_EXP_MAX = 2;
         const FT_DONE = { has: (s) => NL.missionDone(s) };
@@ -31687,7 +31694,7 @@ nxtSnap | 92_gl_task_data | retired
         const ftNewRun = (r) => r.status === "traveling" || (!+r.currentEncounter && !(r.encounterLog || []).length && !FT_DONE.has(r.status) && r.status !== "inside");
         const FT_LISTS = [
             { path: "/api/fleet/reports", cats: ["battle"], items: (d) => d.reports, read: (id) => "/api/fleet/reports/" + id + "/read", pick: (r) => (!r.defenderId && !r.planetId && !r.moonId ? "fl-trim.whbattle" : null) },
-            { path: "/api/fleet/mining-reports", cats: ["mining"], items: (d) => d.reports, read: (id) => "/api/fleet/mining-reports/" + id + "/read", pick: (r) => (r.reportType === "delivery" ? "fl-trim.mining" : r.reportType === "pirate_raid" && ftRaidOk(r) ? "fl-trim.raid" : null) },
+            { auto: true, path: "/api/fleet/mining-reports", cats: ["mining"], items: (d) => d.reports, read: (id) => "/api/fleet/mining-reports/" + id + "/read", pick: (r) => (r.reportType === "delivery" ? "fl-trim.mining" : r.reportType === "pirate_raid" && ftRaidOk(r) ? "fl-trim.raid" : null) },
             { path: "/api/fleet/field-scan-reports", cats: ["fieldScan"], items: (d) => d.reports, read: (id) => "/api/fleet/field-scan-reports/" + id + "/read", pick: () => "fl-trim.scan" },
             { path: "/api/fleet/wormhole-runs", cats: ["wormhole"], items: (d) => d.runs, read: (id) => "/api/fleet/wormhole-runs/" + id + "/read", pick: (r) => (ftNewRun(r) ? "fl-trim.whrun" : null) },
             { path: "/api/fleet/pirate-reports", cats: ["pirate"], items: (d) => d.reports, read: (id) => "/api/fleet/pirate-reports/" + id + "/read", pick: (r) => (ftPirateOk(r) ? "fl-trim.pirate" : null) },
@@ -31701,7 +31708,19 @@ nxtSnap | 92_gl_task_data | retired
             name: "Trim Fleet badges",
             desc: "FL-109 to FL-118: marks wormhole battles, mining, pirate raids and battles without losses, Mining Activity, new wormhole runs, expeditions and surveys without losses read at once (the game's own mark-read); hides Debris badges; badges each open expedition and patrol slot.",
             init(ctx) {
-                const on = (k) => (!ftReset() || FT_KEEP.has(k)) && NL.opt(k) !== false;
+                const on = (k) => ftKept(k) && NL.opt(k) !== false;
+                const auto = () => ftReset() && NL.ftAutoRead;
+                const listOn = (L) => !ftReset() || (NL.ftAutoRead && L.auto);
+                let readFrom = 0;
+                if (auto()) {
+                    const v = +ctx.store.get("readFrom", 0);
+                    if (v > 0)
+                        readFrom = v;
+                    else {
+                        readFrom = Date.now();
+                        ctx.store.set("readFrom", readFrom);
+                    }
+                }
                 const sent = new Set(), kept = {}, lastRead = {}, dead = new Set();
                 const queue = [];
                 let busy = false;
@@ -31717,11 +31736,21 @@ nxtSnap | 92_gl_task_data | retired
                         const r = await NL.postJson(q.url, null, ctx);
                         if (r && r.ok)
                             n++;
+                        else if (auto()) {
+                            sent.delete(q.key);
+                            for (const x of queue.filter((y) => y.list === q.list))
+                                sent.delete(x.key);
+                            for (let i = queue.length - 1; i >= 0; i--)
+                                if (queue[i].list === q.list)
+                                    queue.splice(i, 1);
+                            if (r && !r.paused)
+                                NL.err("fl-badge-trim", new Error("mark read failed " + r.status + " " + q.url));
+                        }
                         else if (r && !r.paused) {
                             dead.add(q.list);
                             NL.err("fl-badge-trim", new Error("mark read failed " + r.status + " " + q.url));
                         }
-                        await new Promise((res) => setTimeout(res, 400));
+                        await new Promise((res) => setTimeout(res, auto() ? 1000 : 400));
                     }
                     busy = false;
                     if (n) {
@@ -31742,24 +31771,33 @@ nxtSnap | 92_gl_task_data | retired
                             keep.add(r.id);
                             continue;
                         }
+                        if (auto()) {
+                            const t = Date.parse(r.createdAt);
+                            if (!(t >= readFrom)) {
+                                keep.add(r.id);
+                                continue;
+                            }
+                        }
                         if (sent.has(L.path + r.id))
                             continue;
                         sent.add(L.path + r.id);
-                        queue.push({ list: L.path, url: L.read(r.id) });
+                        queue.push({ list: L.path, url: L.read(r.id), key: L.path + r.id });
                     }
                     kept[L.path] = keep;
                     if (queue.length)
                         pump();
                 }
-                if (!ftReset())
-                    for (const L of FT_LISTS)
+                for (const L of FT_LISTS)
+                    if (listOn(L))
                         NL.onData(ftRe(L.path), (p, d, at) => { lastRead[L.path] = Math.max(lastRead[L.path] || 0, at || Date.now()); handle(L, d); });
-                if (!ftReset())
+                if (FT_LISTS.some(listOn))
                     NL.onData(/^\/api\/fleet\/report-unread-summary(\?|$)/, (p, d) => {
                         const c = (d && d.counts) || {};
                         let delay = 0;
+                        if (NL.data && NL.data.paused && NL.data.paused())
+                            return;
                         for (const L of FT_LISTS) {
-                            if (dead.has(L.path))
+                            if (dead.has(L.path) || !listOn(L))
                                 continue;
                             const n = L.cats.reduce((t, k) => t + (+c[k] || 0), 0);
                             if (!n)
@@ -31768,6 +31806,13 @@ nxtSnap | 92_gl_task_data | retired
                                 continue;
                             if (Date.now() - (lastRead[L.path] || 0) < 20000)
                                 continue;
+                            if (auto()) {
+                                const t0 = Date.now();
+                                setTimeout(() => { if ((lastRead[L.path] || 0) >= t0 || (NL.data && NL.data.paused && NL.data.paused()))
+                                    return; lastRead[L.path] = Date.now(); NL.getJson(L.path, ctx); }, delay + 3000);
+                                delay += 1500;
+                                continue;
+                            }
                             lastRead[L.path] = Date.now();
                             setTimeout(() => NL.getJson(L.path, ctx), delay);
                             delay += 1500;

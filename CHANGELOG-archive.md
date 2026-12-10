@@ -1,5 +1,17 @@
 # Release notes archive
 
+## v0.5.205 · Dec 4, 2026
+
+**🐛 Fixes**
+- The Leader box in launch dialogs is now greyed out and unticked while your leader is away on a mission, with "<name> is busy" beside it. If the leader leaves while a dialog is open, the box clears, and the launch goes out without a leader (FL-689)
+- Research's Time column now sorts by the time each row actually shows, including the Fragments pick, and rows showing "—" stay at the bottom (RE-067)
+
+**🎨 Look and feel**
+- In every table, rows with no value in the sorted column now stay at the bottom whichever way you sort. Only the rows with values change order (GL-550)
+
+**🚀 Fleet dialogs**
+- Templates gain a Copy button, and the template buttons now use the standard button styles (FL-690)
+
 ## v0.5.204 · Dec 4, 2026
 
 **⚔️ PVP attack and raid dialog**
