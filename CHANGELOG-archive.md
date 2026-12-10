@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.202 · Dec 4, 2026
+
+**⚔️ PVP**
+- Text in the Phalanx pop-up cells now wraps instead of being cut off (FL-682)
+- The Military and Scouts filters are gone (FL-683)
+- The remaining filter fields line up across sections and match the standard look (FL-684)
+- While your Attack or Raid is still on its way, a red ✕ in Last hit lets you recall it after a confirm. The fleet turns around and flies home (FL-685)
+
 ## v0.5.201 · Dec 4, 2026
 
 **🚀 Fleet dialogs**

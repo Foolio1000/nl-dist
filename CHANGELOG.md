@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.223 · Dec 10, 2026
+
+**🔬 Research**
+- A new Resource packs tab sits last in the Research tabs, with a count of your packs. It shows the game's own packs panel, and packs no longer appear on the Artifacts tab (RE-071)
+
+**🐛 Fixes**
+- On the Artifacts table, an active transcended artifact now shows under Active, and an artifact being studied shows under Unidentified with its countdown, not as a blank row (RE-070)
+
 ## v0.5.222 · Dec 9, 2026
 
 **🐛 Fixes**
@@ -164,11 +172,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⚔️ PVP**
 - Opening a raid battle's ▸ row in Fleet Reports now shows how the raid went in phases: the orbital fight, the landing, the shuttles landed or lost, losses on the ground and the survivors (FL-686)
-
-## v0.5.202 · Dec 4, 2026
-
-**⚔️ PVP**
-- Text in the Phalanx pop-up cells now wraps instead of being cut off (FL-682)
-- The Military and Scouts filters are gone (FL-683)
-- The remaining filter fields line up across sections and match the standard look (FL-684)
-- While your Attack or Raid is still on its way, a red ✕ in Last hit lets you recall it after a confirm. The fleet turns around and flies home (FL-685)

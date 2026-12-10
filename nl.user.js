@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.222
+// @version      0.5.223
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.222", features: [] };
+    const NL = window.__nl2 = { version: "0.5.223", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -19859,7 +19859,7 @@ nxtSnap | 92_gl_task_data | retired
             id: "re-arts",
             set: "Research",
             name: "Artifacts table",
-            desc: "RE-068: Research > Artifacts as a table (Cards | Table switch, Table by default): sections, every artifact detail in columns, our own filter and recycling rows, Resource packs folded at the bottom.",
+            desc: "RE-068: Research > Artifacts as a table (Cards | Table switch, Table by default): sections, every artifact detail in columns, our own filter and recycling rows; Resource packs on their own tab (RE-071).",
             init() {
                 if (NL.reArts === false)
                     return;
@@ -19867,7 +19867,9 @@ nxtSnap | 92_gl_task_data | retired
                 const P = ".artifacts-page[data-nl2-arttbl]";
                 NL.css("re-arts", [
                     `${P}{max-width:none!important;width:100%!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box}`,
-                    `${P} > .resource-packs, ${P} > .artifact-toolbar, ${P} > .inventory-mark-toolbar, ${P} > .artifact-section{display:none!important}`,
+                    ".artifacts-page:not([data-nl2-pk]) > .resource-packs{display:none!important}",
+                    ".artifacts-page[data-nl2-pk] > :not(.resource-packs){display:none!important}",
+                    `${P} > .artifact-toolbar, ${P} > .inventory-mark-toolbar, ${P} > .artifact-section{display:none!important}`,
                     ".artifacts-page:not([data-nl2-arttbl]) > .nl2-arts{display:none!important}",
                     ".nl2-arts{margin:8px 0 0;font:14px Rajdhani,\"Exo 2\",sans-serif;color:var(--nl2-text,#d9e6f7)}",
                     ".nl2-arts-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}",
@@ -19911,8 +19913,8 @@ nxtSnap | 92_gl_task_data | retired
                     const tierEl = [...card.querySelectorAll(".artifact-tier-badge")].find((b) => TIERS[txt(b).toLowerCase()]);
                     const loc = txt(card.querySelector(".artifact-location")).replace(/^(bound to|located on)\s*:\s*/i, "");
                     const qm = /(\d+)/.exec(txt(card.querySelector(".artifact-stack-count")));
-                    const unid = card.classList.contains("unidentified");
-                    return { card, name: txt(card.querySelector(".artifact-name")), qty: qm ? +qm[1] : 1, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT), unid, about: unid ? txt(card.querySelector(".artifact-description")) : "", study: unid ? card.querySelector(".study-btn") : null };
+                    const studying = card.classList.contains("studying"), unid = studying || card.classList.contains("unidentified");
+                    return { card, name: txt(card.querySelector(".artifact-name")), qty: qm ? +qm[1] : 1, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT), unid, about: unid ? txt(card.querySelector(".artifact-description")) : "", study: unid ? card.querySelector(".study-btn") : null, studying, timer: studying ? txt(card.querySelector(".artifact-timer")).replace(/^identified in\s*:?\s*/i, "") : "" };
                 }
                 const keyOf = (c) => [c.unid ? "u" : c.trans ? "t" : "i", c.name, c.loc, c.status].join("|");
                 const cardFor = (key) => cardsNow().find((c) => keyOf(cardInfo(c)) === key) || null;
@@ -19920,12 +19922,12 @@ nxtSnap | 92_gl_task_data | retired
                     return arts.filter((a) => a.definition && a.definition.name === c.name && !!a.isTranscended === c.trans
                         && (pl[a.planetId] === c.loc || (a.hubId != null && !pl[a.planetId])));
                 }
-                const secOf = (c) => (c.unid ? "unid" : c.trans ? "trans" : /^active/i.test(c.status) ? "active" : /listed|market|hub/i.test(c.status) ? "listed" : "coll");
+                const secOf = (c) => (c.unid ? "unid" : /^active/i.test(c.status) ? "active" : c.trans ? "trans" : /listed|market|hub/i.test(c.status) ? "listed" : "coll");
                 const studyT = (c) => { const m = /\(([^)]+)\)/.exec(c.study ? txt(c.study) : ""); return m ? m[1] : "\u2014"; };
                 function unidRow(c, pl) {
-                    const now = Date.now(), ends = arts.filter((a) => a.status === "unidentified" && (pl[a.studyPlanetId] === c.loc || pl[a.planetId] === c.loc))
+                    const now = Date.now(), ends = arts.filter((a) => (a.status === "unidentified" || a.status === "studying") && (pl[a.studyPlanetId] === c.loc || pl[a.planetId] === c.loc))
                         .map((a) => Date.parse(a.studyEndsAt || "") || 0).filter((x) => x > now).sort((a, b) => a - b)[0] || 0;
-                    const canStudy = !!(c.study && !c.study.disabled), st = ends ? "Studying \u00B7 " + NL.duration((ends - now) / 1000) : canStudy ? "Study" : (c.study ? txt(c.study) : "\u2014");
+                    const canStudy = !!(c.study && !c.study.disabled), st = ends && c.studying ? "Studying \u00B7 " + NL.duration((ends - now) / 1000) : c.studying ? "Studying" + (c.timer ? " \u00B7 " + c.timer : "") : canStudy ? "Study" : (c.study ? txt(c.study) : "\u2014");
                     return {
                         key: keyOf(c),
                         name: c.name,
@@ -19963,7 +19965,7 @@ nxtSnap | 92_gl_task_data | retired
                 const openSet = new Set();
                 function expandCard(key, want) {
                     const card = cardFor(key);
-                    if (!card || card.classList.contains("unidentified"))
+                    if (!card || card.classList.contains("unidentified") || card.classList.contains("studying"))
                         return;
                     const isOpen = !!card.querySelector(".artifact-details"), hd = card.querySelector(".artifact-card-header");
                     if (hd && isOpen !== want)
@@ -19982,11 +19984,11 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const BTN = (cls, label, run) => H("button", { type: "button", class: "nl2-arts-b" + (cls ? " " + cls : ""), onclick: (e) => { e.stopPropagation(); run(); } }, label);
                 function detailOf(key) {
-                    const card = cardFor(key), unid = !!card && card.classList.contains("unidentified");
+                    const card = cardFor(key), unid = !!card && (card.classList.contains("unidentified") || card.classList.contains("studying"));
                     const det = card && (unid ? card.querySelector(".artifact-card-content") || card : card.querySelector(".artifact-details"));
                     if (!det)
                         return H("div", { class: "nl2-arts-det" }, H("span", { class: "nl2-arts-desc" }, "Opening\u2026"));
-                    const desc = unid ? txt(card.querySelector(".artifact-description")) : [...det.childNodes].map((n) => (n.nodeType === 3 ? n.nodeValue : n.matches && !n.matches("button") && !n.querySelector("button, input") ? n.textContent : "")).join(" ").replace(/\s+/g, " ").trim();
+                    const desc = unid ? txt(card.querySelector(".artifact-description, .artifact-timer")) : [...det.childNodes].map((n) => (n.nodeType === 3 ? n.nodeValue : n.matches && !n.matches("button") && !n.querySelector("button, input") ? n.textContent : "")).join(" ").replace(/\s+/g, " ").trim();
                     const out = H("div", { class: "nl2-arts-det" }, H("span", { class: "nl2-arts-desc" }, desc));
                     const q = card.querySelector(".inventory-mark-quantity input[type=\"number\"]");
                     if (q) {
@@ -20087,18 +20089,76 @@ nxtSnap | 92_gl_task_data | retired
                     g.click(); setTimeout(() => { sig = ""; NL._kick(); }, 400); });
                 const SECS = [["unid", "Unidentified"], ["active", "Active"], ["trans", "Transcended"], ["coll", "Collection"], ["listed", "Listed"]];
                 const slots = () => { const m = /slots\s*:?\s*(\d+\s*\/\s*\d+)/i.exec(txt(gq(".study-slots"))); return m ? "\u00B7 slots " + m[1].replace(/\s/g, "") : ""; };
-                function packRows() {
-                    const rp = gq(".resource-packs");
-                    if (!rp)
-                        return [];
-                    const about = txt(rp.querySelector("p"));
-                    return [...rp.querySelectorAll(".resource-pack")].map((b, i) => ({ key: "pack|" + i + "|" + txt(b), name: txt(b), pack: i, tips: { name: about }, link: () => { const g = [...document.querySelectorAll(".artifacts-page .resource-pack")][i]; if (g)
-                            g.click(); }, vals: { qty: "", scope: "", loc: "", fx: "", dur: "", prep: "", cost: "", st: "", rec: "" } }));
+                let pk = false, pkN = -1, pkTab = null, pkCnt = null, pkOwn = false;
+                NL.rePacks = { on: () => pk };
+                const gameTabs = () => [...document.querySelectorAll(".research-page .res-branch-tab")].filter((b) => !b.classList.contains("nl2-retab") && b !== pkTab);
+                const artTab = () => gameTabs().find((b) => /^\s*artifacts/i.test(b.textContent || ""));
+                function pkSet(v) {
+                    if (pk === v)
+                        return;
+                    pk = v;
+                    const at = artTab();
+                    if (!v && at && at.hasAttribute("data-nl2-pkoff")) {
+                        at.removeAttribute("data-nl2-pkoff");
+                        at.classList.add("active");
+                    }
+                    if (v && at && !at.classList.contains("active")) {
+                        pkOwn = true;
+                        try {
+                            at.click();
+                        }
+                        finally {
+                            pkOwn = false;
+                        }
+                    }
+                    pkSync();
+                    NL._kick();
                 }
+                function pkSync() {
+                    const at = artTab();
+                    if (pk && at && at.classList.contains("active")) {
+                        at.classList.remove("active");
+                        at.setAttribute("data-nl2-pkoff", "");
+                    }
+                    if (pkTab && pkTab.classList.contains("active") !== pk)
+                        pkTab.classList.toggle("active", pk);
+                    if (pkCnt) {
+                        const t = pkN > 0 ? String(pkN) : "";
+                        if (pkCnt.textContent !== t)
+                            pkCnt.textContent = t;
+                        NL.setAttr(pkCnt, "hidden", pkN > 0 ? null : "");
+                    }
+                    const pg = page();
+                    if (pg)
+                        NL.setAttr(pg, "data-nl2-pk", pk ? "" : null);
+                }
+                NL.watch(".research-page .res-branch-tab", (b) => {
+                    if (b === pkTab)
+                        return;
+                    const tabs = gameTabs(), last = tabs[tabs.length - 1];
+                    if (!last)
+                        return;
+                    if (!pkTab) {
+                        const cc = artTab() && [...artTab().querySelectorAll("span")].find((s) => /\d/.test(s.textContent || "") && s.className);
+                        pkCnt = H("span", { class: cc ? cc.className : "nl2-repk-n", hidden: "" });
+                        pkTab = H("button", { type: "button", class: "res-branch-tab nl2-repk", onclick: (e) => { e.stopPropagation(); pkSet(true); } }, "Resource packs ", pkCnt);
+                    }
+                    if (last.nextElementSibling !== pkTab)
+                        last.after(pkTab);
+                    const bar = pkTab.parentElement;
+                    if (bar && !bar.hasAttribute("data-nl2-pkbar")) {
+                        bar.setAttribute("data-nl2-pkbar", "");
+                        bar.addEventListener("click", (e) => { const tb = e.target.closest && e.target.closest(".res-branch-tab"); if (tb && tb !== pkTab && !pkOwn)
+                            pkSet(false); }, true);
+                    }
+                    pkSync();
+                });
                 function paint() {
                     const pg = page();
                     if (!pg)
                         return;
+                    pkN = pg.querySelectorAll(":scope > .resource-packs .resource-pack").length;
+                    pkSync();
                     const tOn = on();
                     NL.setAttr(pg, "data-nl2-arttbl", tOn ? "" : null);
                     if (!tOn)
@@ -20116,14 +20176,11 @@ nxtSnap | 92_gl_task_data | retired
                     if (!tbl)
                         tbl = NL.table.mount(ui.tw, { id: "rea", cols: COLS });
                     const pl = planets(), rows = cardsNow().map((c) => rowOf(cardInfo(c), pl));
-                    const packs = packRows();
-                    const s = JSON.stringify([rows.map((r) => [r.key, r.vals, r.open]), packs.map((p) => p.key), marks ? marks.size : -1, slots()]) + Math.floor(Date.now() / 30000);
+                    const s = JSON.stringify([rows.map((r) => [r.key, r.vals, r.open]), marks ? marks.size : -1, slots()]) + Math.floor(Date.now() / 30000);
                     if (s === sig)
                         return;
                     sig = s;
                     const secs = SECS.map(([id, l]) => { const rs = rows.filter((r) => secOf(r.d) === id); return { id, label: l + " (" + rs.length + ")", sub: id === "unid" ? slots() : "", rows: rs }; }).filter((x) => x.rows.length || (x.id !== "listed" && x.id !== "unid"));
-                    if (packs.length)
-                        secs.push({ id: "packs", label: "Resource packs (" + packs.length + ")", closed: true, rows: packs });
                     tbl.update(secs);
                 }
                 NL.watch(".artifacts-page", paint);
