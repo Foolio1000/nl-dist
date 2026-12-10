@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.226
+// @version      0.5.227
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.226", features: [] };
+    const NL = window.__nl2 = { version: "0.5.227", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -16750,8 +16750,8 @@ nxtSnap | 92_gl_task_data | retired
                     ctx.store.set("hidden", all);
                     applyHidden();
                 }
-                NL.buHideApi = { set: (card, on) => { const k = cardKey(card); if (k)
-                        setHidden(k, !!on, "table click"); }, unhideAll: () => unhideAll(), count: () => hiddenSet().size };
+                NL.buHideApi = { set: (card, on, how) => { const k = cardKey(card); if (k)
+                        setHidden(k, !!on, how || "table click"); }, unhideAll: () => unhideAll(), count: () => hiddenSet().size };
                 function cardKey(card) {
                     const pl = planet(), h4 = card.querySelector("h4.building-name");
                     const b = pl && h4 && pl.buildings.find((x) => x.definition && x.definition.name === h4.textContent.trim());
@@ -17254,6 +17254,19 @@ nxtSnap | 92_gl_task_data | retired
                 });
             },
         });
+        NL.secVisit = (tableId, secIds) => {
+            const st = NL.store ? NL.store("nl2.tbl." + tableId + ".") : null;
+            let lastPage = null, lastId;
+            return (page, id) => {
+                if (page === lastPage && id === lastId)
+                    return;
+                lastPage = page;
+                lastId = id;
+                if (st)
+                    secIds.forEach((s) => { if (st.get("open." + s, false) !== false)
+                        st.set("open." + s, false); });
+            };
+        };
         NL.buRoiBest = true;
         NL.feature({
             id: "bu-tbl2",
@@ -17382,6 +17395,20 @@ nxtSnap | 92_gl_task_data | retired
                     detCache.set(key, { sig, node });
                     return node;
                 }
+                const ONE_PER = ["molecular_assembler", "dyson_sphere", "quantum_nexus"];
+                function builtElsewhere(name) {
+                    const here = NL.herePlanetId ? NL.herePlanetId() : null;
+                    if (here == null || !NL.cache)
+                        return null;
+                    for (const v of NL.cache.all(/^\/api\/planets\/\d+$/)) {
+                        if (+v.path.split("/").pop() === +here)
+                            continue;
+                        const d = v.data || {}, b = (d.buildings || []).find((x) => x && x.definition && x.definition.name === name && ONE_PER.includes(x.definition.key));
+                        if (b && (b.level > 0 || b.isUpgrading))
+                            return (d.planet && d.planet.name) || "another planet";
+                    }
+                    return null;
+                }
                 const pill = (t, cls, tip) => { const p = NL.h("span", { class: "nl2-t-pill" + (cls ? " " + cls : "") }, t); if (tip && NL.tip)
                     NL.tip(p, tip); return p; };
                 function statusOf(card) {
@@ -17392,12 +17419,17 @@ nxtSnap | 92_gl_task_data | retired
                         return { t, cls: /queued/i.test(t) ? "nl2-t-pill-indigo" : "nl2-t-pill-ok" };
                     }
                     if (card.querySelector(".building-action-area > .building-maxed"))
-                        return { t: "Max Level", cls: "" };
+                        return { t: "Max Level", cls: "", place: "cmp" };
                     const sd = card.querySelector(".building-action-area > .building-sentinel-disabled");
                     if (sd) {
                         const g = txt(sd), nm = txt(card.querySelector("h4.building-name"));
                         const t = /sentinel space/i.test(g) ? "Disabled in Sentinel Space" : (/rare resource extractor/i.test(nm) || /rare.resource deposit/i.test(g)) ? "No rare resource on this planet" : g;
-                        return { t, cls: "", tip: g };
+                        return { t, cls: "", tip: g, place: "una" };
+                    }
+                    {
+                        const ew = builtElsewhere(txt(card.querySelector("h4.building-name")));
+                        if (ew)
+                            return { t: "Built on " + ew, cls: "", tip: "One per empire: already built on " + ew, place: "una" };
                     }
                     const rq = card.querySelector(".building-action-area > .building-requirements");
                     if (rq) {
@@ -17472,9 +17504,20 @@ nxtSnap | 92_gl_task_data | retired
                     sig.hide = String(card.classList.contains("nl2-hidden-card"));
                     const btn = {};
                     ["demolish", "repair", "bring", "up", "cancel"].forEach((k) => { btn[k] = btnOf(card, k); });
+                    if (st && st.place === "una") {
+                        btn.bring = null;
+                        btn.up = null;
+                        vals.time = "";
+                        vals.roi = "";
+                        sig.time = sig.roi = "-";
+                        delete sortVals.time;
+                    }
                     sig.dem = demOn() ? "on|" + (btn.demolish ? (btn.demolish.disabled ? "x" + txt(btn.demolish) : "y") : "none") : "off";
                     const row = { key, enBest, vals, tips, cellCls, sortVals, sig, btn, by, rare, fx: rest, fxs, hid: card.classList.contains("nl2-hidden-card"), link: () => { const c = cardOf(key), h = c && c.querySelector("h4.building-name"); if (h)
                             h.click(); } };
+                    row.place = st && st.place ? st.place : null;
+                    if (row.place)
+                        sig.hide = "fixed";
                     if (st)
                         row.span = { from: "ore", to: "rare", cell: () => pill(st.t, st.cls + " nl2-btt-st", st.tip) }, sig._span = st.t + st.cls;
                     const det = detailOf(card, key);
@@ -17490,6 +17533,7 @@ nxtSnap | 92_gl_task_data | retired
                 const resCol = (k, l) => ({ k, l: "", icon: resIcon(k), tip: l, w: 72, cell: (r) => { const c = r.by[k]; if (!c)
                         return "\u2014"; return NL.table.iconNum(c.src || resIcon(k), c.v, { short: true }); } });
                 let t = null, host = null, tick = 0;
+                const buVisit = NL.secVisit("bu", ["cmp", "una"]);
                 function trusted(e) { return e && e.isTrusted; }
                 let armed = 0, unBtn = null;
                 function unhideCtl() {
@@ -17535,6 +17579,8 @@ nxtSnap | 92_gl_task_data | retired
                             { k: "rare", l: "Rare", w: 86, cell: (r) => NL.table.rare(r.rare.map((c) => ({ icon: c.src, v: c.v, name: c.name })), 1) },
                             { k: "time", l: "Time", w: 92, cell: (r) => (r.vals.time ? NL.h("span", { class: "nl2-bt-tm" }, r.vals.time) : r.vals.time) },
                             { k: "hide", l: "Hide", w: 44, after: true, sort: false, cell: (r) => {
+                                    if (r.place)
+                                        return NL.h("span");
                                     const cb = NL.h("input", { type: "checkbox", "data-k": r.key });
                                     cb.checked = r.hid;
                                     let real = 0;
@@ -17591,13 +17637,21 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     else if (host.previousElementSibling !== grid)
                         grid.after(host);
+                    buVisit(page, NL.herePlanetId ? NL.herePlanetId() : null);
                     const act = page.querySelector("nav.bld-tabs .bld-tab.active"), tab = act ? txt(act) : "";
                     const secOn = (tab === "All" || tab === "Defense");
-                    const groups = SECS.map(() => []), plain = [], hid = [];
+                    const groups = SECS.map(() => []), plain = [], hid = [], cmp = [], una = [];
                     grid.querySelectorAll(":scope > .building-card").forEach((card) => {
                         if (!card.querySelector("h4.building-name"))
                             return;
                         const { row, sec } = rowOf(card);
+                        if (row.place) {
+                            if (row.hid && NL.buHideApi)
+                                NL.buHideApi.set(card, false, row.place === "cmp" ? "auto: Complete" : "auto: Unavailable");
+                            row.hid = false;
+                            (row.place === "cmp" ? cmp : una).push(row);
+                            return;
+                        }
                         if (row.hid) {
                             row.cls = "nl2-t-row-dim";
                             hid.push(row);
@@ -17625,6 +17679,10 @@ nxtSnap | 92_gl_task_data | retired
                         secs.push({ id: "s" + i, label: n + " (" + groups[i].length + ")", tone: "sky", rows: groups[i] }); });
                     if (hid.length)
                         secs.push({ id: "hid", label: "Hidden (" + hid.length + ")", hidden: true, ctl: NL.buHideGuard !== false ? unhideCtl() : null, rows: hid });
+                    if (cmp.length)
+                        secs.push({ id: "cmp", label: "Complete (" + cmp.length + ")", closed: true, rows: cmp });
+                    if (una.length)
+                        secs.push({ id: "una", label: "Unavailable (" + una.length + ")", closed: true, rows: una });
                     t.update(secs);
                     if (!tick && page.querySelector(".qol-completion .countdown"))
                         tick = setInterval(() => { const pg = document.querySelector(".buildings-page"); if (!pg || !t) {
@@ -40167,6 +40225,16 @@ nxtSnap | 92_gl_task_data | retired
                     ctx.store.set("hidden", all);
                     apply();
                 }
+                NL.moHideApi = { unhide: (card, reason) => {
+                        const d = moDef(card), id = moId(), all = ctx.store.get("hidden", {});
+                        if (!d || !id || !(all[id] || []).includes(d.key))
+                            return;
+                        all[id] = all[id].filter((k) => k !== d.key);
+                        ctx.store.set("hidden", all);
+                        const log = ctx.store.get("hideLog", []);
+                        ctx.store.set("hideLog", (Array.isArray(log) ? log : []).concat({ at: Date.now(), moon: id, key: d.key, how: reason || "auto" }).slice(-100));
+                        apply();
+                    } };
                 function apply() {
                     const set = hiddenSet(), open = !!ctx.store.get("hiddenOpen", false), grids = new Set();
                     document.querySelectorAll(".moon-view .entity-building-grid > .entity-bcard").forEach((card) => {
@@ -41391,6 +41459,7 @@ nxtSnap | 92_gl_task_data | retired
                         row.span = { from: "ore", to: "rare", cell: () => pill(st.t, st.cls + " nl2-mtt-st", st.tip) };
                         sig._span = st.t;
                     }
+                    row.place = NL.moTblSecs === false || up ? null : max ? "cmp" : blocked ? "una" : null;
                     const det = detailOf(card, key);
                     if (det) {
                         row.detail = det;
@@ -41403,6 +41472,7 @@ nxtSnap | 92_gl_task_data | retired
                 const resIcon = (k) => { const img = document.querySelector(".moon-view img.game-resource-icon[src*=\"" + k + "\"]"); return img ? img.getAttribute("src") : "/images/resources/" + k + ".webp"; };
                 const resCol = (k, l) => ({ k, l: "", icon: resIcon(k), tip: l, w: 64, sort: false, cell: (r) => { const c = r.by[k]; return c ? NL.table.iconNum(c.src || resIcon(k), c.v, { short: true }) : "\u2014"; } });
                 let t = null, host = null, tick = 0;
+                const moVisit = NL.secVisit ? NL.secVisit("mo-bu", ["cmp", "una"]) : () => { };
                 function mount(grid) {
                     host = NL.h("div", { class: "nl2-mtt-host" });
                     grid.after(host);
@@ -41423,7 +41493,7 @@ nxtSnap | 92_gl_task_data | retired
                             { k: "rare", l: "Other", w: 76, sort: false, cell: (r) => (r.rare.length ? NL.table.rare(r.rare.map((c) => ({ icon: c.src, v: c.v, name: c.name })), 1) : "\u2014") },
                             { k: "time", l: "Time", w: 80, sort: false, cell: (r) => (r.vals.time ? NL.h("span", { class: "nl2-mt-tm" }, r.vals.time) : "\u2014") },
                             { k: "hide", l: "Hide", w: 52, after: true, sort: false, cell: (r) => {
-                                    if (r.none)
+                                    if (r.none || r.place)
                                         return NL.h("span");
                                     const cb = NL.h("input", { type: "checkbox", "data-k": r.key });
                                     cb.checked = r.hid;
@@ -41472,18 +41542,34 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     else if (host.previousElementSibling !== grid)
                         grid.after(host);
-                    const rows = [], hid = [];
-                    cardsOf(grid).forEach((card) => { const r = rowOf(card); if (r.hid) {
-                        r.cls = "nl2-t-row-dim";
-                        hid.push(r);
-                    }
-                    else
-                        rows.push(r); });
+                    moVisit(view, (location.pathname.match(/^\/moons\/(\d+)/) || [])[1] || null);
+                    const rows = [], hid = [], cmp = [], una = [];
+                    cardsOf(grid).forEach((card) => {
+                        const r = rowOf(card);
+                        if (r.place) {
+                            if (r.hid && NL.moHideApi)
+                                NL.moHideApi.unhide(card, r.place === "cmp" ? "auto: Complete" : "auto: Unavailable");
+                            r.hid = false;
+                            r.cls = "";
+                            (r.place === "cmp" ? cmp : una).push(r);
+                            return;
+                        }
+                        if (r.hid) {
+                            r.cls = "nl2-t-row-dim";
+                            hid.push(r);
+                        }
+                        else
+                            rows.push(r);
+                    });
                     if (!rows.length && hid.length && NL.moTblNone !== false)
                         rows.push({ key: "_none", none: true, btn: {}, open: false, hid: false, cls: "nl2-mtt-none-row", span: { from: "name", to: "time", cell: () => NL.h("span", { class: "nl2-mtt-none-t" }, "All " + hid.length + " buildings are hidden. Open Hidden below to show them again.") } });
                     const secs = [{ id: "all", tone: "sky", rows }];
                     if (hid.length)
                         secs.push({ id: "hid", label: "Hidden (" + hid.length + ")", hidden: true, rows: hid });
+                    if (cmp.length)
+                        secs.push({ id: "cmp", label: "Complete (" + cmp.length + ")", closed: true, rows: cmp });
+                    if (una.length)
+                        secs.push({ id: "una", label: "Unavailable (" + una.length + ")", closed: true, rows: una });
                     t.update(secs);
                     if (!tick && grid.querySelector(".moon-bcard-upgrading .countdown"))
                         tick = setInterval(() => { const g = document.querySelector(".moon-view .entity-building-grid"); if (!g || !t || !g.querySelector(".moon-bcard-upgrading .countdown")) {

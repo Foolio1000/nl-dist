@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.227 · Dec 10, 2026
+
+**🏗️ Buildings**
+- The Buildings table has two new sections after Hidden, both collapsed by default. Complete holds buildings at max level. Unavailable holds buildings this planet can't have, plus one-per-empire buildings you've already built elsewhere (Molecular Assembler, Dyson Sphere, Quantum Nexus). A building that moves into either section is taken off your Hidden list. Sections you open stay open while you switch tabs on the same planet, and reset when you leave the page (BU-073)
+
+**🌙 Moons**
+- Moon Buildings get the same Complete and Unavailable sections, in the same order and collapsed by default (MO-087)
+
 ## v0.5.226 · Dec 10, 2026
 
 **🔔 Badges**
@@ -157,8 +165,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **⛏️ Salvage Patrol**
 - Fleet > Patrol gets a "Table view" checkbox at the right end of the Patrol Capacity bar. With it ticked, Salvage shows your capacity as plain numbers, Active Patrols as a sortable table with a countdown and end time, and the Salvage Patrol dialog right on the page. Unticked, the page is the game's own. The choice is remembered for each server (FL-692)
-
-## v0.5.206 · Dec 4, 2026
-
-**🐛 Fixes**
-- Send Resources to an outpost now shows its estimate. Hydrogen Cost, Remainder, Travel Time, Total Time and Home By used to read "—" every time (FL-691)

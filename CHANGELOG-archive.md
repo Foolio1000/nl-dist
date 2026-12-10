@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.206 · Dec 4, 2026
+
+**🐛 Fixes**
+- Send Resources to an outpost now shows its estimate. Hydrogen Cost, Remainder, Travel Time, Total Time and Home By used to read "—" every time (FL-691)
+
 ## v0.5.205 · Dec 4, 2026
 
 **🐛 Fixes**
