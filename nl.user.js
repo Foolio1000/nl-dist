@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.223
+// @version      0.5.224
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.223", features: [] };
+    const NL = window.__nl2 = { version: "0.5.224", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -3677,6 +3677,7 @@ nxtSnap | 92_gl_task_data | retired
             artifacts: { path: "/api/artifacts", fresh: 2 * M, via: "plain", from: "92_gl_task_data TTL_FAST" },
             artifactMarks: { path: "/api/artifacts/inventory-marks", fresh: 0, via: "plain", from: "read on our own action" },
             artifactTrader: { path: "/api/artifacts/trader", fresh: 0, via: "tee", from: "game reads on Trader open" },
+            systemDebris: { path: "/api/fleet/system-debris", fresh: 0, via: "tee", from: "game reads on Fleet open" },
             xeno: { path: "/api/xeno", fresh: 0, via: "plain", from: "read on Ruins open" },
             genesisCore: { path: "/api/genesis-core", fresh: 0, via: "plain", from: "read on Genesis open" },
             rogueBases: { path: "/api/rogue-bases", fresh: 0, via: "plain", from: "read on Pirates open" },
@@ -5035,14 +5036,15 @@ nxtSnap | 92_gl_task_data | retired
         function gameFleetUnread() {
             const src = [...document.querySelectorAll(".sidebar-nav a.sidebar-link:not(.nl2-mirror)")].find((x) => pathOf(x) === "/fleet");
             const gb = src && [...src.querySelectorAll(":scope > .sidebar-badge")].find((x) => !/\bnl2-/.test(x.className));
-            const n = gb ? parseInt((gb.textContent || "").trim(), 10) || 0 : 0;
+            const own = NL.flUnread && NL.flUnread.ready();
+            const n = own ? NL.flUnread.total() : gb ? parseInt((gb.textContent || "").trim(), 10) || 0 : 0;
             if (!n)
                 return null;
             const c = NL.cache && NL.cache.latest(/^\/api\/fleet\/report-unread-summary(\?|$)/), counts = (c && c.data && c.data.counts) || {}, used = new Set();
             const q = NL.flQuiet ? (k) => Math.min(Math.max(0, (+counts[k] || 0) - (NL.flQuiet.readSince ? +NL.flQuiet.readSince(k) || 0 : 0)), +NL.flQuiet.minus(k) || 0) : () => 0;
             const rs = (k) => (NL.flQuiet && NL.flQuiet.readSince ? +NL.flQuiet.readSince(k) || 0 : 0);
             const cnt = (k) => Math.max(0, (+counts[k] || 0) - rs(k) - q(k)), qn = Object.keys(counts).reduce((t, k) => t + q(k), 0);
-            const left = Math.max(0, n - qn);
+            const left = own ? n : Math.max(0, n - qn);
             if (!left)
                 return null;
             const lines = FL_TAB_OF.map(([tab, ks]) => { ks.forEach((k) => used.add(k)); const t = ks.reduce((s, k) => s + cnt(k), 0); return t ? tab + ": " + t + " unread" : ""; }).filter(Boolean)
@@ -31131,6 +31133,7 @@ nxtSnap | 92_gl_task_data | retired
                     const cn = c || dw;
                     nb["/fleet"].flGenCore = { n: cn, tip: c ? "Genesis Core: signal, arrive by " + NL.clock(cLast) : dw ? "Genesis Core: your decision by " + NL.clock(cWin) : "" };
                     genTab(g, r, cn);
+                    xenoTab(xeno ? Math.max(0, +xeno.n || 0) : null);
                     nb["/fleet"].flGenRep = { n: r, tip: r ? "Genesis: " + r + (r === 1 ? " new report" : " new reports") : "" };
                     nb["/fleet"].flXeno = { n: x, tip: x ? "Xenoarchaeology: " + x + " unread" : "" };
                     const key = g + "/" + r + "/" + x + "/" + c + "/" + dw;
@@ -31161,6 +31164,10 @@ nxtSnap | 92_gl_task_data | retired
                     let ours = tab.querySelector(".nl2-fgen-badge");
                     const gn = game ? parseInt(game.textContent, 10) || 0 : 0;
                     const off = NL.badgeOn && !NL.badgeOn("genesis");
+                    if (NL.flTakeover !== false && gen) {
+                        const t2 = (off ? 0 : g) + (NL.badgeOn && !NL.badgeOn("genesis-reports") ? 0 : r) + (NL.badgeOn && !NL.badgeOn("genesis-core") ? 0 : (c || 0));
+                        return ownBadge(tab, game, "data-nl2-gen-hide", "nl2-fgen-badge", t2);
+                    }
                     const rn = NL.badgeOn && !NL.badgeOn("genesis-reports") ? 0 : r;
                     const cn = NL.badgeOn && !NL.badgeOn("genesis-core") ? 0 : (c || 0);
                     const t = (off ? gn : g) + rn + cn;
@@ -31189,8 +31196,36 @@ nxtSnap | 92_gl_task_data | retired
                     if (ours.textContent !== String(t))
                         ours.textContent = String(t);
                 }
+                function ownBadge(tab, game, mark, cls, t) {
+                    if (game && !game.hasAttribute(mark))
+                        game.setAttribute(mark, "");
+                    let ours = tab.querySelector("." + cls);
+                    if (!t) {
+                        if (ours)
+                            ours.remove();
+                        return;
+                    }
+                    if (!ours) {
+                        ours = NL.h("span", { class: (game ? game.className : "unread-badge") + " " + cls });
+                        if (game)
+                            game.insertAdjacentElement("afterend", ours);
+                        else
+                            tab.appendChild(ours);
+                    }
+                    if (ours.textContent !== String(t))
+                        ours.textContent = String(t);
+                }
+                function xenoTab(n) {
+                    if (NL.flTakeover === false || n == null)
+                        return;
+                    const tab = [...document.querySelectorAll(".fleet-page .fleet-command-navigation .fleet-tab")].find((b) => /^\s*xeno/i.test(b.textContent || ""));
+                    if (!tab)
+                        return;
+                    const game = [...tab.querySelectorAll(".unread-badge")].find((x) => !/\bnl2-/.test(x.className));
+                    ownBadge(tab, game, "data-nl2-xeno-hide", "nl2-fxeno-badge", NL.badgeOn && !NL.badgeOn("xeno") ? 0 : n);
+                }
                 NL.genesisUnreadChanged = () => paint();
-                NL.css("nl2-fgen", ".fleet-page .fleet-tab .unread-badge[data-nl2-gen-hide]{display:none!important}");
+                NL.css("nl2-fgen", ".fleet-page .fleet-tab .unread-badge[data-nl2-gen-hide],.fleet-page .fleet-tab .unread-badge[data-nl2-xeno-hide]{display:none!important}");
                 NL.watch(".fleet-page .fleet-command-navigation .fleet-tab", () => paint());
                 NL.onData(/^\/api\/fleet\/missions(\?|$)/, () => paint());
                 NL.onWrite(/^\/api\/rogue-bases\/(\d+)\/attack$/, (path, method) => { if (method !== "POST")
@@ -31254,6 +31289,9 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
+        NL.flTakeover = true;
+        const FU_READ = { reports: "battle", "mining-reports": "mining", "mine-reports": "mine", "cyber-reports": "cyber", "colonization-reports": "colonization", "spy-reports": "spy", "field-scan-reports": "fieldScan", "pirate-reports": "pirate", "expedition-reports": "expedition", "survey-reports": "survey", "wormhole-runs": "wormhole" };
+        const FU_TABS = [{ cls: "battle", tab: /^reports?\b/i, keys: ["battle", "mining", "mine", "cyber", "colonization"] }, { cls: "spy", tab: /^espionage\b/i, keys: ["spy", "fieldScan"] }, { cls: "survey", tab: /^surveys?\b/i, keys: ["survey"] }, { cls: "pirate", tab: /^pirates?\b/i, keys: ["pirate"] }, { cls: "expedition", tab: /^expeditions?\b/i, keys: ["expedition"] }, { cls: "wormhole", tab: /^wormholes?\b/i, keys: ["wormhole"] }];
         function fqLost(v) {
             if (v == null)
                 return false;
@@ -31310,11 +31348,34 @@ nxtSnap | 92_gl_task_data | retired
                 NL.flQuiet = {
                     minus(key) { return LISTS.filter((L) => L.keys.includes(key) && anyOn(L, key)).reduce((t, L) => t + quiet(L, key) + (S[L.path].held[key] || 0), 0); },
                     keys: () => [...new Set(CATS.map((c) => c.key))],
-                    readSince(key) { return LISTS.reduce((t, L) => t + (S[L.path].readAfter[key] || 0), 0); },
+                    readSince(key) { return NL.flTakeover !== false ? (fuAll ? 1000000000 : fuRead[key] || 0) : LISTS.reduce((t, L) => t + (S[L.path].readAfter[key] || 0), 0); },
                 };
+                let fuSum = null, fuRead = {}, fuIds = new Set(), fuAll = false;
+                {
+                    const c = NL.cache && NL.cache.latest ? NL.cache.latest(/^\/api\/fleet\/report-unread-summary(\?|$)/) : null;
+                    if (c && c.data && c.data.counts)
+                        fuSum = c.data.counts;
+                }
+                const fuCnt = (k) => { if (!fuSum || fuAll)
+                    return 0; const n = Math.max(0, (+fuSum[k] || 0) - (fuRead[k] || 0)); return Math.max(0, n - Math.min(n, +NL.flQuiet.minus(k) || 0)); };
+                NL.flUnread = {
+                    ready: () => NL.flTakeover !== false && !!fuSum,
+                    cnt: fuCnt,
+                    tab: (keys) => keys.reduce((t, k) => t + fuCnt(k), 0),
+                    total: () => (fuSum ? Object.keys(fuSum).filter((k) => k !== "total").reduce((t, k) => t + fuCnt(k), 0) : 0),
+                };
+                NL.onWrite(/^\/api\/fleet\/([a-z-]+)\/[^/]+\/read$/, (p) => {
+                    const k = FU_READ[p.split("/")[3]];
+                    if (!k || fuIds.has(p))
+                        return;
+                    fuIds.add(p);
+                    fuRead[k] = (fuRead[k] || 0) + 1;
+                    changed();
+                });
+                NL.onWrite(/^\/api\/fleet\/reports\/read-all$/, () => { fuAll = true; changed(); });
                 let sig = "";
                 function changed() {
-                    const s = NL.flQuiet.keys().map((k) => NL.flQuiet.minus(k) + ":" + NL.flQuiet.readSince(k)).join("/");
+                    const s = NL.flQuiet.keys().map((k) => NL.flQuiet.minus(k) + ":" + NL.flQuiet.readSince(k)).join("/") + "|" + (NL.flUnread && NL.flUnread.ready() ? NL.flUnread.total() : "-");
                     if (s !== sig) {
                         sig = s;
                         if (NL.navBadgeChanged)
@@ -31371,6 +31432,12 @@ nxtSnap | 92_gl_task_data | retired
                 LISTS.forEach((L) => NL.onData(fqRe(L.path), (p, d) => list(L, d)));
                 NL.onData(/^\/api\/fleet\/report-unread-summary(\?|$)/, (p, d) => {
                     const k = (d && d.counts) || {};
+                    if (d && d.counts) {
+                        fuSum = d.counts;
+                        fuRead = {};
+                        fuIds = new Set();
+                        fuAll = false;
+                    }
                     for (const L of LISTS) {
                         const s = S[L.path], held = {};
                         s.readAfter = {};
@@ -31409,6 +31476,40 @@ nxtSnap | 92_gl_task_data | retired
                 function tabs() {
                     const root = document.documentElement, pg = document.querySelector(".fleet-page");
                     const navTabs = pg ? [...pg.querySelectorAll(".fleet-command-navigation .fleet-tab")] : [];
+                    if (NL.flUnread && NL.flUnread.ready()) {
+                        for (const T of FU_TABS) {
+                            const attr = "data-nl2-flq-" + T.cls, tab = navTabs.find((b) => T.tab.test(NL.fleetTabLabel(b)));
+                            if (!root.hasAttribute(attr))
+                                root.setAttribute(attr, "");
+                            if (!tab)
+                                continue;
+                            const gb = gameBadge(tab, T.cls);
+                            if (gb && !gb.hasAttribute("data-nl2-flq-hide"))
+                                gb.setAttribute("data-nl2-flq-hide", "");
+                            let x = tab.querySelector(".nl2-flq-badge");
+                            const n = NL.flUnread.tab(T.keys);
+                            if (!n) {
+                                if (x)
+                                    x.remove();
+                                continue;
+                            }
+                            if (!x)
+                                x = NL.h("span", { class: "nl2-flq-badge" });
+                            const cn = (gb ? gb.className.replace(/\s*\bnl2-flq-badge\b/g, "") : "unread-badge " + T.cls) + " nl2-flq-badge";
+                            if (x.className !== cn)
+                                x.className = cn;
+                            if (gb ? x.previousElementSibling !== gb : x.parentElement !== tab) {
+                                if (gb)
+                                    gb.insertAdjacentElement("afterend", x);
+                                else
+                                    tab.appendChild(x);
+                            }
+                            if (x.textContent !== String(n))
+                                x.textContent = String(n);
+                        }
+                        chip();
+                        return;
+                    }
                     for (const T of TABS) {
                         const m = T.keys.reduce((t, k) => t + NL.flQuiet.minus(k), 0), attr = "data-nl2-flq-" + T.cls;
                         const tab = navTabs.find((b) => T.tab.test(NL.fleetTabLabel(b)));
@@ -31449,6 +31550,17 @@ nxtSnap | 92_gl_task_data | retired
                     const box = document.querySelector(".fleet-page .fleet-stat-chips");
                     const gc = box && [...box.querySelectorAll(".fleet-stat-chip")].find((e) => !e.classList.contains("nl2-flq-chip") && /\d[\d,]*\s*unread\b/i.test(e.textContent || ""));
                     let x = box && box.querySelector(".nl2-flq-chip");
+                    if (gc && NL.flUnread && NL.flUnread.ready()) {
+                        const n = NL.flUnread.total();
+                        if (!gc.hasAttribute("data-nl2-flq-hide"))
+                            gc.setAttribute("data-nl2-flq-hide", "");
+                        if (!n) {
+                            if (x)
+                                x.remove();
+                            return;
+                        }
+                        return chipDraw(gc, x, n);
+                    }
                     const m = NL.flQuiet.keys().reduce((t, k) => t + NL.flQuiet.minus(k), 0);
                     if (!gc || !m) {
                         if (gc && gc.hasAttribute("data-nl2-flq-hide"))
@@ -31465,6 +31577,9 @@ nxtSnap | 92_gl_task_data | retired
                             x.remove();
                         return;
                     }
+                    chipDraw(gc, x, n);
+                }
+                function chipDraw(gc, x, n) {
                     const sig = gc.innerHTML + "|" + n;
                     if (!x || x.__nlSig !== sig) {
                         const c = gc.cloneNode(true);
@@ -33101,13 +33216,46 @@ nxtSnap | 92_gl_task_data | retired
                     const tab = [...nav.querySelectorAll(".fleet-tab")].find((b) => /^debris/i.test(NL.fleetTabLabel ? NL.fleetTabLabel(b) : (b.textContent || "").trim()));
                     const gb = tab && [...tab.querySelectorAll(".unread-badge")].find((x) => !/\bnl2-/.test(x.className));
                     let x = tab && tab.querySelector(".nl2-fdb-badge");
+                    const now = Date.now(), fresh = tabBusy && now - tabBusy.at < 70000 && document.querySelector(".debris-tab");
+                    const src = fresh ? tabBusy : (NL.pve && NL.pve.debrisBusy ? NL.pve.debrisBusy() : { ids: new Set(), piles: [] });
+                    if (tab && NL.flTakeover !== false) {
+                        const gd = !fresh && NL.data && NL.data.get ? NL.data.get("systemDebris") : null;
+                        const gl = gd && gd.data && Array.isArray(gd.data.debris) ? gd.data.debris : null;
+                        const live = fresh ? tabBusy.piles : gl ? gl.filter((p) => p && p.id != null && !(p.expiresAt && Date.parse(p.expiresAt) <= now)).map((p) => String(p.id)) : null;
+                        if (live) {
+                            const ids = new Set(src.ids);
+                            for (const [id, at] of clicked)
+                                if (now - at < CLICK_MS)
+                                    ids.add(id);
+                            const n = live.filter((id) => !ids.has(id) && !(NL.pve && NL.pve.hidden && NL.pve.hidden("deb", id))).length;
+                            if (gb && !gb.hasAttribute("data-nl2-fdb-hide"))
+                                gb.setAttribute("data-nl2-fdb-hide", "");
+                            if (!n) {
+                                if (x)
+                                    x.remove();
+                                return;
+                            }
+                            if (!x)
+                                x = NL.h("span", { class: "nl2-fdb-badge" });
+                            const cn = (gb ? gb.className : "unread-badge debris") + " nl2-fdb-badge";
+                            if (x.className !== cn)
+                                x.className = cn;
+                            if (gb ? x.previousElementSibling !== gb : x.parentElement !== tab) {
+                                if (gb)
+                                    gb.insertAdjacentElement("afterend", x);
+                                else
+                                    tab.appendChild(x);
+                            }
+                            if (x.textContent !== String(n))
+                                x.textContent = String(n);
+                            return;
+                        }
+                    }
                     if (!gb) {
                         if (x)
                             x.remove();
                         return;
                     }
-                    const now = Date.now(), fresh = tabBusy && now - tabBusy.at < 70000 && document.querySelector(".debris-tab");
-                    const src = fresh ? tabBusy : (NL.pve && NL.pve.debrisBusy ? NL.pve.debrisBusy() : { ids: new Set(), piles: [] });
                     const ids = new Set(src.ids);
                     for (const [id, at] of clicked)
                         if (now - at < CLICK_MS)
@@ -33139,6 +33287,8 @@ nxtSnap | 92_gl_task_data | retired
                         x.textContent = String(n);
                 }
                 NL.watch(".fleet-page .fleet-command-navigation", () => badge());
+                if (NL.data && NL.data.on)
+                    NL.data.on("systemDebris", () => badge());
                 setInterval(() => { if (document.querySelector(".fleet-page"))
                     badge(); }, 15000);
                 const DCLS = { "nl2-fdb-g": "nl2-t-ok", "nl2-fdb-y": "nl2-t-warn", "nl2-fdb-r": "nl2-t-bad" };

@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.203 · Dec 4, 2026
+
+**🐛 Fixes**
+- Send Resources no longer leaves Launch off after a page reload. It used to check your planet's resources before they had loaded, then never checked again (FL-681)
+
+**⚔️ PVP**
+- Opening a raid battle's ▸ row in Fleet Reports now shows how the raid went in phases: the orbital fight, the landing, the shuttles landed or lost, losses on the ground and the survivors (FL-686)
+
 ## v0.5.202 · Dec 4, 2026
 
 **⚔️ PVP**

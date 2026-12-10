@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.224 · Dec 10, 2026
+
+**🚀 Badges**
+- Every Fleet badge is now counted by the script from the game's own data: the report tabs, the "N unread" chip, the Fleet menu number, Debris, Genesis and Xenoarchaeology. Before, some badges copied the number the game drew. A game badge the script doesn't replace still shows as the game draws it. The Debris tab badge no longer counts piles you've hidden (GL-565)
+
 ## v0.5.223 · Dec 10, 2026
 
 **🔬 Research**
@@ -164,11 +169,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🚀 Fleet dialogs**
 - Every launch dialog now uses the same row order: Source, then your choices, then the facts (zone, target, expiry), then Speed and Gateway. Leader is the first row under Ships, and Needs sits at the bottom just above the note line (FL-688)
-
-## v0.5.203 · Dec 4, 2026
-
-**🐛 Fixes**
-- Send Resources no longer leaves Launch off after a page reload. It used to check your planet's resources before they had loaded, then never checked again (FL-681)
-
-**⚔️ PVP**
-- Opening a raid battle's ▸ row in Fleet Reports now shows how the raid went in phases: the orbital fight, the landing, the shuttles landed or lost, losses on the ground and the survivors (FL-686)
