@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.224
+// @version      0.5.225
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.224", features: [] };
+    const NL = window.__nl2 = { version: "0.5.225", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -468,6 +468,7 @@ nl2.fl-targets.ranks | 69_fl_targets | copy | clear
 nl2.fl-targets.ci | 69_fl_targets | retired
 nl2.fl-spy-launch.ranks | 63_fl_spy_launch | copy | clear
 nl2.fl-spy-launch.ci | 63_fl_spy_launch | retired
+nl2.fl-reports.bfleet | 61_fl_reports | copy | clear
 nl2.fl-salvage.* | 69_fl_attack | own
 nl2.fl-unsupplied.* | 69_fl_unsupplied | own
 nl2.fl-pirates3.hiddenCamps | 69_fl_pirates | own
@@ -658,7 +659,7 @@ nxtSnap | 92_gl_task_data | retired
         };
     };
     NL.storeSafe = true;
-    NL.storeEvictable = ["nl2.ga-table.sysinfo", "nxtCache"];
+    NL.storeEvictable = ["nl2.ga-table.sysinfo", "nxtCache", "nl2.fl-reports.bfleet"];
     NL.storeUse = () => { let n = 0; try {
         for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
@@ -25877,17 +25878,19 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         x.resCls = x.kind === "mine" ? "grey" : /victory|won/i.test(x.res) || /result-victory/.test(x.c.className) ? "win" : /defeat|lost/i.test(x.res) || /result-defeat/.test(x.c.className) ? "loss" : "grey";
                         const chips = [...x.c.querySelectorAll(".rep-meta .rep-chip")].map((e) => txt(e));
-                        if (x.kind === "mine") {
-                            const n = ships(r.fleetComposition).reduce((a, s) => a + s.n, 0);
-                            x.fleet = n ? fmtN(n) + " ships" : chips.find((t) => /ships?$/i.test(t)) || "";
-                        }
-                        else if (x.kind === "raid")
-                            x.fleet = shipTxt(ships(r.pirateFleet)) || txt(x.c, ".rep-chip-enemy");
-                        else {
+                        if (x.kind === "raid")
+                            x.pirate = shipTxt(ships(r.pirateFleet)) || txt(x.c, ".rep-chip-enemy");
+                        if (x.kind === "bat") {
                             x.chips = chips.join(" \u00B7 ");
                             x.foe = isWormhole(x.r, x.locTxt) ? "" : foeOf(x.r);
-                            x.fleet = [x.foe ? "vs " + x.foe : "", x.chips].filter(Boolean).join(" \u00B7 ");
                         }
+                        x.my = (x.kind === "mine" ? ships(r.fleetComposition) : x.kind === "raid" ? (ships(r.fleetComposition).length ? ships(r.fleetComposition) : ships((pj(r.combatLog, null) || {}).defenderFleet))
+                            : x.kind === "bat" ? myFleetOf(x) : []).slice().sort((a, b) => b.n - a.n);
+                        x.myN = x.my.reduce((a, y) => a + y.n, 0) || (x.kind === "mine" ? num(String(chips.find((t) => /ships?$/i.test(t)) || "").replace(/\D/g, "")) : 0);
+                        if (x.kind === "bat")
+                            x.fleet = [x.foe ? "vs " + x.foe : "", shipTxt(x.my) || x.chips].filter(Boolean).join(" \u00B7 ");
+                        else
+                            x.fleet = shipTxt(x.my) || (x.kind === "mine" ? chips.find((t) => /ships?$/i.test(t)) || "" : "");
                         if (x.kind === "mine") {
                             x.gain = resList(r.resourcesDelivered);
                             x.gainCls = "nl2-frp-g";
@@ -25909,7 +25912,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return rows;
                 }
-                const SORT = { type: (x) => x.type, loc: (x) => x.loc, colony: (x) => x.colony, res: (x) => x.res, fleet: (x) => x.fleet, gain: (x) => x.gain.reduce((a, [, n]) => a + num(n), 0), lost: (x) => x.lostN || 0, rounds: (x) => (x.rounds == null ? -1 : x.rounds), age: (x) => (x.at == null ? -x.i : x.at) };
+                const SORT = { type: (x) => x.type, loc: (x) => x.loc, colony: (x) => x.colony, res: (x) => x.res, fleet: (x) => x.myN || 0, gain: (x) => x.gain.reduce((a, [, n]) => a + num(n), 0), lost: (x) => x.lostN || 0, rounds: (x) => (x.rounds == null ? -1 : x.rounds), age: (x) => (x.at == null ? -x.i : x.at) };
                 const readOnce = new Set();
                 const readOnOpen = (x) => { if (!NL.frpReadOpen || !x.unread || readOnce.has(x.key))
                     return; const b = gameBtn(x.c, "read"); if (!b || b.disabled)
@@ -25964,17 +25967,54 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 function readDebris(x) {
                     const r = x.r || {};
-                    if (x.kind !== "bat" || r.id == null || r.debrisField !== undefined || r.id in dbr)
-                        return;
+                    if (x.kind !== "bat" || r.id == null || r.id in dbr)
+                        return Promise.resolve();
                     dbr[r.id] = null;
-                    NL.getJson("/api/fleet/reports/" + encodeURIComponent(r.id), ctx).then((d) => {
+                    const rd = NL.data && NL.data.need ? NL.data.need("report", { id: r.id }).then((c) => (c ? c.data : null)) : NL.getJson("/api/fleet/reports/" + encodeURIComponent(r.id), ctx);
+                    return Promise.resolve(rd).then((d) => {
+                        if (!d) {
+                            if (dataPaused())
+                                delete dbr[r.id];
+                            else {
+                                dbr[r.id] = {};
+                                failed.add(r.id);
+                            }
+                            return;
+                        }
                         const o = d && (d.report && typeof d.report === "object" ? d.report : d);
                         dbr[r.id] = (o && o.debrisField) || {};
+                        if (o && (o.attackerFleet || o.defenderFleet))
+                            keepFleet(r, o);
                         const dd = o && (typeof o.defenderDefenses === "string" ? pj(o.defenderDefenses, null) : o.defenderDefenses);
                         if (dd && dd.raidPhases && typeof dd.raidPhases === "object")
                             rph[r.id] = dd.raidPhases;
                         NL._kick();
-                    }).catch(() => { delete dbr[r.id]; });
+                    }).catch(() => { delete dbr[r.id]; if (!dataPaused())
+                        failed.add(r.id); });
+                }
+                const failed = new Set(), dataPaused = () => !!(NL.data && typeof NL.data.paused === "function" && NL.data.paused());
+                let bfl = null, busy = 0;
+                const bflGet = () => bfl || (bfl = S.get("bfleet", {}) || {});
+                function keepFleet(r, o) {
+                    const a = ships(r.currentUserBattleSide === "defender" ? o.defenderFleet : o.attackerFleet).filter((y) => !isDef(y)).map((y) => [y.name, y.n]);
+                    const m = bflGet();
+                    m[r.id] = a;
+                    const ks = Object.keys(m);
+                    if (ks.length > 400)
+                        ks.slice(0, ks.length - 400).forEach((k) => delete m[k]);
+                    S.set("bfleet", m);
+                }
+                function myFleetOf(x) { const a = x.r && bflGet()[x.r.id]; return Array.isArray(a) ? a.map(([name, n]) => ({ k: "", name, n: num(n) })) : []; }
+                function readFleets(view) {
+                    for (const x of view) {
+                        if (busy >= 2 || dataPaused())
+                            return;
+                        const r = x.r || {};
+                        if (x.kind !== "bat" || r.id == null || r.id in dbr || failed.has(r.id) || Array.isArray(bflGet()[r.id]))
+                            continue;
+                        busy++;
+                        readDebris(x).finally(() => { busy--; NL._kick(); });
+                    }
                 }
                 function detailsT(x) { const t = details(x); if (NL.frpTidy && x.kind !== "mine" && x.kind !== "raid")
                     t.classList.add("nl2-frp-dt2"); return t; }
@@ -25982,9 +26022,9 @@ nxtSnap | 92_gl_task_data | retired
                     const r = x.r || {}, tr = (k, v, cls) => (v ? NL.h("tr", null, NL.h("th", null, k), NL.h("td", { class: cls || null }, v)) : null);
                     let body;
                     if (x.kind === "mine")
-                        body = [tr("Ships", shipTxt(ships(r.fleetComposition)) || x.fleet), tr("Cycle", x.res), tr("Delivered", x.gainTxt, "nl2-frp-g"), tr("Time", x.stamp)];
+                        body = [tr("Ships", x.fleet), tr("Cycle", x.res), tr("Delivered", x.gainTxt, "nl2-frp-g"), tr("Time", x.stamp)];
                     else if (x.kind === "raid")
-                        body = [tr("Pirate fleet", x.fleet), tr("Your ships", shipTxt(ships(r.fleetComposition))), tr("Ships lost", shipTxt(ships(r.shipsLost, "lost")) || "None", ships(r.shipsLost, "lost").length ? "nl2-frp-bad" : null), tr("Cargo", x.gainTxt), tr("Debris", resTxt(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
+                        body = [tr("Pirate fleet", x.pirate), tr("Your ships", shipTxt(x.my)), tr("Ships lost", shipTxt(ships(r.shipsLost, "lost")) || "None", ships(r.shipsLost, "lost").length ? "nl2-frp-bad" : null), tr("Cargo", x.gainTxt), tr("Debris", resTxt(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
                     else if (NL.frpTidy) {
                         const lost = (v) => { const a = ships(v); return { sh: a.filter((y) => !isDef(y)), df: a.filter(isDef) }; }, A = lost(r.attackerLosses), Dl = lost(r.defenderLosses);
                         body = [tr("Fleets", x.chips), tr("Attacker", x.foe ? pName(r.attackerProfile) : ""), tr("Defender", x.foe ? pName(r.defenderProfile) : ""), tr("Raid phases", raidPhCell(x)), tr("Attacker ships lost", tiles(A.sh, "nl2-frp-tl-bad", "ship")), A.df.length ? tr("Attacker defenses lost", tiles(A.df, "nl2-frp-tl-bad", "defense")) : null, tr("Defender ships lost", tiles(Dl.sh, "nl2-frp-tl-bad", "ship")), tr("Defender defenses lost", tiles(Dl.df, "nl2-frp-tl-bad", "defense")), tr("Loot", resTiles(x.gain, x.gainCls === "nl2-frp-bad" ? "nl2-frp-tl-bad" : "nl2-frp-tl-ok")), tr("Debris", resTiles(debrisOf(x))), tr("Rounds", x.rounds != null ? String(x.rounds) : ""), tr("Time", x.stamp)];
@@ -26005,7 +26045,8 @@ nxtSnap | 92_gl_task_data | retired
                         readDebris(ox);
                         readOnOpen(ox);
                     }
-                    const sig = JSON.stringify([open, ox ? resTxt(debrisOf(ox)) : "", view.map((x) => [x.key, x.c.className, x.age, x.loc, txt(x.c, ".rep-card-actions"), (x.c.querySelector(".report-save-btn") || {}).className])]);
+                    readFleets(view);
+                    const sig = JSON.stringify([open, ox ? resTxt(debrisOf(ox)) : "", view.map((x) => [x.key, x.c.className, x.age, x.loc, x.fleet, txt(x.c, ".rep-card-actions"), (x.c.querySelector(".report-save-btn") || {}).className])]);
                     let box = list.querySelector(":scope > .nl2-frpt");
                     if (box && box.dataset.sig === sig) {
                         if (box !== list.lastElementChild)
@@ -26025,15 +26066,15 @@ nxtSnap | 92_gl_task_data | retired
                             id: "fl-reports",
                             cols: [
                                 { k: "x", l: "", w: 34, expand: true, sort: false },
-                                { k: "type", l: "Type", w: 130 },
-                                { k: "loc", l: "Location", w: 150 },
+                                { k: "type", l: "Type", w: 120 },
+                                { k: "loc", l: "Location", w: 140 },
                                 { k: "colony", l: "Colony", w: 90, cell: (r) => (r.x.colony ? pvpPlaceLink(r.x.colony, { ownOnly: true }) : "\u2014") },
                                 { k: "res", l: "Result", w: 100, cell: (r) => (r.x.res ? NL.h("span", { class: "nl2-t-pill nl2-frp-st nl2-frp-" + r.x.resCls + " " + (resTone[r.x.resCls] || "") }, r.x.res) : "\u2014") },
                                 { k: "lost", l: "Lost", w: 75, cell: (r) => (r.x.lostN ? NL.h("span", { class: "nl2-t-bad" }, fmtN(r.x.lostN) + (r.x.lostN === 1 ? " ship" : " ships")) : "\u2014") },
-                                { k: "fleet", l: "Fleet", w: "flex" },
+                                { k: "fleet", l: "Your fleet", w: "flex" },
                                 { k: "gain", l: "Gains", w: 190, cell: (r) => (r.x.gain.length ? NL.h("span", {}, ...resCell(r.x.gain)) : r.x.gainTxt || "\u2014") },
                                 { k: "rounds", l: "Rounds", w: 70 },
-                                { k: "age", l: "Time", w: 150 },
+                                { k: "age", l: "Time", w: 170 },
                             ],
                             actions: { w: 80, list: [
                                     { k: "read", label: "Mark Read", show: (r) => !!(r.x.unread && btnOf(r.x, "read")), tip: () => "Mark this report read (the game's own button)", run: (r) => go(r.x, "read") },
@@ -26058,7 +26099,7 @@ nxtSnap | 92_gl_task_data | retired
                         cls: "nl2-frp-row" + (x.unread ? " nl2-frp-unread nl2-t-row-unread" : ""),
                         detail: () => NL.h("div", { class: "nl2-frp-det" }, NL.h("div", { class: "nl2-frp-dh" }, x.type + " \u00B7 ", NL.h("span", { class: "nl2-frp-loc" }, x.loc), NL.h("span", { class: "nl2-frp-nv" }, navBtns(i, n, step(i)))), detailsT(x)),
                         vals: { type: x.type, loc: x.loc || "", colony: x.colony || "", fleet: x.fleet || "", rounds: x.rounds != null ? String(x.rounds) : "", age: x.stamp || x.age || "" },
-                        sortVals: { gain: SORT.gain(x), lost: SORT.lost(x), rounds: SORT.rounds(x), age: SORT.age(x) },
+                        sortVals: { fleet: SORT.fleet(x), gain: SORT.gain(x), lost: SORT.lost(x), rounds: SORT.rounds(x), age: SORT.age(x) },
                         sig: { res: x.res + "|" + x.resCls, gain: x.gainTxt, lost: String(x.lostN) },
                         tips: { x: open === x.key ? "Close" : "Show details", type: x.type, loc: locTip(x) || "", colony: x.colony || "", fleet: x.fleet || "", gain: x.gain.length ? x.gainTxt : "", lost: x.lostN ? "Ships lost: " + shipTxt(x.lost.slice().sort((a, b) => b.n - a.n)) : "", age: x.stamp ? x.age || "" : "" },
                     })));

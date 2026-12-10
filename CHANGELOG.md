@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.225 · Dec 10, 2026
+
+**📊 Fleet > Reports**
+- The Fleet column in Reports Table View is now "Your fleet", and every row lists your ship types, largest first: Mining Complete, Mining Raid and battles. Battle rows also show who you fought ("vs <player>"). The Time column is a little wider so "UTC" no longer gets cut off (FL-742)
+
 ## v0.5.224 · Dec 10, 2026
 
 **🚀 Badges**
@@ -161,11 +166,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🚀 Fleet dialogs**
 - Templates gain a Copy button, and the template buttons now use the standard button styles (FL-690)
-
-## v0.5.204 · Dec 4, 2026
-
-**⚔️ PVP attack and raid dialog**
-- Attack and Raid now have their own templates ("PVP Attack" and "PVP Raid"), and nothing is filled in for you any more. A "From spy report" row offers Scouts and Bulk Carriers from your latest report, and Use puts them on the launch. The dialog opens with Retreat at 70% and Cruiser as the scout priority, and Raid's priority resources sit in two rows inside the dialog and are remembered (FL-687)
-
-**🚀 Fleet dialogs**
-- Every launch dialog now uses the same row order: Source, then your choices, then the facts (zone, target, expiry), then Speed and Gateway. Leader is the first row under Ships, and Needs sits at the bottom just above the note line (FL-688)

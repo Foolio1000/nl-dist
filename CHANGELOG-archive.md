@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.204 · Dec 4, 2026
+
+**⚔️ PVP attack and raid dialog**
+- Attack and Raid now have their own templates ("PVP Attack" and "PVP Raid"), and nothing is filled in for you any more. A "From spy report" row offers Scouts and Bulk Carriers from your latest report, and Use puts them on the launch. The dialog opens with Retreat at 70% and Cruiser as the scout priority, and Raid's priority resources sit in two rows inside the dialog and are remembered (FL-687)
+
+**🚀 Fleet dialogs**
+- Every launch dialog now uses the same row order: Source, then your choices, then the facts (zone, target, expiry), then Speed and Gateway. Leader is the first row under Ships, and Needs sits at the bottom just above the note line (FL-688)
+
 ## v0.5.203 · Dec 4, 2026
 
 **🐛 Fixes**
