@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.231 · Dec 11, 2026
+
+**🚀 Fleet**
+- Fleet > Reports now labels a xenoarchaeology dig battle "Xeno Dig Battle" instead of plain "Battle". Gains shows what the dig brought back, from its Xenoarchaeology report (FL-751)
+- In a Reports battle's ▸ details, only your own losses are shown in red. The other side's losses use normal text (FL-755)
+- Fleet > Reports has a tidier layout. Lost is wide enough for three-digit counts. Time drops "UTC" from each cell (the header now reads "Time (UTC)") and is narrower, as is Location. Mark read, Save and Delete are now icons (an open envelope, a bookmark and an x), and each shows its name on hover (FL-758)
+- A battle's Your fleet no longer shows the opponent twice ("vs W3bis · vs W3bis") while its details are loading (FL-759)
+
+**🔔 Badges**
+- Clear unread now clears the Genesis count too. Genesis reports follow the game's own read state, so reading a single report or using Clear unread counts them as read (FL-757)
+
 ## v0.5.230 · Dec 11, 2026
 
 **🚀 Fleet**
@@ -160,8 +171,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. The four base resources keep their own columns and the rest share one Rare column, as on Pirates (FL-697)
 - The Patrol tab no longer keeps re-checking the game's form in a loop, which was the CPU and network load behind the v0.5.210 rollback (FL-700)
 - A mining belt the game says is gone stays hidden, even while the game still lists it and after Refresh (FL-702)
-
-## v0.5.210 · Dec 5, 2026
-
-**↩️ Rollback**
-- This release puts back v0.5.208's code. The v0.5.209 Patrol and Debris changes made the Patrol tab use far too much CPU and network, and showed the Patrol table on the Expeditions tab, so they're withdrawn until they're fixed (FL-695, FL-696, FL-697)

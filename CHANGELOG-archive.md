@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.210 · Dec 5, 2026
+
+**↩️ Rollback**
+- This release puts back v0.5.208's code. The v0.5.209 Patrol and Debris changes made the Patrol tab use far too much CPU and network, and showed the Patrol table on the Expeditions tab, so they're withdrawn until they're fixed (FL-695, FL-696, FL-697)
+
 ## v0.5.209 · Dec 5, 2026
 
 **⛏️ Salvage Patrol**
