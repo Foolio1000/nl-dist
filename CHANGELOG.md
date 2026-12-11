@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.230 · Dec 11, 2026
+
+**🚀 Fleet**
+- Fleet > Reports Time now shows only the UTC time ("Dec 11 06:23:23 UTC"). It no longer adds your local time, which got cut off and looked like the time was shown twice. The hover still shows how long ago it was (FL-750)
+- Steadier automated test for hiding spy reports (FL-749)
+
+**🔬 Research**
+- Clicking Resource packs on the Artifacts page now highlights Resource packs instead of jumping back to the Artifacts tab. The Unidentified section also shows one row per artifact being identified or waiting to be, each with a count of 1, instead of folding matching artifacts into one row (RE-073)
+
 ## v0.5.229 · Dec 11, 2026
 
 **🚀 Fleet**
@@ -156,12 +165,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **↩️ Rollback**
 - This release puts back v0.5.208's code. The v0.5.209 Patrol and Debris changes made the Patrol tab use far too much CPU and network, and showed the Patrol table on the Expeditions tab, so they're withdrawn until they're fixed (FL-695, FL-696, FL-697)
-
-## v0.5.209 · Dec 5, 2026
-
-**⛏️ Salvage Patrol**
-- The Patrol tab's Table view is now on by default, and while it's on, it hides the Launch Patrol bar (FL-695)
-
-**🐛 Fixes**
-- The Salvage Patrol dialog no longer shows empty Cargo, depletion and escort fields. The game now works these out a second or two after a fuel check, so the dialog waits for them to settle before reading (FL-696)
-- The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. Ore, silicates, hydrogen and alloys keep their own columns, and every other resource shares one Rare column, as on Pirates (FL-697)

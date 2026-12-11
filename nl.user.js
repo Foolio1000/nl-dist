@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.229
+// @version      0.5.230
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.229", features: [] };
+    const NL = window.__nl2 = { version: "0.5.230", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -19933,6 +19933,8 @@ nxtSnap | 92_gl_task_data | retired
                     `${P}{max-width:none!important;width:100%!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box}`,
                     ".artifacts-page:not([data-nl2-pk]) > .resource-packs{display:none!important}",
                     ".artifacts-page[data-nl2-pk] > :not(.resource-packs){display:none!important}",
+                    ".res-branch-tab[data-nl2-pkoff]{color:rgb(192,204,224)!important;border-color:transparent!important;background:transparent!important}",
+                    ".res-branch-tab.nl2-repk.active{color:rgb(168,85,247);border-color:rgb(168,85,247);background:rgba(168,85,247,.094)}",
                     `${P} > .artifact-toolbar, ${P} > .inventory-mark-toolbar, ${P} > .artifact-section{display:none!important}`,
                     ".artifacts-page:not([data-nl2-arttbl]) > .nl2-arts{display:none!important}",
                     ".nl2-arts{margin:8px 0 0;font:14px Rajdhani,\"Exo 2\",sans-serif;color:var(--nl2-text,#d9e6f7)}",
@@ -19979,11 +19981,12 @@ nxtSnap | 92_gl_task_data | retired
                     const loc = txt(card.querySelector(".artifact-location")).replace(/^(bound to|located on)\s*:\s*/i, "");
                     const qm = /(\d+)/.exec(txt(card.querySelector(".artifact-stack-count")));
                     const studying = card.classList.contains("studying"), unid = studying || card.classList.contains("unidentified");
+                    const ui = unid ? [...document.querySelectorAll(".artifacts-page .artifact-card.unidentified, .artifacts-page .artifact-card.studying")].indexOf(card) : -1;
                     const im = card.querySelector("img[src*=\"/artifacts/\"]"), km = im && /\/artifacts\/([a-z0-9_]+)\.\w+/i.exec(im.getAttribute("src") || "");
-                    return { card, defKey: km ? km[1] : "", name: txt(card.querySelector(".artifact-name")), qty: qm ? +qm[1] : 1, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT), unid, about: unid ? txt(card.querySelector(".artifact-description")) : "", study: unid ? card.querySelector(".study-btn") : null, studying, timer: studying ? txt(card.querySelector(".artifact-timer")).replace(/^identified in\s*:?\s*/i, "") : "" };
+                    return { card, defKey: km ? km[1] : "", name: txt(card.querySelector(".artifact-name")), qty: unid ? 1 : qm ? +qm[1] : 1, ui, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT), unid, about: unid ? txt(card.querySelector(".artifact-description")) : "", study: unid ? card.querySelector(".study-btn") : null, studying, timer: studying ? txt(card.querySelector(".artifact-timer")).replace(/^identified in\s*:?\s*/i, "") : "" };
                 }
                 const placeOf = (loc) => { const m = /^permanent\s*\(([^)]*)\)?/i.exec(loc || ""); return !m ? loc : /global|all/i.test(m[1]) || !m[1].trim() ? "Global" : m[1].trim(); };
-                const keyOf = (c) => [c.unid ? "u" : c.trans ? "t" : "i", c.name, c.loc, c.status].join("|");
+                const keyOf = (c) => (c.unid ? ["u", c.ui, c.name, c.loc] : [c.trans ? "t" : "i", c.name, c.loc, c.status]).join("|");
                 const sameDef = (a, c) => !!a.definition && (c.defKey ? a.definition.key === c.defKey : a.definition.name === c.name);
                 const cardFor = (key) => cardsNow().find((c) => keyOf(cardInfo(c)) === key) || null;
                 function copiesOf(c, pl) {
@@ -19995,7 +19998,8 @@ nxtSnap | 92_gl_task_data | retired
                 function unidRow(c, pl) {
                     const now = Date.now(), ends = arts.filter((a) => (a.status === "unidentified" || a.status === "studying") && (pl[a.studyPlanetId] === c.loc || pl[a.planetId] === c.loc))
                         .map((a) => Date.parse(a.studyEndsAt || "") || 0).filter((x) => x > now).sort((a, b) => a - b)[0] || 0;
-                    const canStudy = !!(c.study && !c.study.disabled), st = ends && c.studying ? "Studying \u00B7 " + NL.duration((ends - now) / 1000) : c.studying ? "Studying" + (c.timer ? " \u00B7 " + c.timer : "") : canStudy ? "Study" : (c.study ? txt(c.study) : "\u2014");
+                    const tm = c.studying && c.timer ? [...c.timer.matchAll(/(\d+)\s*([dhms])/gi)].reduce((s, m) => s + +m[1] * { d: 86400, h: 3600, m: 60, s: 1 }[m[2].toLowerCase()], 0) : 0;
+                    const canStudy = !!(c.study && !c.study.disabled), st = tm > 0 ? "Studying \u00B7 " + NL.duration(tm) : ends && c.studying ? "Studying \u00B7 " + NL.duration((ends - now) / 1000) : c.studying ? "Studying" + (c.timer ? " \u00B7 " + c.timer : "") : canStudy ? "Study" : (c.study ? txt(c.study) : "\u2014");
                     return {
                         key: keyOf(c),
                         name: c.name,
@@ -25861,10 +25865,8 @@ nxtSnap | 92_gl_task_data | retired
                 function stamp(t) {
                     if (t == null)
                         return "";
-                    const u = fmtParts(t, "UTC"), l = fmtParts(t, undefined), utcTxt = u.date + " " + u.time + " UTC";
-                    if (l.date === u.date && l.time === u.time)
-                        return utcTxt;
-                    return utcTxt + " \u00B7 " + (l.date !== u.date ? l.date + " " : "") + l.time + " " + l.zone;
+                    const u = fmtParts(t, "UTC");
+                    return u.date + " " + u.time + " UTC";
                 }
                 const lastAddr = (t) => { const p = String(t || "").split(/\s*\/\s*/).filter(Boolean); return p.length ? p[p.length - 1] : ""; };
                 const whId = /^[A-Z]-\d+\s*·\s*/;

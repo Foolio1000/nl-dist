@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.209 · Dec 5, 2026
+
+**⛏️ Salvage Patrol**
+- The Patrol tab's Table view is now on by default, and while it's on, it hides the Launch Patrol bar (FL-695)
+
+**🐛 Fixes**
+- The Salvage Patrol dialog no longer shows empty Cargo, depletion and escort fields. The game now works these out a second or two after a fuel check, so the dialog waits for them to settle before reading (FL-696)
+- The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. Ore, silicates, hydrogen and alloys keep their own columns, and every other resource shares one Rare column, as on Pirates (FL-697)
+
 ## v0.5.208 · Dec 5, 2026
 
 **🚀 Fleet dialogs**
