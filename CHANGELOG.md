@@ -2,6 +2,16 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.232 · Dec 11, 2026
+
+**🔔 Badges**
+- The Energy badge now counts energy buildings as soon as you queue them, so a planet stops showing an energy shortfall once a Fusion Reactor or similar is in its queue (GL-585)
+
+**🚀 Fleet**
+- Genesis Active tables have a new Next column with the countdown to whatever is due next (arrival, attack, decision or strike), and the exact time on hover. Status now shows just the state, such as "Scouts on the way" or "Ready to attack" (FL-761)
+- Fleet > Reports now shows what a Genesis Core strike or Genesis base attack brought back in Gains (alloys, fragments and any artifact), taken from the Genesis run record (FL-762)
+- Genesis Reports dates now read in UTC only, for example "Dec 11, 20:48 UTC", with no local time (FL-658)
+
 ## v0.5.231 · Dec 11, 2026
 
 **🚀 Fleet**
@@ -153,21 +163,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - System links in tables share one helper: a plain click jumps in place, and Ctrl or middle click still opens a new tab (GL-513)
 - Moving to another page from our links goes through one shared helper (GL-511)
 - Fleet sends build their ship list in one shared place, and damaged ships are sent the same way everywhere (GL-512)
-
-## v0.5.211 · Dec 5, 2026
-
-**🛰 Fleet tabs**
-- What a feature adds to one Fleet tab now belongs to that tab. Switch tabs, leave the Fleet page, or let the game redraw the panel, and all of it is cleared: tables, timers, and an open inline dialog with its countdown. Nothing from Patrol shows up on Expeditions any more (GL-552, FL-699)
-
-**⛏️ Salvage Patrol**
-- The Table view is back, on by default, and while it's on it hides the Launch Patrol bar (FL-695)
-- Patrol Reports are one sortable table: where the haul came from, what was found, what was lost, and a total. Save and Delete still work, and turning Table view off brings back the game's cards (FL-698)
-
-**🧭 Expeditions**
-- Expedition Reports are one table too, with a column for each resource, artifacts, losses in red and any Command Vessel reward. Mark read, Save and Delete still work (FL-701)
-
-**🐛 Fixes**
-- The Salvage Patrol dialog no longer shows empty Cargo, depletion and escort fields. It waits a moment for the game's numbers to settle before reading them (FL-696)
-- The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. The four base resources keep their own columns and the rest share one Rare column, as on Pirates (FL-697)
-- The Patrol tab no longer keeps re-checking the game's form in a loop, which was the CPU and network load behind the v0.5.210 rollback (FL-700)
-- A mining belt the game says is gone stays hidden, even while the game still lists it and after Refresh (FL-702)

@@ -1,5 +1,23 @@
 # Release notes archive
 
+## v0.5.211 · Dec 5, 2026
+
+**🛰 Fleet tabs**
+- What a feature adds to one Fleet tab now belongs to that tab. Switch tabs, leave the Fleet page, or let the game redraw the panel, and all of it is cleared: tables, timers, and an open inline dialog with its countdown. Nothing from Patrol shows up on Expeditions any more (GL-552, FL-699)
+
+**⛏️ Salvage Patrol**
+- The Table view is back, on by default, and while it's on it hides the Launch Patrol bar (FL-695)
+- Patrol Reports are one sortable table: where the haul came from, what was found, what was lost, and a total. Save and Delete still work, and turning Table view off brings back the game's cards (FL-698)
+
+**🧭 Expeditions**
+- Expedition Reports are one table too, with a column for each resource, artifacts, losses in red and any Command Vessel reward. Mark read, Save and Delete still work (FL-701)
+
+**🐛 Fixes**
+- The Salvage Patrol dialog no longer shows empty Cargo, depletion and escort fields. It waits a moment for the game's numbers to settle before reading them (FL-696)
+- The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. The four base resources keep their own columns and the rest share one Rare column, as on Pirates (FL-697)
+- The Patrol tab no longer keeps re-checking the game's form in a loop, which was the CPU and network load behind the v0.5.210 rollback (FL-700)
+- A mining belt the game says is gone stays hidden, even while the game still lists it and after Refresh (FL-702)
+
 ## v0.5.210 · Dec 5, 2026
 
 **↩️ Rollback**
