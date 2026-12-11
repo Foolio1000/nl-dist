@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.207 · Dec 4, 2026
+
+**⛏️ Salvage Patrol**
+- Fleet > Patrol gets a "Table view" checkbox at the right end of the Patrol Capacity bar. With it ticked, Salvage shows your capacity as plain numbers, Active Patrols as a sortable table with a countdown and end time, and the Salvage Patrol dialog right on the page. Unticked, the page is the game's own. The choice is remembered for each server (FL-692)
+
 ## v0.5.206 · Dec 4, 2026
 
 **🐛 Fixes**

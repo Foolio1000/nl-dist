@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.228 · Dec 11, 2026
+
+**🔔 Badges**
+- When a Xenoarchaeology dig site is ready, a "Dig site ready: <moon>, fades <time>" line now adds to the Fleet badge and the Xenoarchaeology tab. It clears as soon as you dig or abandon the chain, or when the site fades (FL-747)
+
 ## v0.5.227 · Dec 10, 2026
 
 **🏗️ Buildings**
@@ -160,8 +165,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🚀 Fleet dialogs**
 - Every fleet dialog now shows the Fleet Slots strip right under its title, so you can see free slots before you launch. Dialogs that had a "Fleet slots" line in their summary lose it in favour of the strip. Salvage Patrol, which doesn't use a slot, shows none (FL-693)
-
-## v0.5.207 · Dec 4, 2026
-
-**⛏️ Salvage Patrol**
-- Fleet > Patrol gets a "Table view" checkbox at the right end of the Patrol Capacity bar. With it ticked, Salvage shows your capacity as plain numbers, Active Patrols as a sortable table with a countdown and end time, and the Salvage Patrol dialog right on the page. Unticked, the page is the game's own. The choice is remembered for each server (FL-692)

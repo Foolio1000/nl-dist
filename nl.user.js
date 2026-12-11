@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.227
+// @version      0.5.228
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.227", features: [] };
+    const NL = window.__nl2 = { version: "0.5.228", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -8838,6 +8838,7 @@ nxtSnap | 92_gl_task_data | retired
                     { re: /^\/api\/rogue-bases\/\d+\/(attack|abandon)$/, reads: () => ["/api/rogue-bases"] },
                     { re: /^\/api\/genesis-core\/(signals\/\d+\/dispatch|runs\/\d+\/[^/]+)$/, reads: () => ["/api/genesis-core"] },
                     { re: /^\/api\/xeno\/reports\/read$/, reads: () => ["/api/xeno"] },
+                    { re: /^\/api\/xeno\/(dig|chain\/abandon)$/, reads: () => ["/api/xeno"] },
                     { re: /^\/api\/fleet\/bounties\/\d+\/claim$/, reads: () => ["/api/fleet/bounties"] },
                     { re: /^\/api\/outposts\/\d+\/(?!relocate$).+$/, reads: () => ["/api/outposts"] },
                     { re: /^\/api\/fleet\/explore$/, reads: () => ["/api/fleet/wormhole-runs"] },
@@ -8988,6 +8989,7 @@ nxtSnap | 92_gl_task_data | retired
             { key: "genesis-core", menu: "Fleet", label: "Genesis Core: signal and decision window (FL-716)", re: /^Genesis Core:/ },
             { key: "genesis-reports", menu: "Fleet", label: "Genesis new reports (FL-530)", re: /^Genesis: \d+ new reports?$/, num: /(\d+)/ },
             { key: "genesis", menu: "Fleet", label: "Genesis bases (the game's tab badge)", re: /^Genesis:/, num: /(\d+)/ },
+            { key: "xeno-dig", menu: "Fleet", label: "Xenoarchaeology dig site ready (FL-747)", re: /^Dig site ready:/ },
             { key: "xeno", menu: "Fleet", label: "Xenoarchaeology unread (the game's tab badge)", re: /^Xenoarchaeology:/, num: /(\d+)/ },
             { key: "fleet-unread", menu: "Fleet", label: "Unread reports (Reports, Espionage, \u2026)", re: BSW_UNREAD, path: "/fleet", num: BSW_UNREAD },
             { key: "transfer", menu: "Fleet", label: "Transfer: Collect, Move out, Bring in, Supply hydrogen", re: /^(Storage|Collect|Move out|Bring in|Supply hydrogen):/ },
@@ -9126,6 +9128,7 @@ nxtSnap | 92_gl_task_data | retired
             { re: /^Patrol slot:/, rank: 5, go: FLEET_TAB(/^patrol/i), clear: { act: "/api/fleet/patrol" } },
             { re: /^Genesis Core:/, rank: 5, go: FLEET_TAB(/^genesis/i), clear: [{ rule: "/api/genesis-core/signals/1/dispatch" }, { write: "/api/genesis-core/signals/1/dispatch", file: "66_fl_badge_game.js" }, { write: "/api/genesis-core/runs/1/strike", file: "66_fl_badge_game.js" }] },
             { re: /^Genesis:/, rank: 5, go: FLEET_TAB(/^genesis/i), clear: [{ rule: "/api/rogue-bases/1/attack" }, { hook: "genesisUnreadChanged", file: "69_fl_genesis.js" }] },
+            { re: /^Dig site ready:/, rank: 5, go: FLEET_TAB(/^xeno/i), clear: [{ rule: "/api/xeno/dig" }, { write: "/api/xeno/dig", file: "66_fl_badge_game.js" }] },
             { re: /^Xenoarchaeology:/, rank: 6, go: FLEET_TAB(/^xeno/i), clear: { rule: "/api/xeno/reports/read" } },
             { re: /^Perks:/, rank: 5, go: () => ({ page: "/leadership", tab: /^perks?\b/i }), clear: { write: "/api/leadership/perks/x", file: "16_gl_core_badge.js" } },
             { re: /^Crew:/, rank: 5, go: () => ({ page: "/leadership", tab: /^crew\b/i }), clear: { write: "/api/leadership/crew/x", file: "16_gl_core_badge.js" } },
@@ -31199,6 +31202,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.flGenAtk = true;
         NL.flGenRep = true;
         NL.flGenCore = true;
+        NL.flXenoDig = true;
         const FL450_WAIT = 20000;
         NL.feature({
             id: "fl-badge-game",
@@ -31216,6 +31220,8 @@ nxtSnap | 92_gl_task_data | retired
                     const now = Date.now(), dl = (gen && gen.dl) || [], atk = (gen && gen.atk) || [], ids = (gen && gen.ids) || [];
                     const g = dl.filter((d, i) => (!d || d > now) && !(NL.flGenAtk && (atk[i] || onWay(ids[i])))).length;
                     const x = xeno && !inSummary() ? Math.max(0, +xeno.n || 0) : 0;
+                    const site = NL.flXenoDig && xeno && xeno.site && xeno.site.expires > now && !(xenoSent && now - xenoSent < 120000) ? xeno.site : null;
+                    const xd = site ? 1 : 0;
                     const nb = (NL.navBadges = NL.navBadges || {});
                     nb["/fleet"] = nb["/fleet"] || {};
                     nb["/fleet"].flGenesis = { n: g, tip: g ? "Genesis: " + g + (g === 1 ? " base" : " bases") : "" };
@@ -31236,17 +31242,18 @@ nxtSnap | 92_gl_task_data | retired
                     const cn = c || dw;
                     nb["/fleet"].flGenCore = { n: cn, tip: c ? "Genesis Core: signal, arrive by " + NL.clock(cLast) : dw ? "Genesis Core: your decision by " + NL.clock(cWin) : "" };
                     genTab(g, r, cn);
-                    xenoTab(xeno ? Math.max(0, +xeno.n || 0) : null);
+                    xenoTab(xeno ? (NL.badgeOn && !NL.badgeOn("xeno") ? 0 : Math.max(0, +xeno.n || 0)) + (xd && !(NL.badgeOn && !NL.badgeOn("xeno-dig")) ? 1 : 0) : null);
+                    nb["/fleet"].flXenoDig = { n: xd, tip: xd ? "Dig site ready: " + (site.name || "dig site") + ", fades " + NL.clock(site.expires) : "" };
                     nb["/fleet"].flGenRep = { n: r, tip: r ? "Genesis: " + r + (r === 1 ? " new report" : " new reports") : "" };
                     nb["/fleet"].flXeno = { n: x, tip: x ? "Xenoarchaeology: " + x + " unread" : "" };
-                    const key = g + "/" + r + "/" + x + "/" + c + "/" + dw;
+                    const key = g + "/" + r + "/" + x + "/" + c + "/" + dw + "/" + xd;
                     if (key !== last) {
                         last = key;
                         if (NL.navBadgeChanged)
                             NL.navBadgeChanged("/fleet");
                     }
                     clearTimeout(timer);
-                    const next = dl.concat(c ? [cLast] : [], dw ? [cWin] : []).filter((d) => d > now).sort((a, b) => a - b)[0];
+                    const next = dl.concat(c ? [cLast] : [], dw ? [cWin] : [], xd ? [site.expires] : []).filter((d) => d > now).sort((a, b) => a - b)[0];
                     if (next)
                         timer = setTimeout(paint, Math.min(next - now + 500, 2147483000));
                 }
@@ -31325,7 +31332,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (!tab)
                         return;
                     const game = [...tab.querySelectorAll(".unread-badge")].find((x) => !/\bnl2-/.test(x.className));
-                    ownBadge(tab, game, "data-nl2-xeno-hide", "nl2-fxeno-badge", NL.badgeOn && !NL.badgeOn("xeno") ? 0 : n);
+                    ownBadge(tab, game, "data-nl2-xeno-hide", "nl2-fxeno-badge", n);
                 }
                 NL.genesisUnreadChanged = () => paint();
                 NL.css("nl2-fgen", ".fleet-page .fleet-tab .unread-badge[data-nl2-gen-hide],.fleet-page .fleet-tab .unread-badge[data-nl2-xeno-hide]{display:none!important}");
@@ -31371,10 +31378,26 @@ nxtSnap | 92_gl_task_data | retired
                     return; coreActed = Date.now(); paint(); setTimeout(paint, 3500); });
                 NL.onWrite(/^\/api\/genesis-core\/signals\/\d+\/dispatch$/, (path, method) => { if (method && method !== "POST")
                     return; coreSent = Date.now(); paint(); setTimeout(paint, 3500); });
+                let xenoSent = 0;
+                function xenoSite(d) {
+                    const ch = d && d.chain, s = ch && ch.site;
+                    if (!s || s.moonId == null)
+                        return null;
+                    const need = +(d.config && d.config.siteClues) || 3;
+                    const n = +(ch.clueCount != null ? ch.clueCount : Array.isArray(ch.clues) ? ch.clues.length : ch.cluesFound) || 0;
+                    const exp = Date.parse(ch.expiresAt);
+                    if (n < need || !(exp > 0) || d.liveDig)
+                        return null;
+                    return { expires: exp, name: s.moonName || s.systemName || "" };
+                }
+                NL.onWrite(/^\/api\/xeno\/(dig|chain\/abandon)$/, (path, method) => { if (method && method !== "POST")
+                    return; xenoSent = Date.now(); paint(); setTimeout(paint, 3500); });
                 NL.onData(/^\/api\/xeno(\?|$)/, (p, d, at) => {
                     if (!d || !Array.isArray(d.reports))
                         return;
-                    xeno = { n: d.reports.filter((r) => r && !r.isRead).length, at: at || Date.now() };
+                    xeno = { n: d.reports.filter((r) => r && !r.isRead).length, at: at || Date.now(), site: xenoSite(d) };
+                    if (!xeno.site)
+                        xenoSent = 0;
                     st.set("xeno", xeno);
                     paint();
                 });
