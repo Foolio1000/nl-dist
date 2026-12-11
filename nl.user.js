@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.228
+// @version      0.5.229
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.228", features: [] };
+    const NL = window.__nl2 = { version: "0.5.229", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -26132,14 +26132,14 @@ nxtSnap | 92_gl_task_data | retired
                             cols: [
                                 { k: "x", l: "", w: 34, expand: true, sort: false },
                                 { k: "type", l: "Type", w: 120 },
+                                { k: "age", l: "Time", w: 170 },
                                 { k: "loc", l: "Location", w: 140 },
                                 { k: "colony", l: "Colony", w: 90, cell: (r) => (r.x.colony ? pvpPlaceLink(r.x.colony, { ownOnly: true }) : "\u2014") },
                                 { k: "res", l: "Result", w: 100, cell: (r) => (r.x.res ? NL.h("span", { class: "nl2-t-pill nl2-frp-st nl2-frp-" + r.x.resCls + " " + (resTone[r.x.resCls] || "") }, r.x.res) : "\u2014") },
-                                { k: "lost", l: "Lost", w: 75, cell: (r) => (r.x.lostN ? NL.h("span", { class: "nl2-t-bad" }, fmtN(r.x.lostN) + (r.x.lostN === 1 ? " ship" : " ships")) : "\u2014") },
                                 { k: "fleet", l: "Your fleet", w: "flex" },
-                                { k: "gain", l: "Gains", w: 190, cell: (r) => (r.x.gain.length ? NL.h("span", {}, ...resCell(r.x.gain)) : r.x.gainTxt || "\u2014") },
+                                { k: "lost", l: "Lost", w: 75, cell: (r) => (r.x.lostN ? NL.h("span", { class: "nl2-t-bad" }, fmtN(r.x.lostN) + (r.x.lostN === 1 ? " ship" : " ships")) : "\u2014") },
                                 { k: "rounds", l: "Rounds", w: 70 },
-                                { k: "age", l: "Time", w: 170 },
+                                { k: "gain", l: "Gains", w: 190, cell: (r) => (r.x.gain.length ? NL.h("span", {}, ...resCell(r.x.gain)) : r.x.gainTxt || "\u2014") },
                             ],
                             actions: { w: 80, list: [
                                     { k: "read", label: "Mark Read", show: (r) => !!(r.x.unread && btnOf(r.x, "read")), tip: () => "Mark this report read (the game's own button)", run: (r) => go(r.x, "read") },

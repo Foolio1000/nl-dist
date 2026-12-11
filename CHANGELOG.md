@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.229 · Dec 11, 2026
+
+**🚀 Fleet**
+- Fleet > Reports now lists its columns as Type, Time, Location, Colony, Result, Your fleet, Lost, Rounds, Gains, so the time sits next to the report type. The columns, widths, sorting and hovers are unchanged (FL-748)
+
 ## v0.5.228 · Dec 11, 2026
 
 **🔔 Badges**
@@ -160,8 +165,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **🐛 Fixes**
 - The Salvage Patrol dialog no longer shows empty Cargo, depletion and escort fields. The game now works these out a second or two after a fuel check, so the dialog waits for them to settle before reading (FL-696)
 - The Debris table no longer squeezes Total to nothing when a pile holds many rare resources. Ore, silicates, hydrogen and alloys keep their own columns, and every other resource shares one Rare column, as on Pirates (FL-697)
-
-## v0.5.208 · Dec 5, 2026
-
-**🚀 Fleet dialogs**
-- Every fleet dialog now shows the Fleet Slots strip right under its title, so you can see free slots before you launch. Dialogs that had a "Fleet slots" line in their summary lose it in favour of the strip. Salvage Patrol, which doesn't use a slot, shows none (FL-693)

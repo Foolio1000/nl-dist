@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.208 · Dec 5, 2026
+
+**🚀 Fleet dialogs**
+- Every fleet dialog now shows the Fleet Slots strip right under its title, so you can see free slots before you launch. Dialogs that had a "Fleet slots" line in their summary lose it in favour of the strip. Salvage Patrol, which doesn't use a slot, shows none (FL-693)
+
 ## v0.5.207 · Dec 4, 2026
 
 **⛏️ Salvage Patrol**
