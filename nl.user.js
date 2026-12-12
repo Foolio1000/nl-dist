@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.232
+// @version      0.5.233
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.232", features: [] };
+    const NL = window.__nl2 = { version: "0.5.233", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -23035,7 +23035,8 @@ nxtSnap | 92_gl_task_data | retired
                         e.q += num(s.quantity);
                         m.set(k, e);
                     } return [...m.values()].filter((e) => e.q > 0); };
-                const shipTxt = (arr) => arr.map((e) => fmtN(e.q) + " " + e.name).join(", ");
+                const LVRE = /^(.+?)\s*\(Leadership Vessel\)$/i, lvName = (n) => { const m = LVRE.exec(String(n || "")); return m ? m[1] : null; };
+                const shipTxt = (arr) => arr.map((e) => lvName(e.name) || fmtN(e.q) + " " + e.name).join(", ");
                 const pctTxt = (x) => (x == null ? "" : " " + (x > 0 && x < 0.005 ? "<1" : Math.round(x * 100)) + "%");
                 function shipsCell(lost, dmg, pl, pd) {
                     if (!lost.length && !dmg.length)
@@ -25838,17 +25839,21 @@ nxtSnap | 92_gl_task_data | retired
                         return [];
                     const arr = Array.isArray(x) ? x : typeof x === "object" ? Object.entries(x).map(([name, n]) => (typeof n === "object" && n ? { name, ...n } : { name, quantity: n })) : [];
                     return arr.map((s) => ({ k: (s && (s.key || s.shipKey)) || "", name: (s && (s.name || s.shipName || s.key || s.shipKey)) || "?", n: num(s && (field ? s[field] : s.quantity != null ? s.quantity : s.lost != null ? s.lost : s.count)) }))
-                        .filter((s) => s.n > 0);
+                        .filter((s) => s.n > 0).map(leaderName);
+                }
+                function leaderName(s) {
+                    const m = /^(.+?)\s*\(Leadership Vessel\)$/i.exec(String(s.name || ""));
+                    return m ? Object.assign({}, s, { name: m[1], leader: true, orig: s.name }) : s;
                 }
                 const isDef = (s) => { const t = String((s && (s.k || s.name)) || "") + " " + String((s && s.name) || ""); return /defen[cs]e|_system\b|warfare system|shield|turret|cannon|batter/i.test(t) && !/ship$|_ship\b/i.test(String(s.name || "")); };
                 const tiles = (items, cls, unit) => {
                     if (!items.length)
                         return "None";
                     const list = items.slice().sort((a, b) => b.n - a.n), tot = list.reduce((a, x) => a + x.n, 0);
-                    return NL.h("div", { class: "nl2-frp-tl" + (cls ? " " + cls : "") }, ...list.map((x) => NL.h("span", { class: "nl2-frp-it" }, x.name + " ", NL.h("b", null, (unit ? "\u00D7" : "") + fmtN(x.n)))), unit ? NL.h("span", { class: "nl2-frp-tot" }, fmtN(tot) + " " + (tot === 1 ? unit : unit + "s")) : null);
+                    return NL.h("div", { class: "nl2-frp-tl" + (cls ? " " + cls : "") }, ...list.map((x) => NL.h("span", { class: "nl2-frp-it" }, x.leader ? x.name : [x.name + " ", NL.h("b", null, (unit ? "\u00D7" : "") + fmtN(x.n))])), unit ? NL.h("span", { class: "nl2-frp-tot" }, fmtN(tot) + " " + (tot === 1 ? unit : unit + "s")) : null);
                 };
                 const resTiles = (l, cls) => (l.length ? tiles(l.map(([k, n]) => ({ name: RES[k], n: num(n) })), cls, null) : "");
-                const shipTxt = (a) => (a.length ? a.map((s) => s.name + " \u00D7" + fmtN(s.n)).join(", ") : "");
+                const shipTxt = (a) => (a.length ? a.map((s) => (s.leader ? s.name : s.name + " \u00D7" + fmtN(s.n))).join(", ") : "");
                 const RES = { ore: "Ore", silicates: "Silicates", hydrogen: "Hydrogen", alloys: "Alloys", cryo_ice: "Cryo Ice", plasma_core: "Plasma Core", bio_extract: "Bio Extract", quantum_dust: "Quantum Dust", dark_matter: "Dark Matter", antimatter: "Antimatter" };
                 const resList = (v) => { const o = pj(v, null); return o && typeof o === "object" && !Array.isArray(o) ? Object.entries(o).filter(([k, n]) => RES[k] && num(n) > 0) : []; };
                 const cargoCap = (r) => { const o = pj(r.resourcesDelivered, null); return num(o && typeof o === "object" ? o.miningCargoCapacity : 0) || num(r.miningCargoCapacityTotal); };
@@ -25892,12 +25897,12 @@ nxtSnap | 92_gl_task_data | retired
                 const genKind = (r) => {
                     if (!r)
                         return "";
+                    if (/^Genesis base/i.test(r.planetName || ""))
+                        return "base";
                     const ks = lossKeys(r);
                     if (ks.some((k) => /^genesis_core/.test(k)))
                         return "strike";
-                    if (ks.some((k) => /^genesis_heavy_drone/.test(k)))
-                        return "guard";
-                    return /^Genesis base/i.test(r.planetName || "") ? "base" : "";
+                    return ks.some((k) => /^genesis_heavy_drone/.test(k)) ? "guard" : "";
                 };
                 const GEN_SRC = { strike: "genesisCore", base: "rogueBases" };
                 function genRewardOf(r) {
@@ -26153,7 +26158,7 @@ nxtSnap | 92_gl_task_data | retired
                 let bfl = null, busy = 0;
                 const bflGet = () => bfl || (bfl = S.get("bfleet", {}) || {});
                 function keepFleet(r, o) {
-                    const a = ships(r.currentUserBattleSide === "defender" ? o.defenderFleet : o.attackerFleet).filter((y) => !isDef(y)).map((y) => [y.name, y.n]);
+                    const a = ships(r.currentUserBattleSide === "defender" ? o.defenderFleet : o.attackerFleet).filter((y) => !isDef(y)).map((y) => [y.orig || y.name, y.n]);
                     const m = bflGet();
                     m[r.id] = a;
                     const ks = Object.keys(m);
@@ -26161,7 +26166,7 @@ nxtSnap | 92_gl_task_data | retired
                         ks.slice(0, ks.length - 400).forEach((k) => delete m[k]);
                     S.set("bfleet", m);
                 }
-                function myFleetOf(x) { const a = x.r && bflGet()[x.r.id]; return Array.isArray(a) ? a.map(([name, n]) => ({ k: "", name, n: num(n) })) : []; }
+                function myFleetOf(x) { const a = x.r && bflGet()[x.r.id]; return Array.isArray(a) ? a.map(([name, n]) => leaderName({ k: "", name, n: num(n) })) : []; }
                 function readFleets(view) {
                     for (const x of view) {
                         if (busy >= 2 || dataPaused())
@@ -33667,7 +33672,14 @@ nxtSnap | 92_gl_task_data | retired
                         tab.insertBefore(box, tab.firstElementChild);
                     const tbl = opt("table", true) !== false, one = !!opt("one", false);
                     tab.toggleAttribute("data-nl2-fdb", tbl);
-                    const p = propsUp(tab, "debris") || {}, piles = p.debris || [];
+                    const p = propsUp(tab, "debris") || {}, gone = NL.pve && NL.pve.debGone ? NL.pve.debGone() : null;
+                    if (gone && gone.size) {
+                        const have = new Set((p.debris || []).map((o) => String(o && o.id)));
+                        for (const id of [...gone.keys()])
+                            if (!have.has(id))
+                                gone.delete(id);
+                    }
+                    const piles = (p.debris || []).filter((o) => !(o && gone && gone.has(String(o.id))));
                     const gameMs = (p.missions || []).filter((m) => m && m.missionType === "collect_debris"), seenIds = new Set(gameMs.map((m) => String(m.id)));
                     const ourMs = NL.debMissFill && NL.pve.missions ? (NL.pve.missions() || []).filter((m) => m && m.missionType === "collect_debris" && !seenIds.has(String(m.id))) : [];
                     const missions = gameMs.concat(ourMs);
@@ -33854,6 +33866,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl585 = true;
         NL.fl587 = true;
         NL.fl761 = true;
+        NL.fl768 = true;
         NL.fl705 = true;
         NL.fl568 = true;
         NL.feature({
@@ -34064,7 +34077,9 @@ nxtSnap | 92_gl_task_data | retired
                         m.set(String(r.id), r); return m; };
                 const fleetTxt = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.key !== LEADER && num(x.quantity != null ? x.quantity : x.destroyed) > 0)
                     .map((x) => fmtN(x.quantity != null ? x.quantity : x.destroyed) + " " + (x.name || cap1(x.key))).join(", ");
+                const LVRE = /^(.+?)\s*\(Leadership Vessel\)$/i, lvName = (n) => { const m = LVRE.exec(String(n || "")); return m ? m[1] : null; };
                 const lostOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x && num(x.destroyed != null ? x.destroyed : x.lost) > 0).map((x) => ({ name: x.name || cap1(x.key), n: num(x.destroyed != null ? x.destroyed : x.lost), leader: x.key === LEADER }));
+                const lostTxt = (l) => lvName(l.name) || (l.leader && /leader/i.test(l.name) ? "Leader" : fmtN(l.n) + " " + l.name);
                 const dmgOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.key !== LEADER && num(x.damaged) > 0).map((x) => ({ name: x.name || cap1(x.key), n: num(x.damaged) }));
                 const pc = (v) => (v * 100).toFixed(1) + "%";
                 function rssShare(L) {
@@ -34087,6 +34102,10 @@ nxtSnap | 92_gl_task_data | retired
                     const a = b.attack, s = b.scout;
                     if (a) {
                         const t = ts(a.arrivesAt), eng = String(a.status || "") === "in_combat" || b.status === "engaged";
+                        if (NL.fl768) {
+                            const way = t && t > Date.now() && String(a.status || "") !== "in_combat";
+                            return { text: way ? "Attack on the way" : "Engaged", t: way ? t : null, tip: "Attack arrives" };
+                        }
                         return { text: eng ? "Engaged" : "Attack on the way", t: t && t > Date.now() && !(NL.fl761 && eng) ? t : null, tip: "Attack arrives" };
                     }
                     if (s) {
@@ -34179,7 +34198,7 @@ nxtSnap | 92_gl_task_data | retired
                     const nLost = lost ? lost.filter((l) => !l.leader).reduce((a, l) => a + l.n, 0) : 0, nDmg = dmg ? dmg.reduce((a, l) => a + l.n, 0) : 0;
                     const rs = NL.fl587 && cl.list ? rssShare({ attackerFleet: fl, attackerLosses: cl.list }) : null;
                     return { key: x.key, kind: "core", r, t, cls: unread ? "nl2-t-row-unread" : "", rssTip: rs ? rs.tip : "", naTip: cl.missing ? cl.tip : "", link: () => { markRead(x.key); if (r.repId && !isGone(t))
-                            openBattle(tab, r.repId, t); }, date: t ? repDate(t) : "\u2014", res: win ? ["Victory", "nl2-t-ok"] : r.outcome === "defeat" ? ["Defeat", "nl2-t-bad"] : [cap1(r.outcome) || "\u2014", ""], resTip: why, sentAll, lostAll: lost && lost.length ? lost.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", dmgAll: dmg && dmg.length ? dmg.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", burnt: num(ov.alloys), vals: { type: "Genesis Core", sent: n ? fmtN(n) + " ships" : "\u2014", lead: r.commanderAttached == null ? "\u2014" : r.commanderAttached ? "Yes" : "No", lost: lost == null ? "\u2014" : nLost ? fmtN(nLost) + " ships" : "None", dmg: dmg == null ? "\u2014" : nDmg ? fmtN(nDmg) + " ships" : "None", rss: rs ? rs.txt : "\u2014", stored: rv(rw && rw.rolledAlloys), home: rv(del.alloys), burnt: rv(ov.alloys), frag: rv(del.fragments), art: del.artifactTier ? cap1(del.artifactTier) : "\u2014" }, sortVals: { date: t, rss: rs ? rs.lost : -1, sent: n, lost: nLost, dmg: nDmg, stored: num(rw && rw.rolledAlloys), home: num(del.alloys), burnt: num(ov.alloys), frag: num(del.fragments) }, sig: { res: "core" + r.outcome + why, sent: sentAll, lost: (lost ? String(nLost) : "\u2014" + cl.tip) + unread, dmg: dmg ? String(nDmg) : "\u2014" + cl.tip, rss: rs ? rs.tip : "\u2014" + cl.tip } };
+                            openBattle(tab, r.repId, t); }, date: t ? repDate(t) : "\u2014", res: win ? ["Victory", "nl2-t-ok"] : r.outcome === "defeat" ? ["Defeat", "nl2-t-bad"] : [cap1(r.outcome) || "\u2014", ""], resTip: why, sentAll, lostAll: lost && lost.length ? lost.map(lostTxt).join(", ") : "", dmgAll: dmg && dmg.length ? dmg.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", burnt: num(ov.alloys), vals: { type: "Genesis Core", sent: n ? fmtN(n) + " ships" : "\u2014", lead: r.commanderAttached == null ? "\u2014" : r.commanderAttached ? "Yes" : "No", lost: lost == null ? "\u2014" : nLost ? fmtN(nLost) + " ships" : "None", dmg: dmg == null ? "\u2014" : nDmg ? fmtN(nDmg) + " ships" : "None", rss: rs ? rs.txt : "\u2014", stored: rv(rw && rw.rolledAlloys), home: rv(del.alloys), burnt: rv(ov.alloys), frag: rv(del.fragments), art: del.artifactTier ? cap1(del.artifactTier) : "\u2014" }, sortVals: { date: t, rss: rs ? rs.lost : -1, sent: n, lost: nLost, dmg: nDmg, stored: num(rw && rw.rolledAlloys), home: num(del.alloys), burnt: num(ov.alloys), frag: num(del.fragments) }, sig: { res: "core" + r.outcome + why, sent: sentAll, lost: (lost ? String(nLost) : "\u2014" + cl.tip) + unread, dmg: dmg ? String(nDmg) : "\u2014" + cl.tip, rss: rs ? rs.tip : "\u2014" + cl.tip } };
                 }
                 const naCell = (x, k) => NL.h("span", { "data-nl2-na": k, [TIP]: x.naTip }, x.vals[k]);
                 function draw(box, tab) {
@@ -34252,7 +34271,7 @@ nxtSnap | 92_gl_task_data | retired
                         const unread = !!(un && !un.ids[x.key]);
                         const rs = NL.fl587 && L ? rssShare(L) : null;
                         return { key: x.key, kind: x.kind, r, t, cls: unread ? "nl2-t-row-unread" : "", rssTip: rs ? rs.tip : "", link: () => { markRead(x.key); if (x.kind === "attack" && !isGone(t))
-                                openBattle(tab, r.id, t); }, date: t ? repDate(t) : "\u2014", res: x.kind === "scout" ? (SCOUT[r.outcome] || [cap1(r.outcome) || "\u2014", ""]) : RESULT(r), sentAll: sent, lostAll: lost && lost.length ? lost.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", dmgAll: dmg && dmg.length ? dmg.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", burnt: r.overflowAlloys, vals: { type: type(r.tier, r.variant), sent: x.kind === "scout" ? "\u2014" : L ? fmtN(nSent) + " ships" : "\u2014", lead: lead == null ? "\u2014" : lead ? "Yes" : "No", lost: x.kind === "scout" ? "\u2014" : lost == null ? "\u2014" : nLost ? fmtN(nLost) + " ships" : "None", dmg: x.kind === "scout" ? "\u2014" : dmg == null ? "\u2014" : nDmg ? fmtN(nDmg) + " ships" : "None", rss: rs ? rs.txt : "\u2014", stored: x.kind === "attack" ? fmtN(r.stored) : "\u2014", home: x.kind === "attack" ? fmtN(del.alloys) : "\u2014", burnt: x.kind === "attack" ? fmtN(r.overflowAlloys) : "\u2014", frag: x.kind === "attack" ? fmtN(del.fragments) : "\u2014", art: x.kind === "attack" && del.artifactTier ? cap1(del.artifactTier) : "\u2014" }, sortVals: { date: t, rss: rs ? rs.lost : -1, sent: nSent, lost: nLost, dmg: nDmg, stored: num(r.stored), home: num(del.alloys), burnt: num(r.overflowAlloys), frag: num(del.fragments) }, sig: { res: x.kind + r.outcome, sent: sent, lost: String(nLost) + unread, dmg: String(nDmg), rss: rs ? rs.tip : "" } };
+                                openBattle(tab, r.id, t); }, date: t ? repDate(t) : "\u2014", res: x.kind === "scout" ? (SCOUT[r.outcome] || [cap1(r.outcome) || "\u2014", ""]) : RESULT(r), sentAll: sent, lostAll: lost && lost.length ? lost.map(lostTxt).join(", ") : "", dmgAll: dmg && dmg.length ? dmg.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", burnt: r.overflowAlloys, vals: { type: type(r.tier, r.variant), sent: x.kind === "scout" ? "\u2014" : L ? fmtN(nSent) + " ships" : "\u2014", lead: lead == null ? "\u2014" : lead ? "Yes" : "No", lost: x.kind === "scout" ? "\u2014" : lost == null ? "\u2014" : nLost ? fmtN(nLost) + " ships" : "None", dmg: x.kind === "scout" ? "\u2014" : dmg == null ? "\u2014" : nDmg ? fmtN(nDmg) + " ships" : "None", rss: rs ? rs.txt : "\u2014", stored: x.kind === "attack" ? fmtN(r.stored) : "\u2014", home: x.kind === "attack" ? fmtN(del.alloys) : "\u2014", burnt: x.kind === "attack" ? fmtN(r.overflowAlloys) : "\u2014", frag: x.kind === "attack" ? fmtN(del.fragments) : "\u2014", art: x.kind === "attack" && del.artifactTier ? cap1(del.artifactTier) : "\u2014" }, sortVals: { date: t, rss: rs ? rs.lost : -1, sent: nSent, lost: nLost, dmg: nDmg, stored: num(r.stored), home: num(del.alloys), burnt: num(r.overflowAlloys), frag: num(del.fragments) }, sig: { res: x.kind + r.outcome, sent: sent, lost: String(nLost) + unread, dmg: String(nDmg), rss: rs ? rs.tip : "" } };
                     });
                     box._tr.update([{ id: "reports", label: "Reports", tone: "sky", count: rRows.length, rows: rRows }]);
                 }
@@ -34730,6 +34749,7 @@ nxtSnap | 92_gl_task_data | retired
                     return NL.h("td", { class: "nl2-pbr-rare" + (cls ? " " + cls : ""), [TIP]: list.map((x) => x.name + " " + fmtN(x.n)).join("\n") }, ...show.map((x) => NL.h("span", { class: "nl2-pbr-ri" }, RARE[x.k] ? NL.h("img", { class: "game-resource-icon", src: "/images/resources/" + x.k + ".webp", alt: "" }) : x.name + " ", fmtN(x.n))), more ? NL.h("span", { class: "nl2-pbr-dim" }, "+" + more) : null);
                 };
                 const OUT = { attacker_won: ["Victory", "nl2-pbr-won"], defender_won: ["Defeat", "nl2-pbr-lost"] };
+                const LVRE = /^(.+?)\s*\(Leadership Vessel\)$/i, lvName = (n) => { const m = LVRE.exec(String(n || "")); return m ? m[1] : null; };
                 const lossOf = (r) => (Array.isArray(r.attackerLosses) ? r.attackerLosses : []).map((x) => ({ n: num(x.lost != null ? x.lost : x.quantity), name: x.name || String(x.key || "").replace(/_/g, " ") })).filter((x) => x.n > 0);
                 const campOf = (r, camps) => {
                     const id = r.campId != null ? Number(r.campId) : null;
@@ -34751,7 +34771,7 @@ nxtSnap | 92_gl_task_data | retired
                         const saveB = c.querySelector(".report-save-btn"), delB = c.querySelector(".report-delete-btn");
                         const out = OUT[r.outcome] || [txt(c.querySelector(".expedition-event")) || "Draw", "nl2-pbr-draw"];
                         const saved = !!saveB && ((saveB.className.replace("report-save-btn", "").trim() !== "") || saveB.getAttribute("aria-pressed") === "true" || (!!r.isSaved && !saveB.dataset.nl2Toggled));
-                        return { c, i, id: r.id, unread: c.classList.contains("unread"), out, quest, camp: quest || camp.name || (r.campId != null ? "Camp #" + r.campId : "Pirate camp"), tier: NL.pirTier(cap1(camp.tier)), sys: camp.systemName || "", sysId: camp.systemId, zone: camp.securityZone || "", loot: r.loot || {}, lost: loss.reduce((a, x) => a + x.n, 0), lossTip: loss.map((x) => x.n + "x " + x.name).join(", "), t, saveB, delB, saved };
+                        return { c, i, id: r.id, unread: c.classList.contains("unread"), out, quest, camp: quest || camp.name || (r.campId != null ? "Camp #" + r.campId : "Pirate camp"), tier: NL.pirTier(cap1(camp.tier)), sys: camp.systemName || "", sysId: camp.systemId, zone: camp.securityZone || "", loot: r.loot || {}, lost: loss.reduce((a, x) => a + x.n, 0), lossTip: loss.map((x) => lvName(x.name) || x.n + "x " + x.name).join(", "), t, saveB, delB, saved };
                     });
                     let box = tab.querySelector(":scope > .nl2-pbr");
                     const anchor = head || list;
@@ -46662,6 +46682,7 @@ nxtSnap | 92_gl_task_data | retired
                     paint();
                     return false;
                 }
+                const debGone = new Map();
                 async function checkGone(live) {
                     if (!live || !OPEN_LOAD[live[0]])
                         return false;
@@ -46673,6 +46694,11 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     if (itemOpen(live[0], live[1]))
                         return false;
+                    if (live[0] === "deb") {
+                        debGone.set(String(live[1]), Date.now());
+                        if (NL._kick)
+                            NL._kick();
+                    }
                     toast("That " + OPEN_NAME[live[0]] + " has expired or was taken, so its row was removed.", true);
                     paint();
                     return true;
@@ -47959,11 +47985,13 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const logged = new Set(pvLogRead(GEN_LOG_KEY).map((r) => String(r.id)));
                     for (const r of Array.isArray(data.reports) ? data.reports : []) {
-                        if (!r || r.id == null || logged.has(String(r.id)) || w.attacks[r.id])
+                        if (!r || r.id == null || logged.has(String(r.id)))
                             continue;
-                        if (now - (tsOf(r.createdAt) || now) > GEN_DAY)
+                        const age = now - (tsOf(r.createdAt) || now);
+                        if (age > GEN_DAY)
                             continue;
-                        w.attacks[r.id] = { ...genFlat(r), seen: now };
+                        if (!w.attacks[r.id])
+                            w.attacks[r.id] = { ...genFlat(r), seen: now };
                         if (!w.battles[r.id] && !w.tried[r.id] && !genTimers.has(String(r.id))) {
                             genTimers.set(String(r.id), setTimeout(() => {
                                 const w2 = genWork();
@@ -47972,7 +48000,7 @@ nxtSnap | 92_gl_task_data | retired
                                 w2.tried[r.id] = Date.now();
                                 genSave(w2);
                                 paced(() => getJson("/api/fleet/reports/" + r.id)).catch(() => { });
-                            }, NL.__genWait != null ? NL.__genWait : 120000));
+                            }, age >= 120000 ? 0 : NL.__genWait != null ? NL.__genWait : 120000));
                         }
                     }
                     genTry(w);
@@ -52143,6 +52171,7 @@ nxtSnap | 92_gl_task_data | retired
                         return [];
                     } },
                     bands: () => [NEAR_GREEN(), NEAR_YELLOW()],
+                    debGone: () => debGone,
                     debrisBusy: () => {
                         try {
                             const now = Date.now(), ids = new Set();
@@ -55832,7 +55861,7 @@ nxtSnap | 92_gl_task_data | retired
             }
             const idOf = (c, saveB) => { const v = saveB ? propUp(saveB, "reportId", 4) : null; if (v != null)
                 return String(v); const f = fiber(c); return f && f.key != null ? String(f.key) : null; };
-            const lossesOf = (c) => { const t = txt(c.querySelector(".expedition-losses")).replace(/^Losses:\s*/i, ""); return t ? t.split(/,\s*/).map((s) => s.replace(/^(\d[\d,]*)x\s*/, "$1 ")).filter(Boolean) : []; };
+            const lossesOf = (c) => { const t = txt(c.querySelector(".expedition-losses")).replace(/^Losses:\s*/i, ""); return t ? t.split(/,\s*/).map((s) => s.replace(/^(\d[\d,]*)x\s*/, "$1 ").replace(/^\d[\d,]*\s+(.+?)\s*\(Leadership Vessel\)$/i, "$1")).filter(Boolean) : []; };
             const rewardsOf = (c, r) => {
                 const items = [...c.querySelectorAll(".leadership-reward-item")];
                 if (items.length)
@@ -55934,7 +55963,9 @@ nxtSnap | 92_gl_task_data | retired
                         const mm = /^([\d,]+)\s+(.*)$/.exec(l);
                         if (mm)
                             m.set(mm[2], (m.get(mm[2]) || 0) + num(mm[1].replace(/,/g, "")));
-                    } return [...m].map(([k, n]) => fmt(n) + " " + k); })();
+                        else
+                            m.set(l, null);
+                    } return [...m].map(([k, n]) => (n == null ? k : fmt(n) + " " + k)); })();
                 const tot = shown.length > 1 ? { label: "Total", vals: Object.assign({}, Object.fromEntries(base.map((k) => ["l." + k, fmt(shown.reduce((s2, x) => s2 + ((x.loot.find((y) => y.k === k) || {}).n || 0), 0))])), anyRare ? { rare: rareCell(sumMaps(shown.map(rareOf))) } : {}, { art: artTxt(shown.reduce((s2, x) => s2 + x.art, 0)), lost: lostSum.length ? NL.h("span", { class: "nl2-t-bad" }, lostSum.join(", ")) : "" }) } : null;
                 box._t.update([{ id: "xrep", label: "Expedition Reports (" + shown.length + ")", rows: shown.slice().sort((a, b) => (b.t || 0) - (a.t || 0) || a.i - b.i).map((x) => {
                             const lv = (k) => (x.loot.find((y) => y.k === k) || {}).n || 0;
@@ -56043,7 +56074,8 @@ nxtSnap | 92_gl_task_data | retired
             const findTone = (f, n) => (n > 0 && f === 0 ? "nl2-t-bad" : n > 0 && f * 2 < n ? "nl2-t-warn" : "");
             const toned = (cls, t) => (cls ? NL.h("span", { class: cls }, t) : t);
             const outWord = (o) => (o === "attacker_won" ? "won" : o === "defender_won" ? "lost" : o === "draw" ? "draw" : words(o).toLowerCase());
-            const shipsTxt = (l) => (Array.isArray(l) ? l : []).filter((x) => num(x.quantity) > 0).map((x) => NL.fmt(num(x.quantity)) + " " + (x.name || words(x.key))).join(", ");
+            const LVRE = /^(.+?)\s*\(Leadership Vessel\)$/i, lvName = (n) => { const m = LVRE.exec(String(n || "")); return m ? m[1] : null; };
+            const shipsTxt = (l) => (Array.isArray(l) ? l : []).filter((x) => num(x.quantity) > 0).map((x) => lvName(x.name) || NL.fmt(num(x.quantity)) + " " + (x.name || words(x.key))).join(", ");
             function reportMap(list) {
                 const c = NL.data && NL.data.get ? NL.data.get("patrolReports") : null;
                 const arr = (c && c.data && Array.isArray(c.data.reports) && c.data.reports) || propUp(list, "reports", 8) || [];

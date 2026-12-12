@@ -1,5 +1,23 @@
 # Release notes archive
 
+## v0.5.212 · Dec 5, 2026
+
+**📊 Tables**
+- The Command Center's Buildings, Research and Fleet sections now use the standard table, with section headings, planet headers and a grand Total. The Fleet section also shows Shipyard queues by ship class (EM-039)
+- The Overview's Fire Sale dialog uses the standard table too, with the usual buttons column (OV-023)
+
+**⛏️ Salvage Patrol**
+- Patrol Reports are narrower: one Patrol column, no Hacker or Haul lost columns, and small bookmark and delete buttons. Bad outcomes show in red and Thinned in gold (FL-703)
+- The Salvage Patrol dialog colours its Cargo, System Depletion and Escort Rating readouts green, gold or red, so a weak patrol stands out (FL-704)
+
+**🐛 Fixes**
+- The Expedition slot badge no longer shows a slot open right after you launch into your last one (GL-553)
+
+**🧩 Other**
+- System links in tables share one helper: a plain click jumps in place, and Ctrl or middle click still opens a new tab (GL-513)
+- Moving to another page from our links goes through one shared helper (GL-511)
+- Fleet sends build their ship list in one shared place, and damaged ships are sent the same way everywhere (GL-512)
+
 ## v0.5.211 · Dec 5, 2026
 
 **🛰 Fleet tabs**
