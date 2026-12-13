@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.213 · Dec 6, 2026
+
+**🧬 Genesis**
+- Fleet > Genesis Active now opens with a Genesis Core row: a purple Core pill, how strong the signal is and the game's own "Arrive by" time, with a Core card button that scrolls to the game's card. Base rows get a teal pill, so the Core stands out at a glance (FL-705)
+
 ## v0.5.212 · Dec 5, 2026
 
 **📊 Tables**

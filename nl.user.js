@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.233
+// @version      0.5.234
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.233", features: [] };
+    const NL = window.__nl2 = { version: "0.5.234", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -19947,6 +19947,11 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-arts-det{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:6px 4px}",
                     ".nl2-arts-det .nl2-arts-desc{flex:1 1 100%;color:var(--nl2-dim,#8a96a6)}",
                     ".nl2-arts-det input[type=\"number\"]{width:56px;height:24px;box-sizing:border-box}",
+                    ".nl2-arts-det .nl2-arts-kv{flex:1 1 100%;display:grid;grid-template-columns:96px 1fr;row-gap:6px;align-items:center}",
+                    ".nl2-arts-det .nl2-arts-kv .nl2-arts-k{color:var(--nl2-head,#8fb3d9);font-weight:600}",
+                    ".nl2-arts-det .nl2-arts-short{color:var(--nl2-amber,#fbbf24);font-weight:700}",
+                    "table.nl2-t-tbl tr.nl2-t-det .nl2-arts-det button.nl2-arts-b.info{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}",
+                    "table.nl2-t-tbl tr.nl2-t-det .nl2-arts-det button.nl2-arts-b:disabled{opacity:1;cursor:not-allowed;border-color:rgba(148,163,184,.35);background:rgba(148,163,184,.08);color:var(--nl2-dim,#8aa3c0)}",
                     ".nl2-arts-b,.nl2-arts-c{height:26px;box-sizing:border-box;padding:0 10px;border-radius:6px;font:600 13px Rajdhani,\"Exo 2\",sans-serif;cursor:pointer;white-space:nowrap}",
                     ".nl2-arts-b{border:1px solid rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}",
                     ".nl2-arts-b.ok{border-color:rgba(74,222,128,.55);background:rgba(74,222,128,.12);color:var(--nl2-ok,#4ade80)}",
@@ -20055,23 +20060,72 @@ nxtSnap | 92_gl_task_data | retired
                     NL._kick();
                 }
                 const BTN = (cls, label, run) => H("button", { type: "button", class: "nl2-arts-b" + (cls ? " " + cls : ""), onclick: (e) => { e.stopPropagation(); run(); } }, label);
+                const CW = { activationCostOre: "Ore", activationCostSilicates: "Silicates", activationCostHydrogen: "Hydrogen", activationCostAlloys: "Alloys", activationCostEnergy: "Energy" };
+                const fullN = (n) => Math.round(n).toLocaleString("en-US");
+                function costLine(card, det) {
+                    if (!det.querySelector(".artifact-costs"))
+                        return "";
+                    const c = cardInfo(card), def = ((copiesOf(c, planets())[0] || arts.find((a) => sameDef(a, c)) || {}).definition) || {};
+                    const fromDef = Object.keys(CW).filter((k) => +def[k] > 0).map((k) => CW[k] + " " + fullN(+def[k]));
+                    return (fromDef.length ? fromDef : [...det.querySelectorAll(".artifact-costs .cost-item")].map((x) => txt(x).replace(/\s*:\s*/, " "))).join(" \u00B7 ");
+                }
+                function transcendLine(det) {
+                    const sec = det.querySelector(".artifact-transcend-section");
+                    if (!sec)
+                        return null;
+                    const need = /(\d[\d,]*)\s*fragments?/i.exec(txt(sec.querySelector(".transcend-cost"))), have = /(\d[\d,]*)/.exec(txt(sec.querySelector(".fragment-balance")));
+                    const n = (m) => (m ? +m[1].replace(/,/g, "") : null), out = H("span");
+                    if (need) {
+                        out.append(fullN(n(need)) + " fragments");
+                        if (have)
+                            out.append(" ", H("span", n(have) < n(need) ? { class: "nl2-arts-short" } : null, "(you have " + fullN(n(have)) + ")"));
+                    }
+                    for (const p of sec.querySelectorAll(".transcend-part")) {
+                        const miss = p.classList.contains("missing"), name = txt(p).replace(/[✓✔×✗]\s*$/, "").trim();
+                        if (out.childNodes.length)
+                            out.append(" \u00B7 ");
+                        out.append(H("span", miss ? { class: "nl2-arts-short" } : null, name + (miss ? " \u2717" : " \u2713")));
+                    }
+                    return out.childNodes.length ? out : null;
+                }
+                const btnCls = (b) => (b.classList.contains("activate-btn") || b.classList.contains("study-btn") ? "ok nl2-t-b-ok" : b.classList.contains("artifact-discard-btn") ? "bad nl2-t-b-bad"
+                    : b.classList.contains("transcend-btn") ? "nl2-t-b-purple" : "info");
+                const btnRank = (b) => (b.classList.contains("activate-btn") ? 0 : b.classList.contains("transcend-btn") ? 9 : b.classList.contains("artifact-discard-btn") ? 2 : 1);
                 function detailOf(key) {
                     const card = cardFor(key), unid = !!card && (card.classList.contains("unidentified") || card.classList.contains("studying"));
                     const det = card && (unid ? card.querySelector(".artifact-card-content") || card : card.querySelector(".artifact-details"));
                     if (!det)
                         return H("div", { class: "nl2-arts-det" }, H("span", { class: "nl2-arts-desc" }, "Opening\u2026"));
-                    const desc = unid ? txt(card.querySelector(".artifact-description, .artifact-timer")) : [...det.childNodes].map((n) => (n.nodeType === 3 ? n.nodeValue : n.matches && !n.matches("button") && !n.querySelector("button, input") ? n.textContent : "")).join(" ").replace(/\s+/g, " ").trim();
-                    const out = H("div", { class: "nl2-arts-det" }, H("span", { class: "nl2-arts-desc" }, desc));
-                    const q = card.querySelector(".inventory-mark-quantity input[type=\"number\"]");
-                    if (q) {
-                        const box = H("input", { type: "number", min: q.min || "0", max: q.max || "", value: q.value, onchange: () => { const g = (cardFor(key) || card).querySelector(".inventory-mark-quantity input[type=\"number\"]"); if (g)
-                                NL.setInput(g, box.value); } });
-                        out.append(H("label", null, "For recycling ", box, " / " + (q.max || "")));
+                    const out = H("div", { class: "nl2-arts-det" });
+                    if (unid)
+                        out.append(H("span", { class: "nl2-arts-desc" }, txt(card.querySelector(".artifact-description, .artifact-timer"))));
+                    else {
+                        const kv = H("div", { class: "nl2-arts-kv" }), cost = costLine(card, det), tr = transcendLine(det);
+                        if (cost)
+                            kv.append(H("span", { class: "nl2-arts-k" }, "Cost"), H("span", null, cost));
+                        if (tr)
+                            kv.append(H("span", { class: "nl2-arts-k" }, "Transcend"), tr);
+                        if (kv.childNodes.length)
+                            out.append(kv);
                     }
-                    for (const b of det.querySelectorAll("button")) {
-                        const label = txt(b), cls = b.classList.contains("activate-btn") || b.classList.contains("study-btn") ? "ok nl2-t-b-ok" : b.classList.contains("artifact-discard-btn") ? "bad nl2-t-b-bad" : "";
-                        out.append(BTN(cls, label, () => { const c2 = cardFor(key), g = c2 && [...c2.querySelectorAll(".artifact-details button")].find((x) => txt(x) === label) || (c2 && [...c2.querySelectorAll("button")].find((x) => txt(x) === label)); if (g && !g.disabled)
-                            g.click(); setTimeout(() => { sig = ""; NL._kick(); }, 400); }));
+                    const q = card.querySelector(".inventory-mark-quantity input[type=\"number\"], .inventory-mark-quantity input");
+                    if (q) {
+                        const box = H("input", { type: "number", min: q.min || "0", max: q.max || "", value: q.value, onchange: () => { const g = (cardFor(key) || card).querySelector(".inventory-mark-quantity input"); if (g)
+                                NL.setInput(g, box.value); } });
+                        const mx = q.max || (/\/\s*(\d+)/.exec(txt(card.querySelector(".inventory-mark-quantity"))) || [])[1] || "";
+                        out.append(H("label", null, "For recycling ", box, " / " + mx));
+                    }
+                    for (const b of [...det.querySelectorAll("button")].sort((x, y) => btnRank(x) - btnRank(y))) {
+                        const label = txt(b);
+                        const ours = BTN(btnCls(b), label, () => { const c2 = cardFor(key), g = c2 && [...c2.querySelectorAll(".artifact-details button")].find((x) => txt(x) === label) || (c2 && [...c2.querySelectorAll("button")].find((x) => txt(x) === label)); if (g && !g.disabled)
+                            g.click(); setTimeout(() => { sig = ""; NL._kick(); }, 400); });
+                        if (b.disabled) {
+                            ours.disabled = true;
+                            const w = txt(det.querySelector(".transcend-warning"));
+                            if (w && b.classList.contains("transcend-btn"))
+                                NL.tip(ours, w);
+                        }
+                        out.append(ours);
                     }
                     return out;
                 }
