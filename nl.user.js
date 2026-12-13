@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.237
+// @version      0.5.238
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.237", features: [] };
+    const NL = window.__nl2 = { version: "0.5.238", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -33932,6 +33932,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl768 = true;
         NL.fl769 = true;
         NL.fl707 = true;
+        NL.fl771 = true;
         NL.fl708 = true;
         NL.fl705 = true;
         NL.fl568 = true;
@@ -34161,6 +34162,10 @@ nxtSnap | 92_gl_task_data | retired
                         return null;
                     return { lost: lost / tot, dmg: dmg / tot, txt: pc(lost / tot) + " / " + pc(dmg / tot), tip: "Lost " + pc(lost / tot) + " and damaged " + pc(dmg / tot) + " of the total fleet RSS (all ships sent, leader left out)" };
                 }
+                const rssCls = (v) => { const p = Math.round(v * 1000) / 10; return p >= 5 ? "nl2-t-bad" : p >= 2.5 ? "nl2-t-warn" : ""; };
+                NL.genRssCls = rssCls;
+                const rssCell = (rs) => (NL.fl771 && rs && rs.lost != null ? [rs.lost, rs.dmg].reduce((a, v, i) => { const c = rssCls(v); if (i)
+                    a.push(" / "); a.push(c ? NL.h("span", { class: c }, pc(v)) : pc(v)); return a; }, []) : null);
                 const RESULT = (r) => (r.retreated ? ["Retreat", "nl2-t-warn"] : r.victory ? ["Victory", "nl2-t-ok"] : r.outcome === "draw" ? ["Draw", "nl2-t-warn"] : ["Defeat", "nl2-t-bad"]);
                 const SCOUT = { success: ["Scouted", "nl2-t-ok"], detected: ["Scouts detected", "nl2-t-bad"], gone: ["Base gone", "nl2-t-dim"] };
                 const garTxt = (b) => (b.garrisonRevealed && Array.isArray(b.garrison) && b.garrison.length ? b.garrison.filter((g) => g && num(g.quantity) > 0).map((g) => fmtN(g.quantity) + " " + unit(g.key)).join(", ") : "");
@@ -34293,7 +34298,7 @@ nxtSnap | 92_gl_task_data | retired
                     const cl = coreLosses(r), lost = cl.list ? lostOf(cl.list) : null, dmg = cl.list ? dmgOf(cl.list) : null;
                     const nLost = lost ? lost.filter((l) => !l.leader).reduce((a, l) => a + l.n, 0) : 0, nDmg = dmg ? dmg.reduce((a, l) => a + l.n, 0) : 0;
                     const rs = NL.fl587 && cl.list ? rssShare({ attackerFleet: fl, attackerLosses: cl.list }) : null;
-                    return { key: x.key, kind: "core", r, t, cls: unread ? "nl2-t-row-unread" : "", rssTip: rs ? rs.tip : "", naTip: cl.missing ? cl.tip : "", link: () => { markRead(x.key); if (r.repId && !isGone(t))
+                    return { key: x.key, kind: "core", r, t, cls: unread ? "nl2-t-row-unread" : "", rssTip: rs ? rs.tip : "", rssV: rs, naTip: cl.missing ? cl.tip : "", link: () => { markRead(x.key); if (r.repId && !isGone(t))
                             openBattle(tab, r.repId, t); }, date: t ? repDate(t) : "\u2014", res: win ? ["Victory", "nl2-t-ok"] : r.outcome === "defeat" ? ["Defeat", "nl2-t-bad"] : [cap1(r.outcome) || "\u2014", ""], resTip: why, sentAll, lostAll: lost && lost.length ? lost.map(lostTxt).join(", ") : "", dmgAll: dmg && dmg.length ? dmg.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", burnt: num(ov.alloys), vals: { type: "Genesis Core", sent: n ? fmtN(n) + " ships" : "\u2014", lead: r.commanderAttached == null ? "\u2014" : r.commanderAttached ? "Yes" : "No", lost: lost == null ? "\u2014" : nLost ? fmtN(nLost) + " ships" : "None", dmg: dmg == null ? "\u2014" : nDmg ? fmtN(nDmg) + " ships" : "None", rss: rs ? rs.txt : "\u2014", stored: rv(rw && rw.rolledAlloys), home: rv(del.alloys), burnt: rv(ov.alloys), frag: rv(del.fragments), art: del.artifactTier ? cap1(del.artifactTier) : "\u2014" }, sortVals: { date: t, rss: rs ? rs.lost : -1, sent: n, lost: nLost, dmg: nDmg, stored: num(rw && rw.rolledAlloys), home: num(del.alloys), burnt: num(ov.alloys), frag: num(del.fragments) }, sig: { res: "core" + r.outcome + why, sent: sentAll, lost: (lost ? String(nLost) : "\u2014" + cl.tip) + unread, dmg: dmg ? String(nDmg) : "\u2014" + cl.tip, rss: rs ? rs.tip : "\u2014" + cl.tip } };
                 }
                 const naCell = (x, k) => NL.h("span", { "data-nl2-na": k, [TIP]: x.naTip }, x.vals[k]);
@@ -34331,7 +34336,7 @@ nxtSnap | 92_gl_task_data | retired
                                 { k: "lead", l: "Leader", w: 80 },
                                 { k: "lost", l: "Lost", w: 120, cell: (x) => (x.lostAll ? NL.h("span", { class: "nl2-t-bad", [TIP]: x.lostAll }, x.vals.lost) : x.naTip ? naCell(x, "lost") : x.vals.lost) },
                                 { k: "dmg", l: "Damaged", w: 120, cell: (x) => (x.dmgAll ? NL.h("span", { class: "nl2-t-warn", [TIP]: x.dmgAll }, x.vals.dmg) : x.naTip ? naCell(x, "dmg") : x.vals.dmg) },
-                                ...(NL.fl587 ? [{ k: "rss", l: "RSS lost / dmg", w: 130, tip: "Share of the total fleet RSS (every ship sent, leader left out) that was lost / damaged", cell: (x) => (x.rssTip ? NL.h("span", { [TIP]: x.rssTip }, x.vals.rss) : x.naTip ? naCell(x, "rss") : x.vals.rss) }] : []),
+                                ...(NL.fl587 ? [{ k: "rss", l: "RSS lost / dmg", w: 130, tip: "Share of the total fleet RSS (every ship sent, leader left out) that was lost / damaged", cell: (x) => (x.rssTip ? NL.h("span", { [TIP]: x.rssTip }, rssCell(x.rssV) || x.vals.rss) : x.naTip ? naCell(x, "rss") : x.vals.rss) }] : []),
                                 { k: "stored", l: "Stores", w: 100 },
                                 { k: "home", l: "Carried home", w: 110 },
                                 { k: "burnt", l: "Burnt", w: 90, cell: (x) => (num(x.burnt) > 0 ? NL.h("span", { class: "nl2-t-bad", [TIP]: "Alloys burnt: no hold left for them" }, x.vals.burnt) : x.vals.burnt) },
@@ -34366,7 +34371,7 @@ nxtSnap | 92_gl_task_data | retired
                         const dmg = L ? dmgOf(L.attackerLosses) : null, nDmg = dmg ? dmg.reduce((a, l) => a + l.n, 0) : 0;
                         const unread = !!(un && !un.ids[x.key]);
                         const rs = NL.fl587 && L ? rssShare(L) : null;
-                        return { key: x.key, kind: x.kind, r, t, cls: unread ? "nl2-t-row-unread" : "", rssTip: rs ? rs.tip : "", link: () => { markRead(x.key); if (x.kind === "attack" && !isGone(t))
+                        return { key: x.key, kind: x.kind, r, t, cls: unread ? "nl2-t-row-unread" : "", rssTip: rs ? rs.tip : "", rssV: rs, link: () => { markRead(x.key); if (x.kind === "attack" && !isGone(t))
                                 openBattle(tab, r.id, t); }, date: t ? repDate(t) : "\u2014", res: x.kind === "scout" ? (SCOUT[r.outcome] || [cap1(r.outcome) || "\u2014", ""]) : RESULT(r), sentAll: sent, lostAll: lost && lost.length ? lost.map(lostTxt).join(", ") : "", dmgAll: dmg && dmg.length ? dmg.map((l) => fmtN(l.n) + " " + l.name).join(", ") : "", burnt: r.overflowAlloys, vals: { type: type(r.tier, r.variant), sent: x.kind === "scout" ? "\u2014" : L ? fmtN(nSent) + " ships" : "\u2014", lead: lead == null ? "\u2014" : lead ? "Yes" : "No", lost: x.kind === "scout" ? "\u2014" : lost == null ? "\u2014" : nLost ? fmtN(nLost) + " ships" : "None", dmg: x.kind === "scout" ? "\u2014" : dmg == null ? "\u2014" : nDmg ? fmtN(nDmg) + " ships" : "None", rss: rs ? rs.txt : "\u2014", stored: x.kind === "attack" ? fmtN(r.stored) : "\u2014", home: x.kind === "attack" ? fmtN(del.alloys) : "\u2014", burnt: x.kind === "attack" ? fmtN(r.overflowAlloys) : "\u2014", frag: x.kind === "attack" ? fmtN(del.fragments) : "\u2014", art: x.kind === "attack" && del.artifactTier ? cap1(del.artifactTier) : "\u2014" }, sortVals: { date: t, rss: rs ? rs.lost : -1, sent: nSent, lost: nLost, dmg: nDmg, stored: num(r.stored), home: num(del.alloys), burnt: num(r.overflowAlloys), frag: num(del.fragments) }, sig: { res: x.kind + r.outcome, sent: sent, lost: String(nLost) + unread, dmg: String(nDmg), rss: rs ? rs.tip : "" } };
                     });
                     box._tr.update([{ id: "reports", label: "Reports", tone: "sky", count: rRows.length, rows: rRows }]);

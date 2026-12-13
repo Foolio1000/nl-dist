@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.238 · Dec 13, 2026
+
+**🚀 Fleet**
+- Genesis Reports now colours each "RSS lost / dmg" value: gold from 2.5% and red from 5%, so heavy losses stand out (FL-771)
+
 ## v0.5.237 · Dec 13, 2026
 
 **🚀 Fleet**
@@ -132,12 +137,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🏗️ Buildings**
 - The Queued pill on the Buildings table is now indigo, so queued buildings stand apart from the grey ones that can't be built yet (BU-072)
-
-## v0.5.218 · Dec 9, 2026
-
-**🚀 Genesis Core**
-- A red Attack button now sits next to the Core card while a signal is open. It opens a send dialog with the perimeter choice (Hack or Force), what to do after the scan, the passage limit, the guard, the arrival deadline and a forecast. Leader is ticked by default, and there's a Genesis Core template group (FL-727)
-- Genesis Core rows in Genesis Reports now show the real results: Stores, Carried home, Burnt, Fragments and Artifact, plus ships lost and damaged from the battles. Before, most of these showed "—" (FL-725)
-
-**🐛 Fixes**
-- The Genesis Attack dialog no longer shows an empty Mass label, and the mass value stays put (dimmed) while it updates instead of jumping (FL-726)
