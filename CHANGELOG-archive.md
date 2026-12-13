@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.215 · Dec 8, 2026
+
+**🧑‍✈️ Leader**
+- Keep on Leader Modules and Crew sends at most one automatic unmark per kept copy per minute, so a game that keeps re-marking a copy can't cause a stream of requests (GL-558)
+
+**🧩 Other**
+- The pre-publish check now fails if any part of the script has no owner on the team roster (GL-557)
+
 ## v0.5.214 · Dec 8, 2026
 
 **🧑‍✈️ Leader**

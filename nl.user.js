@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
-// @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.235
+// @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
+// @version      0.5.236
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.235", features: [] };
+    const NL = window.__nl2 = { version: "0.5.236", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1313,8 +1313,16 @@ nxtSnap | 92_gl_task_data | retired
         }
     }
     NL.setOpt = setOpt;
-    const SET_ORDER = ["Global", "Overview", "Buildings", "Research", "Shipyard", "Fleet", "Moons", "Outposts", "Galaxy", "Empire"];
-    const SET_LABEL = { Empire: "Command Center" };
+    const SET_ORDER = ["Global", "Overview", "Buildings", "Research", "Shipyard", "Fleet", "Moons", "Outposts", "Galaxy", "Command Center"];
+    try {
+        const o = localStorage.getItem("nl2.setopen.Empire");
+        if (o != null) {
+            if (localStorage.getItem("nl2.setopen.Command Center") == null)
+                NL.storeSet("nl2.setopen.Command Center", o);
+            localStorage.removeItem("nl2.setopen.Empire");
+        }
+    }
+    catch (e) { }
     const optShown = (o) => !(typeof o.hide === "function" ? o.hide() : o.hide);
     const optSet = (o) => o.set || SET_ORDER.find((s) => String(o.group || "").toLowerCase().startsWith(s.replace(/s$/, "").toLowerCase())) || "Other";
     function optRow(o) {
@@ -1371,7 +1379,7 @@ nxtSnap | 92_gl_task_data | retired
             }
             recount();
             const sec = NL.h("section", { class: "nl2-sec" + (cfg.get("setopen." + name, false) ? " nl2-open" : ""), "data-set": name });
-            const head = NL.h("button", { type: "button", class: "nl2-sec-head", "aria-expanded": String(sec.classList.contains("nl2-open")) }, NL.h("span", { class: "nl2-sec-caret" }), NL.h("span", { class: "nl2-sec-name" }, SET_LABEL[name] || name), count);
+            const head = NL.h("button", { type: "button", class: "nl2-sec-head", "aria-expanded": String(sec.classList.contains("nl2-open")) }, NL.h("span", { class: "nl2-sec-caret" }), NL.h("span", { class: "nl2-sec-name" }, name), count);
             sec.toggleOpen = (on) => { sec.classList.toggle("nl2-open", on); head.setAttribute("aria-expanded", String(on)); cfg.set("setopen." + name, on); };
             head.addEventListener("click", () => sec.toggleOpen(!sec.classList.contains("nl2-open")));
             sec.append(head, body);
@@ -38508,7 +38516,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.emCountdown = true;
         NL.feature({
             id: "em-hero",
-            set: "Empire",
+            set: "Command Center",
             name: "Slim Command Center banner",
             desc: "EM-001: shrinks the Command Center banner to the \"Active until \u2026 \u00B7 N days remaining\" line.",
             init() {
@@ -38522,7 +38530,7 @@ nxtSnap | 92_gl_task_data | retired
         });
         NL.feature({
             id: "em-fleet-refresh",
-            set: "Empire",
+            set: "Command Center",
             name: "Fleet Refresh in banner",
             desc: "EM-003: hides the Fleet overview banner and puts its \"Updated\" time and Refresh button at the right of the Command Center banner.",
             init() {
@@ -38589,7 +38597,7 @@ nxtSnap | 92_gl_task_data | retired
         });
         NL.feature({
             id: "em-fleet-sections",
-            set: "Empire",
+            set: "Command Center",
             name: "Fleet sections: order, collapse, Matrix View",
             desc: "EM-004/EM-005: By location above In space, both collapsible, and a Matrix View checkbox that shows them as plain text ship tables (In space by source planet).",
             init(ctx) {
@@ -38888,7 +38896,7 @@ nxtSnap | 92_gl_task_data | retired
         });
         NL.feature({
             id: "em-fleet-cv",
-            set: "Empire",
+            set: "Command Center",
             name: "Hide Command Vessel box on Fleet tab",
             desc: "EM-049: hides the Command Vessel box on the Command Center Fleet tab; the leader shows as a star in the matrix header (EM-050).",
             init() {
@@ -38920,7 +38928,7 @@ nxtSnap | 92_gl_task_data | retired
         });
         NL.feature({
             id: "em-fleet-links",
-            set: "Empire",
+            set: "Command Center",
             name: "Hide Open Fleet Command links",
             desc: "EM-006: hides the \"Open Fleet Command\" links on the Command Center Fleet section headings.",
             init() {
@@ -38929,7 +38937,7 @@ nxtSnap | 92_gl_task_data | retired
         });
         NL.feature({
             id: "em-tabs",
-            set: "Empire",
+            set: "Command Center",
             name: "To Do, Buildings and Research tabs",
             desc: "EM-008 to EM-013: adds the old Empire script's To Do, Buildings and Research tabs to the Command Center, remembers the last tab, and gives each data tab its own Refresh.",
             init(ctx) {
@@ -39435,7 +39443,7 @@ nxtSnap | 92_gl_task_data | retired
         });
         NL.feature({
             id: "em-calc-full",
-            set: "Empire",
+            set: "Command Center",
             name: "Calculator storage warning",
             desc: "EM-014: on the Command Center Calculator, storage bars and values turn yellow at 75% full and red at 90%.",
             init() {
@@ -39462,7 +39470,7 @@ nxtSnap | 92_gl_task_data | retired
     {
         NL.feature({
             id: "em-res",
-            set: "Empire",
+            set: "Command Center",
             name: "Resources tab",
             desc: "EM-029: a Resources tab after Fleet: every planet, moon, outpost and Market Hub holding goods with its resources, and open market sell amounts in (brackets).",
             init(ctx) {
@@ -39786,7 +39794,7 @@ nxtSnap | 92_gl_task_data | retired
     {
         NL.feature({
             id: "em-shq",
-            set: "Empire",
+            set: "Command Center",
             name: "Shipyard queue rows in Fleet matrix",
             desc: "EM-030: Planetary and Orbital rows at the top of the Fleet Matrix View showing when each planet's shipyard queues run empty.",
             init(ctx) {
@@ -39986,7 +39994,7 @@ nxtSnap | 92_gl_task_data | retired
     {
         NL.feature({
             id: "em-ratio",
-            set: "Empire",
+            set: "Command Center",
             name: "Fleet ratio summary",
             desc: "EM-016: counts of your chosen ships, their ratio and your target ratio at the top of the Fleet tab, coloured by how far off target. Click Target to change it.",
             init() {
@@ -40000,7 +40008,7 @@ nxtSnap | 92_gl_task_data | retired
                             raw.set("opt." + KEY, v.map(([n, x]) => n + " " + x).join(", "));
                     }
                 }
-                NL.option({ key: KEY, set: "Empire", group: "Fleet ratio target", label: "Fleet ratio target", type: "text", def: "" });
+                NL.option({ key: KEY, set: "Command Center", group: "Fleet ratio target", label: "Fleet ratio target", type: "text", def: "" });
                 NL.onOpt(KEY, () => NL._kick());
                 NL.css("em-ratio", `
       .cc-fleet-overview > .nl2-emr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 10px;padding:6px 12px;background:rgb(11,21,37);border:.8px solid rgba(120,200,255,.12);border-radius:8px;font-size:15px;color:#d9e6f7}
@@ -40213,7 +40221,7 @@ nxtSnap | 92_gl_task_data | retired
         });
         NL.feature({
             id: "em-prod",
-            set: "Empire",
+            set: "Command Center",
             name: "Ships in production in Fleet matrix",
             desc: "EM-018: the By location matrix shows ships being built at each planet or moon in green, e.g. 2,000 (+500).",
             init() {

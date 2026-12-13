@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.236 · Dec 13, 2026
+
+**🏛️ Command Center**
+- Empire is now called Command Center throughout the script: its settings section, option names and descriptions. Your settings section stays open or closed as before (EM-064)
+
 ## v0.5.235 · Dec 13, 2026
 
 **🚀 Fleet**
@@ -143,11 +148,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - Hide is now a red X that hides the pile in the script's own list, with no game confirm (FL-720)
 - Hidden piles go in a collapsed Hidden (n) section, each with a blue Restore button, and they no longer count toward the Debris tab badge (FL-721)
 - Distance now sits right after Total (FL-722), and an empty resource column totals "—" instead of "0" (FL-723)
-
-## v0.5.215 · Dec 8, 2026
-
-**🧑‍✈️ Leader**
-- Keep on Leader Modules and Crew sends at most one automatic unmark per kept copy per minute, so a game that keeps re-marking a copy can't cause a stream of requests (GL-558)
-
-**🧩 Other**
-- The pre-publish check now fails if any part of the script has no owner on the team roster (GL-557)
