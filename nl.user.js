@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Empire). Built from nl_src/ by build.js.
-// @version      0.5.234
+// @version      0.5.235
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.234", features: [] };
+    const NL = window.__nl2 = { version: "0.5.235", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -23311,6 +23311,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return NL.buRoi.worth(tot);
                 }
+                fleetWorth.ready = () => !!(NL.buRoi && NL.buRoi.worth) && Object.keys(shipCost).length > 0 && !(NL.buRoi.hasRates && !NL.buRoi.hasRates());
                 NL.fleetWorth = fleetWorth;
                 const lossPct = () => { const v = NL.opt ? +NL.opt("fl-wh.losspct") : NaN; return (isFinite(v) && v > 0 ? v : 10) / 100; };
                 function runShares(r) {
@@ -33921,6 +33922,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl587 = true;
         NL.fl761 = true;
         NL.fl768 = true;
+        NL.fl707 = true;
+        NL.fl708 = true;
         NL.fl705 = true;
         NL.fl568 = true;
         NL.feature({
@@ -34204,7 +34207,31 @@ nxtSnap | 92_gl_task_data | retired
                     const sec = sg && (sg.sectorName || sg.sectorId != null) ? NL.sectorShort(sg.sectorName, sg.sectorId) || "\u2014" : "\u2014";
                     return { key: "core:" + (sg ? sg.id : run.id), core: true, b: sg ? { sectorName: sg.sectorName } : {}, st, fadeT: exp, sg, run, vals: { type: "Genesis Core", sector: sec, tun: "\u2014", mass: core.massLimit ? fmtN(core.massLimit) : "\u2014", gar: CORE_GAR }, sortVals: { fade: -Infinity, mass: num(core.massLimit), next: -Infinity }, sig: { fade: String(exp), next: String(st.t), st: st.text + st.t + (st.cls || ""), gar: CORE_GAR } };
                 }
-                let ticking = null;
+                const timeEdges = () => {
+                    const now = Date.now();
+                    let n = 0;
+                    const add = (v) => { const t = ts(v); if (t && t <= now)
+                        n++; };
+                    for (const b of data && Array.isArray(data.bases) ? data.bases : []) {
+                        if (!b)
+                            continue;
+                        add(b.deadlineAt);
+                        if (b.attack)
+                            add(b.attack.arrivesAt);
+                        if (b.scout)
+                            add(b.scout.arrivesAt);
+                    }
+                    const sg = core && core.signal && typeof core.signal === "object" ? core.signal : null, run = core && core.run && typeof core.run === "object" ? core.run : null;
+                    if (sg) {
+                        add(sg.expiresAt);
+                        add(sg.latestArrivalAt);
+                    }
+                    if (run)
+                        for (const k of ["arrivesAt", "guardAt", "windowEndsAt", "strikeAt"])
+                            add(run[k]);
+                    return n;
+                };
+                let ticking = null, edgesSeen = -1;
                 const tick = () => {
                     if (ticking)
                         return;
@@ -34218,6 +34245,12 @@ nxtSnap | 92_gl_task_data | retired
                             const t = cd(+c.dataset.cd);
                             if (c.textContent !== t)
                                 c.textContent = t;
+                        }
+                        if (NL.fl707) {
+                            const e = timeEdges();
+                            if (edgesSeen >= 0 && e !== edgesSeen && NL._kick)
+                                NL._kick();
+                            edgesSeen = e;
                         }
                     }, 1000);
                 };
@@ -34344,7 +34377,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const tbl = opt("table", true) !== false;
                     tab.toggleAttribute("data-nl2-gen", tbl);
-                    const sig = [goneCut(), tbl, data ? JSON.stringify([data.bases, (data.reports || []).length, (data.scoutReports || []).length]) : "", JSON.stringify((seenGet() || {}).ids || {}).length, (NL.genesisLog ? NL.genesisLog().length : 0), core ? JSON.stringify((core.history || []).map((h) => h && [h.id, h.outcome, h.guardReportId, h.strikeReportId, coreGone(h)])) + (NL.genCoreLog ? Object.keys(NL.genCoreLog()).length : "") + (NL.fl705 ? JSON.stringify([core.signal, core.run, core.massLimit]) : "") : "", tab.querySelectorAll(".genesis-base-actions button").length].join("|");
+                    const sig = [goneCut(), tbl, data ? JSON.stringify([data.bases, (data.reports || []).length, (data.scoutReports || []).length]) : "", JSON.stringify((seenGet() || {}).ids || {}).length, (NL.genesisLog ? NL.genesisLog().length : 0), core ? JSON.stringify((core.history || []).map((h) => h && [h.id, h.outcome, h.guardReportId, h.strikeReportId, coreGone(h)])) + (NL.genCoreLog ? Object.keys(NL.genCoreLog()).length : "") + (NL.fl705 ? JSON.stringify([core.signal, core.run, core.massLimit]) : "") : "", tab.querySelectorAll(".genesis-base-actions button").length, NL.fl707 ? timeEdges() : "", NL.fl708 && NL.fleetWorth && NL.fleetWorth.ready ? +NL.fleetWorth.ready() : ""].join("|");
                     if (box.dataset.sig === sig && (!tbl || box._tb)) {
                         if (tbl)
                             tick();
@@ -48205,11 +48238,11 @@ nxtSnap | 92_gl_task_data | retired
                             NL.tip(V.esc, r.escBody + " A rough estimate of the selected escort, not a battle forecast.");
                     };
                     const rate = (snap) => {
-                        const my = ++seq;
                         paintVals("pending");
                         const src = snap && snap.sourceId != null ? snap.sourceId : (cfgOf().srcNow ? cfgOf().srcNow() : null), nm = loadTemplates().names || {};
                         const ships = ((snap && snap.ships) || []).filter((x) => num(x.qty) > 0).map((x) => ({ key: x.key, name: nm[x.key] || "", n: num(x.qty) }));
                         if (!ships.length) {
+                            seq++;
                             lastSig = null;
                             paintVals({ fail: "Choose ships to see the game's ratings." });
                             return;
@@ -48223,6 +48256,7 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         lastSig = sig;
                         lastR = "pending";
+                        const my = ++seq;
                         if (!host.isConnected)
                             return;
                         (NL.patGame && NL.patGame.rateHere ? NL.patGame.rateHere({ srcName, ships, hours: L.hours, coverage: L.coverage }) : Promise.resolve(null))
@@ -53005,7 +53039,7 @@ nxtSnap | 92_gl_task_data | retired
                                 let m = err && err.hc ? err.message : "Launch failed: " + ((err && err.message) || err);
                                 const sc = num(err && err.status);
                                 if (NL.fl405 && sc >= 400 && sc < 500 && sc !== 429 && !(err && (err.hc || isHumanCheck(err))) && !mineSlotFail(err)) {
-                                    const gone = NL.fl702 && (sc === 404 || /field not found/i.test(String((err && err.message) || "")));
+                                    const gone = NL.fl702 && /field not found/i.test(String((err && err.message) || ""));
                                     if (gone) {
                                         (S.mineGone = S.mineGone || new Map()).set(+f.id, num(f.remaining));
                                         m += " " + f.name + " is hidden from the Mining list until the game stops listing it.";

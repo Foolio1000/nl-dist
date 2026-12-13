@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.235 · Dec 13, 2026
+
+**🚀 Fleet**
+- Genesis Active rows now move on when their time comes, for example from En route to Your decision, or an expired Core signal leaving Active, without waiting for new game data (FL-707)
+- Genesis "RSS lost" and the counter pill fill in as soon as ship costs load, instead of showing "—" for the whole visit (FL-708)
+- The Salvage Patrol readout no longer stays dimmed when you make the same fleet change twice (FL-709)
+- A Mine launch only hides an asteroid belt when the game says the field is gone, not on any other error (FL-713)
+- Tidier code notes in the Genesis tab (FL-714)
+
 ## v0.5.234 · Dec 13, 2026
 
 **🔬 Research**
@@ -142,15 +151,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🧩 Other**
 - The pre-publish check now fails if any part of the script has no owner on the team roster (GL-557)
-
-## v0.5.214 · Dec 8, 2026
-
-**🧑‍✈️ Leader**
-- Leader Modules and Crew have a Keep column. A kept copy can't be marked for recycling or sale, and if the game marks one anyway (say from its bulk buttons), the script unmarks it and shows a short note (GL-554)
-
-**🐛 Fixes**
-- The Research badge's Wandering Trader and Artifacts lines now have one on/off each: the Badges switches. The old Research badge boxes are gone, so a box saved off long ago can no longer hide the trader badge (GL-555)
-
-**🧩 Other**
-- Moons page notes brought up to date (MO-086)
-- Code changes now reach the script through one checked landing step, so one change can't overwrite another (GL-556)

@@ -1,5 +1,17 @@
 # Release notes archive
 
+## v0.5.214 · Dec 8, 2026
+
+**🧑‍✈️ Leader**
+- Leader Modules and Crew have a Keep column. A kept copy can't be marked for recycling or sale, and if the game marks one anyway (say from its bulk buttons), the script unmarks it and shows a short note (GL-554)
+
+**🐛 Fixes**
+- The Research badge's Wandering Trader and Artifacts lines now have one on/off each: the Badges switches. The old Research badge boxes are gone, so a box saved off long ago can no longer hide the trader badge (GL-555)
+
+**🧩 Other**
+- Moons page notes brought up to date (MO-086)
+- Code changes now reach the script through one checked landing step, so one change can't overwrite another (GL-556)
+
 ## v0.5.213 · Dec 6, 2026
 
 **🧬 Genesis**
