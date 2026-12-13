@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.236
+// @version      0.5.237
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.236", features: [] };
+    const NL = window.__nl2 = { version: "0.5.237", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -33930,6 +33930,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl587 = true;
         NL.fl761 = true;
         NL.fl768 = true;
+        NL.fl769 = true;
         NL.fl707 = true;
         NL.fl708 = true;
         NL.fl705 = true;
@@ -34210,7 +34211,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (!live && !run)
                         return null;
                     const last = sg ? ts(sg.latestArrivalAt) : null;
-                    const st = run ? coreStage(run) : NL.fl761 ? { text: last && last <= Date.now() ? "Too late" : "Signal open", t: last && last > Date.now() ? last : null, tip: "Arrive by", cls: last && last <= Date.now() ? "nl2-t-warn" : "" }
+                    const st = run ? coreStage(run) : NL.fl761 ? { text: last && last <= Date.now() ? "Too late" : "Signal open", t: last && last > Date.now() && !NL.fl769 ? last : null, tip: "Arrive by", cls: last && last <= Date.now() ? "nl2-t-warn" : "" }
                         : { text: last ? (last > Date.now() ? "Arrive by " + NL.clock(last) : "Too late to arrive") : "Signal found", t: null, cls: last && last <= Date.now() ? "nl2-t-warn" : "" };
                     const sec = sg && (sg.sectorName || sg.sectorId != null) ? NL.sectorShort(sg.sectorName, sg.sectorId) || "\u2014" : "\u2014";
                     return { key: "core:" + (sg ? sg.id : run.id), core: true, b: sg ? { sectorName: sg.sectorName } : {}, st, fadeT: exp, sg, run, vals: { type: "Genesis Core", sector: sec, tun: "\u2014", mass: core.massLimit ? fmtN(core.massLimit) : "\u2014", gar: CORE_GAR }, sortVals: { fade: -Infinity, mass: num(core.massLimit), next: -Infinity }, sig: { fade: String(exp), next: String(st.t), st: st.text + st.t + (st.cls || ""), gar: CORE_GAR } };

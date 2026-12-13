@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.237 · Dec 13, 2026
+
+**🚀 Fleet**
+- On the Genesis tab, the Core row's Next column now stays "—" while the signal is open, instead of repeating the Fades in time minus 70 minutes. Run stages still show their times in Next (FL-769)
+
 ## v0.5.236 · Dec 13, 2026
 
 **🏛️ Command Center**
@@ -136,15 +141,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🐛 Fixes**
 - The Genesis Attack dialog no longer shows an empty Mass label, and the mass value stays put (dimmed) while it updates instead of jumping (FL-726)
-
-## v0.5.217 · Dec 8, 2026
-
-**🚀 Fleet badge**
-- An active Genesis Core signal now shows on the Fleet badge and the Genesis tab, as "Genesis Core: signal, arrive by <time>". It goes away once you send a fleet or the arrival time passes. Before this, the badge never counted the Core signal (FL-716)
-- During a Genesis Core run, "Genesis Core: your decision by <time>" shows while the strike-or-pull-out window is open. It goes away once you decide or the window closes (FL-717)
-
-**🛰️ Fleet > Debris**
-- Clicking Collect no longer makes the row jump down and back. In normal mode the pile stays under To collect until the fleet actually launches; in One click mode it moves at once and comes back if you cancel (FL-719)
-- Hide is now a red X that hides the pile in the script's own list, with no game confirm (FL-720)
-- Hidden piles go in a collapsed Hidden (n) section, each with a blue Restore button, and they no longer count toward the Debris tab badge (FL-721)
-- Distance now sits right after Total (FL-722), and an empty resource column totals "—" instead of "0" (FL-723)
