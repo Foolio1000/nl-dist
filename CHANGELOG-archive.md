@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.220 · Dec 9, 2026
+
+**🔬 Research**
+- The Artifacts tab is now a table, with each artifact's rarity shown as a coloured pill in the game's own colours. Clicking a row opens the game's artifact dialog. Research and Artifacts also get a Cards | Table switch at the right end of the tab bar, in place of the old Table View box. Table is the default, and your choice is remembered (RE-068)
+
+**🧩 Other**
+- Pages that offer both cards and a table now share one Cards | Table switch, which is set to Table by default (GL-562)
+- Active Patrols and Patrol Reports show their group heading above the column headers, and the headers fold away with the group (GL-563)
+
 ## v0.5.219 · Dec 9, 2026
 
 **🏗️ Buildings**

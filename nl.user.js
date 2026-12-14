@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.239
+// @version      0.5.240
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.239", features: [] };
+    const NL = window.__nl2 = { version: "0.5.240", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -17312,6 +17312,7 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-btt-host{margin-top:8px}",
                     ".nl2-t-pill.nl2-btt-fx{display:inline-flex;align-items:center;gap:4px;padding-top:1.5px;margin:1px 4px 1px 0;white-space:nowrap}",
                     ".nl2-btt-fx img,.nl2-btt-fx svg{width:14px;height:14px;flex:0 0 14px;display:block}",
+                    ".nl2-btt-est{font-style:italic}",
                     ".nl2-btt-det{display:flex;align-items:center;gap:16px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}",
                     ".nl2-btt-det .nl2-btt-opt{display:inline-flex;align-items:center;gap:8px}",
                     ".nl2-t-pill.nl2-btt-st{display:block;box-sizing:border-box;width:100%;text-align:center}",
@@ -17482,7 +17483,7 @@ nxtSnap | 92_gl_task_data | retired
                     const tstd = NL.buTimeStd !== false && NL.btGameText, cdP = tstd && cd && NL.btParse(txt(cd)), btP = tstd && bt && NL.btParse(txt(bt));
                     const cdS = cdP ? cdP.sec : null, btS = btP ? btP.sec : null;
                     const st = statusOf(card);
-                    const vals = { level: lvEl ? (lvEl.getAttribute("data-nl2-bt-lv") || txt(lvEl).replace(/^lv\.?\s*/i, "")) : "\u2014", en: en ? txt(en) : "", roi: roi ? txt(roi).replace(/^ROI\s*/i, "") : "", time: cd ? (tstd && NL.btGameText(txt(cd))) || txt(cd) : bt ? (tstd && NL.btGameText(txt(bt))) || txt(bt) : st && /^queued$/i.test(st.t) ? (pbtOf(key) && NL.fmtDur ? NL.fmtDur(pbtOf(key)) : "Waiting") : "" };
+                    const vals = { level: lvEl ? (lvEl.getAttribute("data-nl2-bt-lv") || txt(lvEl).replace(/^lv\.?\s*/i, "")) : "\u2014", en: en ? en.getAttribute("data-nl2-en-adj") || txt(en) : "", roi: roi ? txt(roi).replace(/^ROI\s*/i, "") : "", time: cd ? (tstd && NL.btGameText(txt(cd))) || txt(cd) : bt ? (tstd && NL.btGameText(txt(bt))) || txt(bt) : st && /^queued$/i.test(st.t) ? (pbtOf(key) && NL.fmtDur ? NL.fmtDur(pbtOf(key)) : "Waiting") : "" };
                     const tips = { name: [key, c2 ? txt(c2) : "", dmg ? txt(dmg) : ""].filter(Boolean).join("\n") }, cellCls = {}, sortVals = {}, sig = {};
                     let enBest = false;
                     if (en) {
@@ -17509,7 +17510,7 @@ nxtSnap | 92_gl_task_data | retired
                     } sig[k] = c ? c.v + (c.short ? "!" + tips[k] : "") : "-"; });
                     sig.rare = rare.map((c) => c.k + c.v + (c.short ? "!" : "")).join(",");
                     Object.keys(vals).forEach((k) => { sig[k] = vals[k] + "|" + (cellCls[k] || "") + "|" + (tips[k] || ""); });
-                    sig.en += enBest ? "|best" : "";
+                    sig.en += (enBest ? "|best" : "") + (en && en.hasAttribute("data-nl2-en-est") ? "|est" : "");
                     sig.fx = fxs.map((f) => f.t + (f.src || f.ic || "") + (f.bad ? "-" : "")).join("|");
                     sig.name = tips.name;
                     sig.hide = String(card.classList.contains("nl2-hidden-card"));
@@ -17524,7 +17525,7 @@ nxtSnap | 92_gl_task_data | retired
                         delete sortVals.time;
                     }
                     sig.dem = demOn() ? "on|" + (btn.demolish ? (btn.demolish.disabled ? "x" + txt(btn.demolish) : "y") : "none") : "off";
-                    const row = { key, enBest, vals, tips, cellCls, sortVals, sig, btn, by, rare, fx: rest, fxs, hid: card.classList.contains("nl2-hidden-card"), link: () => { const c = cardOf(key), h = c && c.querySelector("h4.building-name"); if (h)
+                    const row = { key, enBest, enEst: !!(en && en.hasAttribute("data-nl2-en-est")), vals, tips, cellCls, sortVals, sig, btn, by, rare, fx: rest, fxs, hid: card.classList.contains("nl2-hidden-card"), link: () => { const c = cardOf(key), h = c && c.querySelector("h4.building-name"); if (h)
                             h.click(); } };
                     row.place = st && st.place ? st.place : null;
                     if (row.place)
@@ -17580,7 +17581,7 @@ nxtSnap | 92_gl_task_data | retired
                         cols: [
                             { k: "name", l: "Building", w: 170, name: true, cell: (r) => r.key },
                             { k: "level", l: "Level", w: 72 },
-                            { k: "en", l: "Energy", w: 64, cell: (r) => (r.enBest ? NL.h("span", { class: "nl2-t-pill nl2-t-pill-ok" }, r.vals.en) : r.vals.en) },
+                            { k: "en", l: "Energy", w: 64, cell: (r) => (r.enBest ? NL.h("span", { class: "nl2-t-pill nl2-t-pill-ok" + (r.enEst ? " nl2-btt-est" : "") }, r.vals.en) : r.enEst ? NL.h("span", { class: "nl2-btt-est" }, r.vals.en) : r.vals.en) },
                             { k: "fx", l: "Effect", w: "flex", wrap: true, cell: (r) => (r.fxs.length ? NL.h("span", null, ...r.fxs.map(fxPill)) : "\u2014") },
                             { k: "roi", l: "ROI", w: NL.buRoiBest !== false ? 74 : 60, cell: (r) => (r.roiBest ? pill(r.vals.roi, ({ "nl2-t-ok": "nl2-t-pill-ok", "nl2-t-warn": "nl2-t-pill-amber", "nl2-t-bad": "nl2-t-pill-bad" })[r.cellCls.roi] || "nl2-t-pill-info", r.tips.roi) : r.vals.roi) },
                             resCol("ore", "Ore"),
@@ -17755,7 +17756,9 @@ nxtSnap | 92_gl_task_data | retired
                         return null;
                     return rss(Object.entries(c).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
                 };
+                const estOf = new Set();
                 const bonusOf = (name) => {
+                    estOf.delete(name);
                     const pl = planet(), ep = pl && pl.productionBreakdown && pl.productionBreakdown.energyProducers;
                     if (!ep)
                         return null;
@@ -17767,6 +17770,8 @@ nxtSnap | 92_gl_task_data | retired
                         raw += x.rawBase;
                         fin += x.final;
                     } });
+                    if (raw > 0)
+                        estOf.add(name);
                     return raw > 0 ? fin / raw : null;
                 };
                 const maskOf = (g) => { const st = g.style || {}; let m = st.maskImage || st.webkitMaskImage || ""; if (!m || m === "none") {
@@ -17789,6 +17794,8 @@ nxtSnap | 92_gl_task_data | retired
                         card.querySelectorAll(".building-effect > [data-nl2-en-cost]").forEach((sp) => { if (sp !== chip || !on) {
                             setAttr(sp, "data-nl2-en-cost", null);
                             setAttr(sp, "data-nl2-en-best", null);
+                            setAttr(sp, "data-nl2-en-adj", null);
+                            setAttr(sp, "data-nl2-en-est", null);
                             NL.tip(sp, "");
                         } });
                         if (!chip || !on)
@@ -17798,13 +17805,15 @@ nxtSnap | 92_gl_task_data | retired
                         const c = en > 0 ? costOf(card, name) : null;
                         const per = c && c.t > 0 ? c.t / en : null;
                         const open = !card.querySelector(".building-upgrading") && !!card.querySelector(".building-costs") && !card.classList.contains("nl2-hidden-card");
-                        rows.push({ chip, en, c, per, open, f });
+                        rows.push({ chip, en, c, per, open, f, est: estOf.has(name) });
                     });
                     const cand = rows.filter((r) => r.open && r.per != null);
                     const best = cand.length >= 2 ? cand.reduce((a, b) => (b.per < a.per ? b : a)) : null;
                     rows.forEach((r) => {
                         setAttr(r.chip, "data-nl2-en-cost", "");
                         setAttr(r.chip, "data-nl2-en-best", r === best ? "" : null);
+                        setAttr(r.chip, "data-nl2-en-adj", r.f ? "+" + NL.fmt(Math.round(r.en)) : null);
+                        setAttr(r.chip, "data-nl2-en-est", r.f && r.est ? "" : null);
                         const tip = r.per != null
                             ? NL.fmt(r.per) + " RSS per energy" + (r.f ? "" : " (before bonuses)") + (r === best ? "\nCheapest energy on this planet" : "")
                             : r.c && r.c.bad ? "Cost not available (no RSS value for " + r.c.bad + ")" : "Cost not available";
