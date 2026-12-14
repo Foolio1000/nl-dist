@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.222 · Dec 9, 2026
+
+**🐛 Fixes**
+- The Artifacts table now uses the full page width, and long names are cut short to fit. Unidentified artifacts come first, each with a green Study button and a countdown while it's being studied, which brings back the missing Study option (RE-069)
+
 ## v0.5.221 · Dec 9, 2026
 
 **📊 Fleet > Reports**

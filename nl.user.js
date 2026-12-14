@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.241
+// @version      0.5.242
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.241", features: [] };
+    const NL = window.__nl2 = { version: "0.5.242", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -439,6 +439,7 @@ nl2.on.* | 04_registry | own
 nl2.opt.* | 04_registry | own
 nl2.errlog | 04_registry | own
 nl2.defOffSeen | 04_registry | own
+nl2.gamever | 04_registry | own
 nl2.setopen.* | 04_registry | own
 nl2.em-tabs.todo | 03_ui | own
 nl2.rss-weights | 13_gl_update | own
@@ -898,15 +899,36 @@ nxtSnap | 92_gl_task_data | retired
             const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
             return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString("en-US", { weekday: "short" }) + " " + hm;
         }
-        const hm = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC";
+        if (NL.gl589 === false) {
+            const hm = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC";
+            if (o && o.time)
+                return hm;
+            const day = (x) => x.toISOString().slice(0, 10), now = new Date();
+            if (day(d) === day(now))
+                return hm;
+            if (Math.abs(d - now) > 6 * 86400000)
+                return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) + " " + hm;
+            return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + " " + hm;
+        }
+        const p2 = (n) => String(n).padStart(2, "0"), hm = p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()) + (o && o.sec ? ":" + p2(d.getUTCSeconds()) : "");
         if (o && o.time)
             return hm;
-        const day = (x) => x.toISOString().slice(0, 10), now = new Date();
-        if (day(d) === day(now))
-            return hm;
-        if (Math.abs(d - now) > 6 * 86400000)
-            return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) + " " + hm;
-        return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + " " + hm;
+        const dd = Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - (() => { const n = new Date(Date.now()); return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()); })()) / 86400000);
+        if (dd < -6 || dd > 6)
+            return p2(d.getUTCDate()) + "-" + p2(d.getUTCMonth() + 1) + " " + hm;
+        return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] + " " + hm;
+    };
+    NL.dateFull = (t) => {
+        const d = new Date(t);
+        if (!Number.isFinite(d.getTime()))
+            return "";
+        return String(d.getUTCDate()).padStart(2, "0") + "-" + ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][d.getUTCMonth()] + "-" + d.getUTCFullYear();
+    };
+    NL.clockEl = (t, o) => { const s = document.createElement("span"); s.textContent = NL.clock(t, o); if (NL.gl589 !== false && s.textContent && NL.tip)
+        NL.tip(s, NL.dateFull(t)); return s; };
+    NL.clockHtml = (t, o) => {
+        const c = NL.clock(t, o), e = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+        return NL.gl589 === false || !c ? e(c) : "<span " + NL.tipA + "=\"" + e(NL.dateFull(t)) + "\">" + e(c) + "</span>";
     };
     const watchers = [];
     let pending = false;
@@ -1466,6 +1488,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.css("core", `
     .nl2-pill{position:fixed;left:8px;bottom:8px;z-index:99990;font:600 11px system-ui,sans-serif;padding:3px 8px;border-radius:10px;background:#1b2a3d;color:#9fc3ff;border:1px solid #2f4a6b;cursor:pointer;opacity:.75}
     .nl2-pill:hover{opacity:1}
+    .nl2-gpill{cursor:default}
+    .nl2-gpill.nl2-gnew{border-color:color-mix(in srgb,var(--nl2-amber,#fbbf24) 70%,transparent);color:var(--nl2-amber,#fbbf24);opacity:1}
     .nl2-screen{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99995;box-sizing:border-box;display:flex;flex-direction:column;background:#0b1220;color:#dce8f7;font-family:Rajdhani,"Exo 2",system-ui,sans-serif;font-size:15px;border-left:1px solid rgba(120,200,255,.25)}
     .nl2-screen-head{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid rgba(120,200,255,.25)}
     .nl2-screen-head h2{margin:0;font-size:22px;color:#fff}
@@ -1503,6 +1527,34 @@ nxtSnap | 92_gl_task_data | retired
         const pill = NL.h("div", { class: "nl2-pill", title: "Nexus Legacy: Custom settings" }, "NL " + NL.version + " \u00B7 " + NL.instance.toUpperCase());
         pill.addEventListener("click", () => (screen ? NL.closeSettings() : NL.openSettings()));
         document.body.appendChild(pill);
+        gamePill(pill);
+    }
+    NL.gl590 = true;
+    function gamePill(pill) {
+        if (NL.gl590 === false)
+            return;
+        try {
+            const sc = document.querySelector("script[src*=\"/assets/index-\"]"), m = sc && /\/assets\/index-([\w-]+)\.js/.exec(sc.getAttribute("src") || "");
+            if (!m)
+                return;
+            const b = m[1], now = Date.now();
+            let g = cfg.get("gamever", null);
+            if (!g || g.b !== b) {
+                g = { b, at: now, was: g && g.b ? g.b : "", seen: !!(g && g.b) };
+                cfg.set("gamever", g);
+            }
+            const fresh = g.seen && now - g.at < 86400000;
+            const gp = NL.h("div", { class: "nl2-pill nl2-gpill" + (fresh ? " nl2-gnew" : "") }, "Game " + b + (fresh ? " \u00B7 new" : ""));
+            NL.tip(gp, "Game build " + b + (g.seen ? ", first seen " + NL.clock(g.at) + (g.was ? " (was " + g.was + ")" : "") : ""));
+            document.body.appendChild(gp);
+            const place = () => { const r = pill.getBoundingClientRect(); if (r.width)
+                gp.style.left = Math.round(r.right + 6) + "px"; };
+            place();
+            requestAnimationFrame(place);
+        }
+        catch (e) {
+            NL.err("gl590", e);
+        }
     }
     NL._fl = (() => {
         const gameDur = (sec) => {
@@ -1703,7 +1755,7 @@ nxtSnap | 92_gl_task_data | retired
                     el.hidden = false;
                     const left = Math.round((a.at - Date.now()) / 1000), what = a.raid ? "Raid" : "Attack", kids = [];
                     if (left > 0)
-                        kids.push(NL.h("b", null, "\u2694 " + what + " lands on " + a.name + " in " + gameDur(left)), " (" + new Date(a.at).toISOString().slice(11, 16) + " UTC)");
+                        kids.push(NL.h("b", null, "\u2694 " + what + " lands on " + a.name + " in " + gameDur(left)), " (" + (NL.gl589 !== false ? NL.clock(a.at) : new Date(a.at).toISOString().slice(11, 16) + " UTC") + ")");
                     else
                         kids.push(NL.h("b", null, "\u2694 " + what + " landed on " + a.name));
                     let tr = null;
@@ -1759,7 +1811,7 @@ nxtSnap | 92_gl_task_data | retired
         const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
         const label = (k) => String(k).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
         const homeBy = (t) => NL.clock(t);
-        const arriveAt = (t) => { const d = new Date(t); return Number.isFinite(d.getTime()) ? d.toISOString().slice(11, 16) + " UTC" : ""; };
+        const arriveAt = (t) => { const d = new Date(t); return Number.isFinite(d.getTime()) ? (NL.gl589 !== false ? NL.clock(d.getTime()) : d.toISOString().slice(11, 16) + " UTC") : ""; };
         const ONE_WAY = /transfer|deploy|relocat|coloni/i;
         const vPend = (st) => !!st.estPending && !st.est;
         const tripNodes = (st, which) => {
@@ -8311,7 +8363,7 @@ nxtSnap | 92_gl_task_data | retired
                     let html = glEsc(soClock(a)) + (b != null ? " \u2014 " + glEsc(soClock(b)) : "");
                     if (vuln && b != null)
                         html += now < a ? " <span class=\"nl2-so-cd\">\u00B7 starts in " + soDur(a - now) + "</span>" : now < b ? " <span class=\"nl2-so-cd nl2-so-open\">\u00B7 open \u00B7 ends in " + soDur(b - now) + "</span>" : "";
-                    const tip = "UTC: " + g.textContent.trim();
+                    const tip = NL.gl589 !== false && NL.dateFull ? NL.dateFull(a) : "UTC: " + g.textContent.trim();
                     if (mine.innerHTML !== html)
                         mine.innerHTML = html;
                     if (mine.getAttribute("data-nl2-tip") !== tip)
@@ -10044,6 +10096,8 @@ nxtSnap | 92_gl_task_data | retired
             name: "Daylight saving reminder",
             desc: "GL-103, GL-286: a banner pill when your clocks change for daylight saving (and 2 days before), reminding you to update your sleep shield window; Done clears it.",
             init(ctx) {
+                if (NL.gl589 !== false)
+                    return;
                 NL.css("gl-dst", `
       .topbar .nl2-rank.nl2-fslots.nl2-dst{--nl2-c:#e6c34a;margin-left:8px;gap:6px;padding-right:4px;border-color:rgba(230,195,74,.45);background:rgba(230,195,74,.10);cursor:default}
       .topbar .nl2-rank.nl2-fslots.nl2-dst:hover{background:rgba(230,195,74,.10)}
@@ -11738,7 +11792,7 @@ nxtSnap | 92_gl_task_data | retired
                 const B = (v) => NL.h("b", null, v == null ? "\u2014" : String(v));
                 const parts = ["Our stations ", B(ours), " \u00B7 under attack ", B(under)];
                 if (w)
-                    parts.push(w.inWin ? " \u00B7 lost this window " : " \u00B7 lost last window ", B(lost), " \u00B7 Vulnerability ", NL.h("b", null, hhmm(w.a) + " \u2014 " + hhmm(w.b) + " UTC"), NL.h("span", { class: "nl2-d2-dim" }, w.inWin ? " \u00B7 ends in " + hm(w.b - now) : now < w.a ? " \u00B7 starts in " + hm(w.a - now) : " \u00B7 closed"));
+                    parts.push(w.inWin ? " \u00B7 lost this window " : " \u00B7 lost last window ", B(lost), " \u00B7 Vulnerability ", NL.h("b", null, NL.gl589 !== false ? NL.clock(w.a) + " \u2014 " + hhmm(w.b) : hhmm(w.a) + " \u2014 " + hhmm(w.b) + " UTC"), NL.h("span", { class: "nl2-d2-dim" }, w.inWin ? " \u00B7 ends in " + hm(w.b - now) : now < w.a ? " \u00B7 starts in " + hm(w.a - now) : " \u00B7 closed"));
                 const key = JSON.stringify([ours, under, lost, w && w.a, w && w.b, w && Math.floor((w.inWin ? w.b : w.a) - now) / 60000 | 0]);
                 if (sum.dataset.k !== key) {
                     sum.dataset.k = key;
@@ -11777,7 +11831,7 @@ nxtSnap | 92_gl_task_data | retired
                         wins.set(k, w);
                 }
                 for (const [k, w] of wins)
-                    parts.push(" \u00B7 " + (/^\d+$/.test(k) ? "Alliance " + k : "[" + k + "]") + " window ", NL.h("b", null, hhmm(w.a) + " \u2014 " + hhmm(w.b) + " UTC"), NL.h("span", { class: "nl2-d2-dim" }, w.inWin ? " \u00B7 ends in " + hm(w.b - now) : now < w.a ? " \u00B7 starts in " + hm(w.a - now) : " \u00B7 closed"));
+                    parts.push(" \u00B7 " + (/^\d+$/.test(k) ? "Alliance " + k : "[" + k + "]") + " window ", NL.h("b", null, NL.gl589 !== false ? NL.clock(w.a) + " \u2014 " + hhmm(w.b) : hhmm(w.a) + " \u2014 " + hhmm(w.b) + " UTC"), NL.h("span", { class: "nl2-d2-dim" }, w.inWin ? " \u00B7 ends in " + hm(w.b - now) : now < w.a ? " \u00B7 starts in " + hm(w.a - now) : " \u00B7 closed"));
                 const key = JSON.stringify([under, captured, [...wins].map(([k, w]) => [k, w.a, w.b, Math.floor((w.inWin ? w.b : w.a) - now) / 60000 | 0])]);
                 if (sum.dataset.k !== key) {
                     sum.dataset.k = key;
@@ -12158,7 +12212,7 @@ nxtSnap | 92_gl_task_data | retired
             }
             const phMin = (t) => NL.countdown(Math.max(0, Date.now() - t));
             const phExact = (t) => { const a = Math.max(0, Math.floor((Date.now() - t) / 1000)); return Math.floor(a / 60) + "m " + p2(a % 60) + "s ago"; };
-            const secClock = (t) => new Date(t).toISOString().slice(11, 19) + " UTC";
+            const secClock = (t) => (NL.gl589 !== false ? NL.clock(t, { sec: true }) : new Date(t).toISOString().slice(11, 19) + " UTC");
             const phTip = (r) => "Phalanx at " + secClock(r.phAt) + " \u00B7 " + phExact(r.phAt) + (r.phBy ? " by " + r.phBy : "");
             const armedAll = new Map();
             function lastAttacker(r, ids) {
@@ -14831,7 +14885,7 @@ nxtSnap | 92_gl_task_data | retired
             }
             NL.rank7dTableSel = "table.rankings-table";
             const profiles = new Map();
-            const NOHIST = "No history yet: it starts after the next daily capture (00:00 UTC)";
+            const NOHIST = "No history yet: it starts after the next daily capture (" + (NL.gl589 !== false ? "00:00" : "00:00 UTC") + ")";
             function paintProfile(sec) {
                 const m = /^\/players\/(\d+)/.exec(location.pathname), id = m && m[1], sc = id && profiles.get(id);
                 const ours = sec.querySelectorAll(".nl2-r7p, .nl2-r7-rc");
@@ -24519,6 +24573,8 @@ nxtSnap | 92_gl_task_data | retired
                         const r = String(t || "").replace(/^.*?Arrives:\s*/i, "").trim();
                         return r && r !== "\u2014" ? r : "\u2014";
                     }
+                    if (NL.gl589 !== false)
+                        return NL.clock(Date.parse(m[1] + "T" + m[2].padStart(m[2].length + (m[2].indexOf(":") === 1 ? 1 : 0), "0") + "Z"), { sec: /:\d\d:/.test(m[2]) });
                     return (m[1] === new Date().toISOString().slice(0, 10) ? "" : DAYS[new Date(m[1] + "T00:00:00Z").getUTCDay()] + " ") + m[2] + " UTC";
                 };
                 const addr = (form, i, name) => {
@@ -24563,7 +24619,7 @@ nxtSnap | 92_gl_task_data | retired
                         fuel: unavail(fuel) ? null : num(txt(fuel)),
                         travel: unavail(travel) ? "\u2014" : txt(travel).replace(/^Travel:\s*/i, "") || "\u2014",
                         arr: unavail(arr) ? "\u2014" : arrives(txt(arr)),
-                        now: clock ? txt(clock).replace(/^Now\s*/i, "") : null,
+                        now: clock ? (NL.gl589 !== false ? ((t) => (/^\d{1,2}:\d\d/.test(t) ? NL.clock(Date.now()).split(" ")[0] + " " + t.replace(/\s*UTC$/i, "") : t))(txt(clock).replace(/^Now\s*/i, "")) : txt(clock).replace(/^Now\s*/i, "")) : null,
                         list: ships,
                     };
                 }
@@ -25076,7 +25132,7 @@ nxtSnap | 92_gl_task_data | retired
                     const flown = dep != null ? Math.min(now, arr != null ? arr : now) - dep : n(m.travelTime) * 1000;
                     if (!(flown > 0))
                         return null;
-                    return "Recall now: home in " + dur(flown / 1000) + " (" + new Date(now + flown).toISOString().slice(11, 16) + " UTC)";
+                    return "Recall now: home in " + dur(flown / 1000) + " (" + (NL.gl589 !== false ? NL.clock(now + flown) : new Date(now + flown).toISOString().slice(11, 16) + " UTC") + ")";
                 };
                 const label = (b) => (b.textContent || "").replace(/\s+/g, " ").trim();
                 const isRecall = (b) => /^\W*recall( all)?\W*$/i.test(label(b));
@@ -25159,7 +25215,7 @@ nxtSnap | 92_gl_task_data | retired
                 function phaseCell(m, card) {
                     const t = phaseEnd(m), nx = gameNext(card), id = String(m.id);
                     if (t && t > Date.now())
-                        return NL.h("div", { title: nextLabel(m) + " " + dur(Math.max(0, (t - Date.now()) / 1000)) + " \u00B7 " + new Date(t).toISOString().slice(11, 19) + " UTC" }, NL.h("span", { "data-nl2-fat-ph": String(t) }, left(t)));
+                        return NL.h("div", { title: nextLabel(m) + " " + dur(Math.max(0, (t - Date.now()) / 1000)) + " \u00B7 " + (NL.gl589 !== false ? NL.clock(t, { sec: true }) : new Date(t).toISOString().slice(11, 19) + " UTC") }, NL.h("span", { "data-nl2-fat-ph": String(t) }, left(t)));
                     if (nx && nx.cd)
                         return NL.h("div", { title: nx.utc || null }, NL.h("span", { class: /\d/.test(nx.cd) ? null : "nl2-d", "data-nl2-fat-cd": id }, nx.cd));
                     return cell("\u2014");
@@ -25202,7 +25258,7 @@ nxtSnap | 92_gl_task_data | retired
                     const h = homeOf(m);
                     if (!h || h.t <= Date.now())
                         return cell(NL.h("span", { title: "Not enough data to estimate" }, "\u2014"));
-                    const at = new Date(h.t).toISOString().slice(11, 19) + " UTC";
+                    const at = NL.gl589 !== false ? NL.clock(h.t, { sec: true }) : new Date(h.t).toISOString().slice(11, 19) + " UTC";
                     return cell(NL.h("span", { class: h.est ? "nl2-fat-est" : null, "data-nl2-fat-ph": String(h.t), title: (h.est ? "Estimated: part of the trip varies. " : "") + (h.arrive ? "Arrives at " : "Home at ") + at }, left(h.t)));
                 }
                 const ownPlanets = () => new Set([...document.querySelectorAll(".fleet-supply-source select option")].map((o) => (o.textContent || "").replace(/\s*\([^)]*\)\s*$/, "").trim()).filter(Boolean));
@@ -25736,7 +25792,7 @@ nxtSnap | 92_gl_task_data | retired
                     t += 3600000; return t; };
                 const left = (t) => { const s = Math.max(0, Math.round((t - Date.now()) / 1000)), m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m " : m ? m + "m " : "") + (s % 60) + "s"; };
                 const bioOf = () => { const per = Number(sup && sup.dailyCost) / 24; return per > 0 ? "\u2212" + per.toLocaleString("en-US", { maximumFractionDigits: 1 }) + " Bio" : ""; };
-                const tipOf = (t) => { const b = bioOf(); return new Date(t).toISOString().slice(11, 19) + " UTC" + (b ? " \u00B7 " + b : ""); };
+                const tipOf = (t) => { const b = bioOf(); return (NL.gl589 !== false ? NL.clock(t, { sec: true }) : new Date(t).toISOString().slice(11, 19) + " UTC") + (b ? " \u00B7 " + b : ""); };
                 function paint(el) {
                     const t = next();
                     el.hidden = t == null;
@@ -25939,6 +25995,8 @@ nxtSnap | 92_gl_task_data | retired
                 function stamp(t) {
                     if (t == null)
                         return "";
+                    if (NL.gl589 !== false && NL.clock)
+                        return NL.clock(t, { sec: true });
                     const u = fmtParts(t, "UTC");
                     return u.date + " " + u.time + " UTC";
                 }
@@ -26303,14 +26361,14 @@ nxtSnap | 92_gl_task_data | retired
                             cols: [
                                 { k: "x", l: "", w: 34, expand: true, sort: false },
                                 { k: "type", l: "Type", w: 155 },
-                                { k: "age", l: "Time (UTC)", w: 125 },
+                                { k: "age", l: NL.gl589 !== false ? "Time" : "Time (UTC)", w: 125 },
                                 { k: "loc", l: "Location", w: 105 },
                                 { k: "colony", l: "Colony", w: 90, cell: (r) => (r.x.colony ? pvpPlaceLink(r.x.colony, { ownOnly: true }) : "\u2014") },
                                 { k: "res", l: "Result", w: 100, cell: (r) => (r.x.res ? NL.h("span", { class: "nl2-t-pill nl2-frp-st nl2-frp-" + r.x.resCls + " " + (resTone[r.x.resCls] || "") }, r.x.res) : "\u2014") },
                                 { k: "fleet", l: "Your fleet", w: "flex" },
                                 { k: "lost", l: "Lost", w: 90, cell: (r) => (r.x.lostN ? NL.h("span", { class: "nl2-t-bad" }, fmtN(r.x.lostN) + (r.x.lostN === 1 ? " ship" : " ships")) : "\u2014") },
                                 { k: "rounds", l: "Rounds", w: 70 },
-                                { k: "gain", l: "Gains", w: 190, cell: (r) => (r.x.gain.length ? NL.h("span", {}, ...resCell(r.x.gain), r.x.gainX ? " \u00B7 " + r.x.gainX : "") : r.x.gainTxt || "\u2014") },
+                                { k: "gain", l: "Gains", w: 190, cell: (r) => (r.x.gain.length ? NL.h("span", {}, ...resCell(r.x.gain), r.x.gainX ? " \u00B7 " + r.x.gainX : "") : r.x.kind === "raid" ? NL.h("span", {}) : r.x.gainTxt || "\u2014") },
                             ],
                             actions: { w: 80, slots: true, list: [
                                     { k: "read", label: "Mark read", icon: mailIcon, show: (r) => !!(r.x.unread && btnOf(r.x, "read")), tip: () => "Mark this report read (the game's own button)", run: (r) => go(r.x, "read") },
@@ -26337,7 +26395,7 @@ nxtSnap | 92_gl_task_data | retired
                         vals: { type: x.type, loc: x.loc || "", colony: x.colony || "", fleet: x.fleet || "", rounds: x.rounds != null ? String(x.rounds) : "", age: (x.stamp || "").replace(/ UTC$/, "") || x.age || "" },
                         sortVals: { fleet: SORT.fleet(x), gain: SORT.gain(x), lost: SORT.lost(x), rounds: SORT.rounds(x), age: SORT.age(x) },
                         sig: { res: x.res + "|" + x.resCls, gain: x.gainTxt, lost: String(x.lostN) },
-                        tips: { x: open === x.key ? "Close" : "Show details", type: x.type, loc: locTip(x) || "", colony: x.colony || "", fleet: x.fleet || "", gain: x.gain.length ? x.gainTxt : "", lost: x.lostN ? "Ships lost: " + shipTxt(x.lost.slice().sort((a, b) => b.n - a.n)) : "", age: x.stamp ? x.age || "" : "" },
+                        tips: { x: open === x.key ? "Close" : "Show details", type: x.type, loc: locTip(x) || "", colony: x.colony || "", fleet: x.fleet || "", gain: x.gain.length ? x.gainTxt : "", lost: x.lostN ? "Ships lost: " + shipTxt(x.lost.slice().sort((a, b) => b.n - a.n)) : "", age: x.stamp ? (NL.gl589 !== false && x.at != null && NL.dateFull ? NL.dateFull(x.at) + (x.age ? " \u00B7 " + x.age : "") : x.age || "") : "" },
                     })));
                 }
                 function paintTable(list, rows) { return paintShared(list, rows); }
@@ -29180,6 +29238,8 @@ nxtSnap | 92_gl_task_data | retired
             return d ? `${d}d ${h}h` : h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(s).padStart(2, "0")}s`;
         };
         const trClock = (t) => {
+            if (NL.gl589 !== false)
+                return NL.clock(t);
             const d = new Date(t), today = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
             return (today ? "" : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] + " ") + d.toISOString().slice(11, 16) + " UTC";
         };
@@ -32628,7 +32688,8 @@ nxtSnap | 92_gl_task_data | retired
                 const n0 = (v) => (Number.isFinite(+v) ? +v : 0);
                 const fmt = (n) => Math.round(n0(n)).toLocaleString("en-US");
                 const utc = (t) => new Date(t).toISOString().slice(11, 19);
-                const utcDay = (t) => utc(t) + " UTC";
+                const utcDay = (t) => (NL.gl589 !== false ? NL.clock(t, { sec: true }) : utc(t) + " UTC");
+                const nowTxt = () => (NL.gl589 !== false ? NL.clock(Date.now(), { sec: true }) : utc(Date.now()) + " UTC");
                 const dur = (sec) => {
                     const a = Math.max(0, Math.ceil(n0(sec))), d = Math.floor(a / 86400), h = Math.floor(a % 86400 / 3600), m = Math.floor(a % 3600 / 60), r = a % 60;
                     return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(r).padStart(2, "0")}s`;
@@ -32970,7 +33031,7 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             return rows;
                         },
-                        sumExtra: () => [["Now", NL.h("span", { "data-nl2-atk-now": "" }, utc(Date.now()) + " UTC")]],
+                        sumExtra: () => [["Now", NL.h("span", { "data-nl2-atk-now": "" }, nowTxt())]],
                         send: async (snap, ctl) => {
                             let extra = {};
                             for (let i = 0; i < 4; i++) {
@@ -33010,7 +33071,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (!moon)
                         get("/api/fleet/combined-assaults").then((d) => { A.convoy = (d && Array.isArray(d.assaults) ? d.assaults.find((x) => x && String(x.targetPlanetId) === String(r.id)) : null) || false; live(); }).catch(() => { A.convoy = false; live(); });
                     const tick = setInterval(() => { const n = document.querySelector("[data-nl2-atk-now]"); if (n)
-                        n.textContent = utc(Date.now()) + " UTC"; }, 1000);
+                        n.textContent = nowTxt(); }, 1000);
                     try {
                         await NL.fleet.open(o2);
                     }
@@ -33315,13 +33376,13 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     if (pill.nextElementSibling !== mine)
                         pill.after(mine);
-                    mine.textContent = "Now " + utc(Date.now()) + " UTC";
+                    mine.textContent = "Now " + nowTxt();
                     if (!gTick)
                         gTick = setInterval(() => { const m = document.querySelector(".fleet-form .nl2-gclock"); if (!m) {
                             clearInterval(gTick);
                             gTick = 0;
                             return;
-                        } m.textContent = "Now " + utc(Date.now()) + " UTC"; }, 1000);
+                        } m.textContent = "Now " + nowTxt(); }, 1000);
                 }
                 NL.watch(".fleet-form", gameClock);
                 const travelOf = (m) => { const x = (m.textContent || "").match(/Travel:\s*((?:\d+\s*[dhms]\s*)+)/); if (!x)
@@ -34292,7 +34353,12 @@ nxtSnap | 92_gl_task_data | retired
                         }
                     }, 1000);
                 };
-                const repDate = (t) => { const d = new Date(t); return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC"; };
+                const repDate = (t) => {
+                    if (NL.gl589 !== false && NL.clock)
+                        return NL.clock(t);
+                    const d = new Date(t);
+                    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC";
+                };
                 const CORE_WHY = { guard: "The guard held the perimeter." };
                 const CORE_DAY = 24 * 3600000;
                 const coreGone = (r) => Date.now() - (ts(r.resolvedAt || r.createdAt) || 0) > CORE_DAY;
@@ -34353,7 +34419,7 @@ nxtSnap | 92_gl_task_data | retired
                                     { k: "catk", label: "Attack", cls: "nl2-t-b-bad", show: (x) => !!(NL.fleetCoreSend && x.core && x.sg && !x.run && !(ts(x.sg.latestArrivalAt) && ts(x.sg.latestArrivalAt) <= Date.now())), enabled: () => !!(NL.pve && NL.pve.openGenesisCore), tip: () => "Send a fleet to the Genesis Core", run: (x) => NL.pve.openGenesisCore(x.sg) },
                                 ] } });
                         box._tr = NL.table.mount(h2, { id: "fl-genesis-reports", empty: "No reports yet.", cols: [
-                                { k: "date", l: "Date", w: 140, cell: (x) => x.date },
+                                { k: "date", l: "Date", w: 140, cell: (x) => (NL.gl589 !== false && x.t && NL.clockEl ? NL.clockEl(x.t) : x.date) },
                                 { k: "type", l: "Base type", w: 110, name: true },
                                 { k: "res", l: "Result", w: 120, cell: (x) => NL.h("span", x.resTip ? { class: x.res[1], [TIP]: x.resTip } : { class: x.res[1] }, x.res[0]) },
                                 { k: "sent", l: "Ships sent", w: "flex", cell: (x) => (x.sentAll ? NL.h("span", { [TIP]: x.sentAll }, x.vals.sent) : x.vals.sent) },
@@ -34883,7 +34949,7 @@ nxtSnap | 92_gl_task_data | retired
                     return { ...(saved || {}), ...(live || {}) };
                 };
                 const timeTxt = (t) => (Number.isFinite(t) ? NL.clock(t) : "");
-                const fullUtc = (t) => new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+                const fullUtc = (t) => (NL.gl589 !== false && NL.dateFull ? NL.dateFull(t) + " " + new Date(t).toISOString().slice(11, 19) : new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC");
                 function reports(tab, list) {
                     const cards = [...list.querySelectorAll(":scope > .expedition-report-card")];
                     const head = (() => { let h = list.previousElementSibling; while (h && h.tagName !== "H4" && h.classList.contains("nl2-pbr"))
@@ -35339,7 +35405,7 @@ nxtSnap | 92_gl_task_data | retired
                     const cd = (k) => NL.h("span", { class: "nl2-ptg-air", "data-nl2-pharr": String(t), "data-nl2-phk": k }, ptgDur(Math.max(0, Math.round((t - Date.now()) / 1000))));
                     const dir = f.direction === "incoming" ? "Incoming" : f.direction === "outgoing" ? "Outgoing" : "";
                     const hostile = !f.isOwn && f.direction === "incoming" && /^(attack|raid)/.test(String(f.missionType || ""));
-                    return { key: "f" + i, when: going ? cd("arr") : null, back: back ? cd("ret") : null, vals: { mis: phMission(f.missionType || f.status), dir, own: (tag ? tag + " " : "") + (f.owner || "\u2014") + (f.isOwn ? " (you)" : ""), src: (f.source && typeof f.source === "object" ? f.source.name : f.source) || "\u2014", dst: (f.target && typeof f.target === "object" ? f.target.name : f.target) || "\u2014", when: going ? "" : f.status && f.status !== "returning" ? phMission(f.status) : "\u2014", ret: back ? "" : "Unknown", comp }, sortVals: { when: going ? t : Infinity, ret: back ? t : Infinity }, cellCls: { mis: hostile ? "nl2-t-bad" : f.isOwn ? "nl2-t-ok" : "" }, tips: { when: going ? "Arrives " + new Date(t).toISOString().slice(11, 19) + " UTC" : "", ret: back ? "Returns " + new Date(t).toISOString().slice(11, 19) + " UTC" : "The game gives no return time for this fleet", comp: comp, own: f.ownerAlliance || "" } };
+                    return { key: "f" + i, when: going ? cd("arr") : null, back: back ? cd("ret") : null, vals: { mis: phMission(f.missionType || f.status), dir, own: (tag ? tag + " " : "") + (f.owner || "\u2014") + (f.isOwn ? " (you)" : ""), src: (f.source && typeof f.source === "object" ? f.source.name : f.source) || "\u2014", dst: (f.target && typeof f.target === "object" ? f.target.name : f.target) || "\u2014", when: going ? "" : f.status && f.status !== "returning" ? phMission(f.status) : "\u2014", ret: back ? "" : "Unknown", comp }, sortVals: { when: going ? t : Infinity, ret: back ? t : Infinity }, cellCls: { mis: hostile ? "nl2-t-bad" : f.isOwn ? "nl2-t-ok" : "" }, tips: { when: going ? "Arrives " + (NL.gl589 !== false ? NL.clock(t, { sec: true }) : new Date(t).toISOString().slice(11, 19) + " UTC") : "", ret: back ? "Returns " + (NL.gl589 !== false ? NL.clock(t, { sec: true }) : new Date(t).toISOString().slice(11, 19) + " UTC") : "The game gives no return time for this fleet", comp: comp, own: f.ownerAlliance || "" } };
                 });
                 const host = NL.h("div", { class: "nl2-php-host" });
                 const T = NL.table.mount(host, { id: "ptg-ph", cols: [{ k: "mis", l: "Mission", w: 124 }, { k: "dir", l: "Direction", w: 86 }, { k: "own", l: "Owner", w: 130 }, { k: "src", l: "From", w: 100 }, { k: "dst", l: "To", w: 100 }, { k: "when", l: "Arrives", w: 92, cell: (r) => r.when || r.vals.when }, { k: "ret", l: "Returns", w: 92, cell: (r) => r.back || r.vals.ret }, { k: "comp", l: "Fleet", w: "flex" }] });
@@ -37473,7 +37539,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (rc)
                             NL.tip(rc, "Recall this " + (a.raid ? "Raid" : "Attack"));
                         const el = NL.h("div", null, NL.h("span", { class: "nl2-ptg-air", "data-nl2-arr": String(a.t), "data-nl2-mid": String(a.id), "data-nl2-k": "hit" }, left > 0 ? ptgDur(left) : "landing"), air.length > 1 ? " +" + (air.length - 1) : null, rc);
-                        const line = (x) => (x.raid ? "Raid" : "Attack") + " \u00B7 arrives " + new Date(x.t).toISOString().slice(11, 19) + " UTC";
+                        const line = (x) => (x.raid ? "Raid" : "Attack") + " \u00B7 arrives " + (NL.gl589 !== false ? NL.clock(x.t, { sec: true }) : new Date(x.t).toISOString().slice(11, 19) + " UTC");
                         NL.tip(el, NL.ptgHitComp ? air.map((x) => line(x) + (hitComp(x.m) ? " \u00B7 " + hitComp(x.m) : "")).join("\n") : air.map(line).join(" \u00B7 "));
                         return el;
                     }
@@ -39918,7 +39984,12 @@ nxtSnap | 92_gl_task_data | retired
                     catch (e) { }
                     return null;
                 };
-                const utc = (ms) => { const x = new Date(ms); return x.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + " " + String(x.getUTCHours()).padStart(2, "0") + ":" + String(x.getUTCMinutes()).padStart(2, "0"); };
+                const utc = (ms) => {
+                    if (NL.gl589 !== false && NL.clock)
+                        return NL.clock(ms);
+                    const x = new Date(ms);
+                    return x.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + " " + String(x.getUTCHours()).padStart(2, "0") + ":" + String(x.getUTCMinutes()).padStart(2, "0");
+                };
                 const warnH = () => { const h = Number(st.get("warnH", 8)); return h > 0 ? Math.min(48, Math.floor(h)) : 0; };
                 const warnMs = () => warnH() * 3600000;
                 const warnTip = () => "Under " + warnH() + (warnH() === 1 ? " hour" : " hours") + " left in this queue";
@@ -44370,6 +44441,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl404 = true;
         NL.fl405 = true;
         NL.fl702 = true;
+        NL.fl776 = true;
         NL.fl743 = true;
         NL.fl772 = true;
         NL.fl411 = true;
@@ -49016,7 +49088,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const html = rows.length ? rows.map(({ m, dist, own }) => "<tr><td>" + esc(m.name) + (own ? " <span class=\"nxs-dim nxs-ruinown\">yours</span>" : "") + "</td><td>" + sysLinkHtml(m.sysId, m.sysName) + "</td>"
                         + "<td><span class=\"" + distCls(dist) + "\">" + Math.round(dist) + " ly</span></td>"
-                        + (ru3 ? "" : "<td>" + (sv[m.id] ? "<span class=\"nxs-dim\" data-nl2-tip=\"" + esc(NL.fl382 ? new Date(sv[m.id]).toISOString().replace("T", " ").slice(0, 19) + " UTC" : new Date(sv[m.id]).toLocaleString()) + "\">" + fmtAgo(now - sv[m.id]) + " ago</span>" : dashCell) + "</td>")
+                        + (ru3 ? "" : "<td>" + (sv[m.id] ? "<span class=\"nxs-dim\" data-nl2-tip=\"" + esc(NL.fl382 ? (NL.gl589 !== false && NL.dateFull ? NL.dateFull(sv[m.id]) + " " + new Date(sv[m.id]).toISOString().slice(11, 19) : new Date(sv[m.id]).toISOString().replace("T", " ").slice(0, 19) + " UTC") : new Date(sv[m.id]).toLocaleString()) + "\">" + fmtAgo(now - sv[m.id]) + " ago</span>" : dashCell) + "</td>")
                         + "<td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-ruin=\"" + m.id + "\">Survey</button></td></tr>").join("")
                         : "<tr><td colspan=\"" + (ru3 ? 4 : 5) + "\" class=\"nxs-dim\">" + (more ? "Looking for Ancient moons\u2026" : nMoons ? "Every Ancient moon on file is being surveyed or cooling down" + (nextFree ? " \u00B7 next one free in <span data-cd=\"" + nextFree + "\"></span>" : "") + "." : "No Ancient moons within " + RUIN_RANGE + " ly of your dead-space planets.") + "</td></tr>";
                     const tb = sec.querySelector(".nxs-tbody");
@@ -52898,8 +52970,9 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         const keys = Object.keys(cur), tot = (rp) => Object.values(rp.ratio).reduce((a, v) => a + v, 0);
                         if (keys.length) {
+                            const cut = NL.fl776 ? num((lsGet(IGNORE_KEY, {}) || {})["mine:escort"]) : 0;
                             const losers = L.filter((rp) => rp.bad && keys.every((k) => Math.round((rp.ratio[k] || 0) * 100) >= cur[k])).sort((a, b) => b.at - a.at);
-                            if (losers.length) {
+                            if (losers.length && !(cut && losers[0].at > 0 && losers[0].at <= cut)) {
                                 const w = losers[0];
                                 out.warn = "An escort ratio this strong or stronger lost ships before: " + (w.lost.length ? w.lost.map((x) => fmt(x.n) + " " + shipNm(x.name)).join(", ") : "no ships, but the raid went badly") + " at " + ratioStr(w, Object.keys(w.ratio)) + " (" + rpWhy(w) + ").";
                                 const allBad = L.filter((rp) => rp.bad).sort((a, b) => tot(b) - tot(a))[0], clean = L.filter((rp) => !rp.bad).sort((a, b) => tot(a) - tot(b))[0];
@@ -53077,7 +53150,8 @@ nxtSnap | 92_gl_task_data | retired
                             hook();
                             const out = st.notes.slice(), li = lossInfo();
                             if (li.warn)
-                                out.push({ level: "yellow", text: li.warn });
+                                out.push({ level: "yellow", text: li.warn, ...(NL.fl776 ? { action: { label: "Dismiss", title: "Ignore the raids so far; a newer bad raid shows the warning again", run: () => { const m = lsGet(IGNORE_KEY, {}) || {}; m["mine:escort"] = Date.now(); const ks = Object.keys(m); while (ks.length > 300)
+                                                delete m[ks.shift()]; lsSet(IGNORE_KEY, m); } } } : {}) });
                             const e = est && est.raw;
                             if (e && e.inRange === false)
                                 out.push({ level: "red", text: "Out of range from " + srcName() + "." });
@@ -55881,6 +55955,8 @@ nxtSnap | 92_gl_task_data | retired
             const left = (ms) => { if (!(ms > 0))
                 return "0s"; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + "h " + pad(m) + "m" : m + "m " + pad(s % 60) + "s"; };
             const clock = (t) => {
+                if (NL.gl589 !== false && NL.clock)
+                    return NL.clock(t, { sec: true });
                 const d = new Date(t), now = new Date();
                 const c = pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
                 return d.getUTCDate() === now.getUTCDate() && d.getUTCMonth() === now.getUTCMonth() ? c : c + " (" + d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + ")";
@@ -55911,7 +55987,7 @@ nxtSnap | 92_gl_task_data | retired
                             key: String(m.id),
                             vals: { id: "#" + m.id, planet: m.sourcePlanetName || "\u2014", cov: cap1(m.patrolCoverage), mode: cap1(m.patrolMode), ships: ships || "\u2014", status: cap1(m.status === "stationed" ? "patrolling" : m.status), left: end ? left(end - now) : "\u2014", ends: end ? clock(end) : "\u2014" },
                             sortVals: { left: end || 0, ends: end || 0 },
-                            tips: { ships }
+                            tips: { ships, ends: end && NL.gl589 !== false && NL.dateFull ? NL.dateFull(end) : "" }
                         })) }]);
             }
             function build(sc) {
@@ -55929,7 +56005,7 @@ nxtSnap | 92_gl_task_data | retired
                         { k: "ships", l: "Ships", w: "flex" },
                         { k: "status", l: "Status", w: 110, cell: (r) => NL.h("span", { class: "nl2-t-pill nl2-t-pill-ok" }, r.vals.status) },
                         { k: "left", l: "Time left", w: 100, cell: (r) => NL.h("span", { class: "nl2-pt-cd" }, r.vals.left) },
-                        { k: "ends", l: "Ends (UTC)", w: 140 }
+                        { k: "ends", l: NL.gl589 !== false ? "Ends" : "Ends (UTC)", w: 140 }
                     ] });
             }
             const drop = () => { if (tbl && tbl.destroy)
@@ -56070,9 +56146,15 @@ nxtSnap | 92_gl_task_data | retired
                 const saved = !!saveB && (saveB.classList.contains("saved") || saveB.getAttribute("aria-pressed") === "true" || (!!r.isSaved && !saveB.dataset.nl2Toggled));
                 return { c, i, r, id: r.id, t, ev: r.eventTitle || txt(c.querySelector(".expedition-event")), desc: r.eventDescription || txt(c.querySelector(".expedition-report-desc")), gen: txt(c.querySelector(".genesis-found-line")), loot, art, lost: lossesOf(c), rw: rewardsOf(c, r), vessel, unread: c.classList.contains("unread") || (r.isRead === false && !!readB), saveB, delB, readB, saved };
             }
-            const dateTxt = (t) => { if (!Number.isFinite(t))
-                return "\u2014"; const d = new Date(t), p2 = (n) => String(n).padStart(2, "0"); return d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()); };
-            const fullUtc = (t) => (Number.isFinite(t) ? new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "");
+            const dateTxt = (t) => {
+                if (!Number.isFinite(t))
+                    return "\u2014";
+                if (NL.gl589 !== false && NL.clock)
+                    return NL.clock(t);
+                const d = new Date(t), p2 = (n) => String(n).padStart(2, "0");
+                return d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes());
+            };
+            const fullUtc = (t) => (Number.isFinite(t) && NL.gl589 !== false && NL.dateFull ? NL.dateFull(t) + " " + new Date(t).toISOString().slice(11, 16) : Number.isFinite(t) ? new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "");
             const artTxt = (n) => (n ? fmt(n) + " Artifact" + (n === 1 ? "" : "s") : "\u2014");
             const rwCell = (x) => (x.rw.length ? NL.h("span", { class: "nl2-xpr-rw" }, NL.h("span", null, x.rw.map((y) => [y.kind, y.name].filter(Boolean).join(" \u00B7 ")).join(", ")), ...x.rw.filter((y) => y.rarity).slice(0, 1).map((y) => NL.h("span", { class: RARP[y.rarity] || "nl2-t-pill" }, cap1(y.rarity)))) : "\u2014");
             function detail(x) {
@@ -56122,7 +56204,7 @@ nxtSnap | 92_gl_task_data | retired
                     box._cs = colSig;
                     box._t = NL.table.mount(box._host, { id: "xprep", cols: [
                             { k: "x", l: "", w: 28, expand: true },
-                            { k: "t", l: "Date (UTC)", w: 104 },
+                            { k: "t", l: NL.gl589 !== false ? "Date" : "Date (UTC)", w: 104 },
                             { k: "ev", l: "Event", w: "flex" },
                             ...base.map((k) => ({ k: "l." + k, l: "", w: 86, icon: RICON(k), tip: resName(k) })),
                             ...(anyRare ? [{ k: "rare", l: "Rare", w: 170, cell: (x) => rareCell(rareOf(x.r2)) }] : []),
@@ -56300,9 +56382,15 @@ nxtSnap | 92_gl_task_data | retired
                     lines.push(NL.h("div", { class: "nl2-ptr-find" }, NL.h("b", null, "Pirates"), NL.h("span", null, toned(outTone(x.a.outcome), x.pir)), NL.h("span", { class: x.haul ? "nl2-t-bad" : "" }, x.haul ? lootCell(x.haulL, "\u2212") : "\u2014"), NL.h("span", { class: "nl2-t-bad" }, [x.haul ? "Haul taken" : "", x.lost.length ? "Lost " + x.lost.join(", ") : ""].filter(Boolean).join(" \u00B7 "))));
                 return NL.h("div", { class: "nl2-ptr-det" }, x.flav ? NL.h("div", { class: "nl2-ptr-fl" }, x.flav) : null, ...lines);
             }
-            const dateTxt = (t) => { if (!Number.isFinite(t))
-                return "\u2014"; const d = new Date(t), p2 = (n) => String(n).padStart(2, "0"); return d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()); };
-            const fullUtc = (t) => (Number.isFinite(t) ? new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "");
+            const dateTxt = (t) => {
+                if (!Number.isFinite(t))
+                    return "\u2014";
+                if (NL.gl589 !== false && NL.clock)
+                    return NL.clock(t);
+                const d = new Date(t), p2 = (n) => String(n).padStart(2, "0");
+                return d.getUTCDate() + " " + d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes());
+            };
+            const fullUtc = (t) => (Number.isFinite(t) && NL.gl589 !== false && NL.dateFull ? NL.dateFull(t) + " " + new Date(t).toISOString().slice(11, 16) : Number.isFinite(t) ? new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "");
             let savedOnly = false;
             function paint(pv, list, sc) {
                 const cards = [...list.querySelectorAll(SEL.card)];
@@ -56349,7 +56437,7 @@ nxtSnap | 92_gl_task_data | retired
                     box._cs = colSig;
                     box._t = NL.table.mount(box._host, { id: "ptrep", oneGroup: true, cols: [
                             { k: "x", l: "", w: 28, expand: true },
-                            { k: "t", l: "Date (UTC)", w: 104 },
+                            { k: "t", l: NL.gl589 !== false ? "Date" : "Date (UTC)", w: 104 },
                             { k: "planet", l: "Planet", w: 80 },
                             { k: "ships", l: "Ships", w: "flex" },
                             { k: "pat", l: "Patrol", w: 190, cell: (x) => { const d = x.r2; const pre = [d.cov, d.hours ? d.hours + "h" : ""].filter(Boolean).join(" \u00B7 "); return d.depl ? NL.h("span", null, pre ? pre + " \u00B7 " : "", toned(deplTone(d.deplK), d.depl)) : pre || "\u2014"; } },
