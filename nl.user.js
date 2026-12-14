@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.238
+// @version      0.5.239
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.238", features: [] };
+    const NL = window.__nl2 = { version: "0.5.239", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -44346,6 +44346,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl404 = true;
         NL.fl405 = true;
         NL.fl702 = true;
+        NL.fl772 = true;
         NL.fl411 = true;
         NL.fl412 = true;
         NL.fl423 = true;
@@ -48070,6 +48071,23 @@ nxtSnap | 92_gl_task_data | retired
                         catch (e) { }
                 }
                 const genTimers = new Map();
+                const genGot = (id) => { const w = genWork(); return !!w.battles[id] || !w.attacks[id] || pvLogRead(GEN_LOG_KEY).some((x) => String(x.id) === String(id)); };
+                function genRead(id, left) {
+                    const w = genWork();
+                    if (w.tried[id] || genGot(id))
+                        return;
+                    paced(() => getJson("/api/fleet/reports/" + id)).catch(() => { }).then(() => {
+                        if (genGot(id) || left <= 0) {
+                            const w2 = genWork();
+                            if (w2.attacks[id] || w2.battles[id]) {
+                                w2.tried[id] = Date.now();
+                                genSave(w2);
+                            }
+                            return;
+                        }
+                        setTimeout(() => genRead(id, left - 1), NL.__genRetry != null ? NL.__genRetry : 60000);
+                    });
+                }
                 function genBases(data) {
                     if (!NL.genesisRec || !data || typeof data !== "object")
                         return;
@@ -48093,7 +48111,10 @@ nxtSnap | 92_gl_task_data | retired
                             continue;
                         if (!w.attacks[r.id])
                             w.attacks[r.id] = { ...genFlat(r), seen: now };
-                        if (!w.battles[r.id] && !w.tried[r.id] && !genTimers.has(String(r.id))) {
+                        if (NL.fl772 && !w.battles[r.id] && !w.tried[r.id] && !genTimers.has(String(r.id))) {
+                            genTimers.set(String(r.id), setTimeout(() => genRead(r.id, 1), NL.__genWait != null ? NL.__genWait : 0));
+                        }
+                        else if (!NL.fl772 && !w.battles[r.id] && !w.tried[r.id] && !genTimers.has(String(r.id))) {
                             genTimers.set(String(r.id), setTimeout(() => {
                                 const w2 = genWork();
                                 if (w2.battles[r.id] || w2.tried[r.id] || !w2.attacks[r.id])
@@ -48152,6 +48173,26 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     catch (e) { }
                 }
+                function coreRead(k, left) {
+                    if (NL.genCoreLog()[k] || genWork().tried[k] || !(NL.data && NL.data.need))
+                        return;
+                    if (NL.data.paused && NL.data.paused()) {
+                        coreTimers.delete(k);
+                        return;
+                    }
+                    Promise.resolve().then(() => NL.data.need("report", { id: k })).then((r) => { if (r && r.data)
+                        coreKeep(k, r.data); }, () => { }).then(() => {
+                        if (NL.genCoreLog()[k])
+                            return;
+                        if (left <= 0) {
+                            const w = genWork();
+                            w.tried[k] = Date.now();
+                            genSave(w);
+                            return;
+                        }
+                        setTimeout(() => coreRead(k, left - 1), NL.__genRetry != null ? NL.__genRetry : 60000);
+                    });
+                }
                 function coreRuns(data) {
                     if (!NL.genesisRec || !data || typeof data !== "object" || !Array.isArray(data.history))
                         return;
@@ -48175,6 +48216,10 @@ nxtSnap | 92_gl_task_data | retired
                                 continue;
                             if (genWork().tried[k])
                                 continue;
+                            if (NL.fl772) {
+                                coreTimers.set(k, setTimeout(() => coreRead(k, 1), NL.__genCoreWait != null ? NL.__genCoreWait : 0));
+                                continue;
+                            }
                             coreTimers.set(k, setTimeout(() => {
                                 coreTimers.delete(k);
                                 if (NL.genCoreLog()[k])

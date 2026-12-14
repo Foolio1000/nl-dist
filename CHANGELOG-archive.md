@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.219 · Dec 9, 2026
+
+**🏗️ Buildings**
+- The Queued pill on the Buildings table is now indigo, so queued buildings stand apart from the grey ones that can't be built yet (BU-072)
+
 ## v0.5.218 · Dec 9, 2026
 
 **🚀 Genesis Core**

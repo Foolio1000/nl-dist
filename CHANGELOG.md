@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.239 · Dec 14, 2026
+
+**🚀 Fleet**
+- Genesis Reports rows for base attacks and Genesis Core battles now fill in as soon as the battle report exists, instead of staying blank for two minutes or more. If the first read fails, the script tries once more instead of leaving the row blank for good (FL-772)
+
 ## v0.5.238 · Dec 13, 2026
 
 **🚀 Fleet**
@@ -132,8 +137,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 **🧩 Other**
 - Pages that offer both cards and a table now share one Cards | Table switch, which is set to Table by default (GL-562)
 - Active Patrols and Patrol Reports show their group heading above the column headers, and the headers fold away with the group (GL-563)
-
-## v0.5.219 · Dec 9, 2026
-
-**🏗️ Buildings**
-- The Queued pill on the Buildings table is now indigo, so queued buildings stand apart from the grey ones that can't be built yet (BU-072)
