@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.221 · Dec 9, 2026
+
+**📊 Fleet > Reports**
+- Reports Table View has a new Lost column right after Result. It shows your own ships lost in red (say "2 ships"), or "—" when you lost none, and you can sort by it. Losses in the expanded details row are red too, instead of gold (FL-741)
+
 ## v0.5.220 · Dec 9, 2026
 
 **🔬 Research**
