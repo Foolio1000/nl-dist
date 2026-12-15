@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.242
+// @version      0.5.243
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.242", features: [] };
+    const NL = window.__nl2 = { version: "0.5.243", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -8126,8 +8126,9 @@ nxtSnap | 92_gl_task_data | retired
             if (xpBox.getAttribute("data-nl2-tip") !== tip)
                 xpBox.setAttribute("data-nl2-tip", tip);
         }
-        const LD_MT = { wormhole: "Wormhole", attack_pirates: "Pirate Camp", expedition: "Expedition", mine: "Mining", mining: "Mining", investigate: "Anomaly", survey: "Survey", xeno_survey: "Xeno Survey", collect_debris: "Debris", deliver: "Deliver", transfer: "Transfer", supply: "Supply", collect: "Collect", spy: "Spy", spy_moon: "Spy", spy_station: "Spy", patrol: "Patrol", leadership_move: "Moving", attack: "Attack" };
-        const ldType = (mt) => LD_MT[mt] || String(mt || "").split(/[_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+        const LD_MT = { wormhole: "Wormhole", attack_pirates: "Pirate Camp", expedition: "Expedition", mine: "Mining", mining: "Mining", investigate: "Anomaly", survey: "Survey", xeno_survey: "Xeno Survey", collect_debris: "Debris", deliver: "Deliver", transfer: "Transfer", supply: "Supply", collect: "Collect", spy: "Spy", spy_moon: "Spy", spy_station: "Spy", patrol: "Patrol", leadership_move: "Moving", attack: "Attack", ally_help: "Ally Help" };
+        NL.missionLabel = (mt) => LD_MT[mt] || String(mt || "").split(/[_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+        const ldType = (mt) => NL.missionLabel(mt);
         NL.ldHp = true;
         function hpRender() {
             if (!hpBox)
@@ -17832,6 +17833,7 @@ nxtSnap | 92_gl_task_data | retired
                 const enIcon = (sp) => enImg(sp) || !!sp.querySelector("svg") || [...sp.querySelectorAll(".ui-icon, .game-glyph")].some((g) => !/\/(stat(?!Energy)[A-Za-z]*|wpn[A-Za-z]*|armor[A-Za-z]*)\.(?:webp|png|svg)/i.test(maskOf(g)));
                 const chipOf = (card) => [...card.querySelectorAll(".building-effect > *")].find((sp) => enIcon(sp) && !resImg(sp)
                     && /^\+\s*[\d.,]+$/.test((sp.textContent || "").trim()));
+                const lastSig = new WeakMap();
                 NL.watch(".buildings-page .buildings-grid", (g) => {
                     const on = !!g.closest(".buildings-page[data-nl2-bt]");
                     const rows = [];
@@ -17865,6 +17867,11 @@ nxtSnap | 92_gl_task_data | retired
                             : r.c && r.c.bad ? "Cost not available (no RSS value for " + r.c.bad + ")" : "Cost not available";
                         NL.tip(r.chip, tip);
                     });
+                    const sig = rows.map((r) => [r.chip.getAttribute("data-nl2-en-adj"), r.chip.hasAttribute("data-nl2-en-best"), r.chip.hasAttribute("data-nl2-en-est"), r.chip.getAttribute(NL.tipA || "data-nl2-tip")].join("~")).join("|");
+                    if (sig !== lastSig.get(g)) {
+                        lastSig.set(g, sig);
+                        NL._kick();
+                    }
                 });
             },
         });
@@ -20054,7 +20061,7 @@ nxtSnap | 92_gl_task_data | retired
                     return { card, defKey: km ? km[1] : "", name: txt(card.querySelector(".artifact-name")), qty: unid ? 1 : qm ? +qm[1] : 1, ui, tier: tierEl ? txt(tierEl).toLowerCase() : "", status: txt(card.querySelector(".artifact-status-badge")), scope: txt(card.querySelector(".artifact-scope-badge")), effect: txt(card.querySelector(".artifact-effect-summary")), loc, trans: /transcend/i.test(secT), unid, about: unid ? txt(card.querySelector(".artifact-description")) : "", study: unid ? card.querySelector(".study-btn") : null, studying, timer: studying ? txt(card.querySelector(".artifact-timer")).replace(/^identified in\s*:?\s*/i, "") : "" };
                 }
                 const placeOf = (loc) => { const m = /^permanent\s*\(([^)]*)\)?/i.exec(loc || ""); return !m ? loc : /global|all/i.test(m[1]) || !m[1].trim() ? "Global" : m[1].trim(); };
-                const keyOf = (c) => (c.unid ? ["u", c.ui, c.name, c.loc] : [c.trans ? "t" : "i", c.name, c.loc, c.status]).join("|");
+                const keyOf = (c) => (c.unid && !c.studying ? ["u", "w"] : c.unid ? ["u", c.ui, c.name, c.loc] : [c.trans ? "t" : "i", c.name, c.loc, c.status]).join("|");
                 const sameDef = (a, c) => !!a.definition && (c.defKey ? a.definition.key === c.defKey : a.definition.name === c.name);
                 const cardFor = (key) => cardsNow().find((c) => keyOf(cardInfo(c)) === key) || null;
                 function copiesOf(c, pl) {
@@ -20063,6 +20070,12 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const secOf = (c) => (c.unid ? "unid" : /^active/i.test(c.status) ? "active" : c.trans ? "trans" : /listed|market|hub/i.test(c.status) ? "listed" : "coll");
                 const studyT = (c) => { const m = /\(([^)]+)\)/.exec(c.study ? txt(c.study) : ""); return m ? m[1] : "\u2014"; };
+                function waitN() {
+                    const api = arts.filter((a) => a.status === "unidentified").length;
+                    const h = /\((\d+)\)/.exec(txt(gq(".artifact-section .section-title.unidentified")));
+                    const cs = [...document.querySelectorAll(".artifacts-page .artifact-card.unidentified")].reduce((s, c) => { const m = /(\d+)/.exec(txt(c.querySelector(".artifact-stack-count"))); return s + (m ? +m[1] : 1); }, 0);
+                    return Math.max(api, h ? +h[1] : 0, cs);
+                }
                 function unidRow(c, pl) {
                     const now = Date.now(), ends = arts.filter((a) => (a.status === "unidentified" || a.status === "studying") && (pl[a.studyPlanetId] === c.loc || pl[a.planetId] === c.loc))
                         .map((a) => Date.parse(a.studyEndsAt || "") || 0).filter((x) => x > now).sort((a, b) => a - b)[0] || 0;
@@ -20074,7 +20087,7 @@ nxtSnap | 92_gl_task_data | retired
                         d: c,
                         open: openSet.has(keyOf(c)),
                         link: (r) => toggle(r.key),
-                        vals: { qty: c.qty, scope: "\u2014", loc: placeOf(c.loc) || "\u2014", fx: c.about || "\u2014", dur: "\u2014", prep: studyT(c), cost: "\u2014", st, rec: "\u2014" },
+                        vals: { qty: c.studying ? 1 : waitN(), scope: "\u2014", loc: c.studying ? placeOf(c.loc) || "\u2014" : "\u2014", fx: c.about || "\u2014", dur: "\u2014", prep: studyT(c), cost: "\u2014", st, rec: "\u2014" },
                         sortVals: { rar: -1, st: ends || null },
                         tips: { fx: c.about },
                         detail: (r) => detailOf(r.key),
@@ -20364,12 +20377,12 @@ nxtSnap | 92_gl_task_data | retired
                     syncUi();
                     if (!tbl)
                         tbl = NL.table.mount(ui.tw, { id: "rea", cols: COLS });
-                    const pl = planets(), rows = cardsNow().map((c) => rowOf(cardInfo(c), pl));
+                    const pl = planets(), rows = cardsNow().map((c) => rowOf(cardInfo(c), pl)).filter((r, i, all) => all.findIndex((x) => x.key === r.key) === i);
                     const s = JSON.stringify([rows.map((r) => [r.key, r.vals, r.open]), marks ? marks.size : -1, slots()]) + Math.floor(Date.now() / 30000);
                     if (s === sig)
                         return;
                     sig = s;
-                    const secs = SECS.map(([id, l]) => { const rs = rows.filter((r) => secOf(r.d) === id); return { id, label: l + " (" + rs.length + ")", sub: id === "unid" ? slots() : "", rows: rs }; }).filter((x) => x.rows.length || (x.id !== "listed" && x.id !== "unid"));
+                    const secs = SECS.map(([id, l]) => { const rs = rows.filter((r) => secOf(r.d) === id); return { id, label: l + " (" + (id === "unid" ? rs.reduce((s, r) => s + (+r.vals.qty || 1), 0) : rs.length) + ")", sub: id === "unid" ? slots() : "", rows: rs }; }).filter((x) => x.rows.length || (x.id !== "listed" && x.id !== "unid"));
                     tbl.update(secs);
                 }
                 NL.watch(".artifacts-page", paint);
@@ -25288,7 +25301,10 @@ nxtSnap | 92_gl_task_data | retired
                         if (MFAM[k].includes(x) || MFAM[k].includes(x.replace(/s$/, "")))
                             return k;
                 } return "oth"; };
-                const plainBadge = (badge, m) => { const tx = fatOutMine(m) ? "Outpost Mining" : (badge.textContent || "").replace(/^[^A-Za-z0-9]+/, "").replace(/\s+/g, " ").trim(); return NL.h("span", { class: badge.className, "data-nl2-mfam": mFam(m && m.missionType, tx) }, tx); };
+                const MT_RAW = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
+                const mLabel = (t) => (NL.missionLabel ? NL.missionLabel(t) : String(t || "").replace(/_/g, " "));
+                const plainBadge = (badge, m) => { let tx = fatOutMine(m) ? "Outpost Mining" : (badge.textContent || "").replace(/^[^A-Za-z0-9]+/, "").replace(/\s+/g, " ").trim(); if (MT_RAW.test(tx) || !tx)
+                    tx = mLabel((m && m.missionType) || tx); return NL.h("span", { class: badge.className, "data-nl2-mfam": mFam(m && m.missionType, tx) }, tx); };
                 const relocName = (m, src) => String((m.source && m.source.name) || m.sourceOutpostName || src || "").trim();
                 function row(card, m, i, z) {
                     const id = m.id, badge = card.querySelector(".mission-type-badge");
@@ -25309,7 +25325,7 @@ nxtSnap | 92_gl_task_data | retired
                         return NL.h("button", { type: "button", class: "nl2-fat-rc" + (armedNow ? " nl2-fat-arm" : "") + (!rec ? " nl2-fat-mv" : ""), "data-nl2-tip": rec ? recallTip(m) : null, onclick: () => press(id, { t, rec, sel }) }, (rec ? "\u2715 " : sel ? "\u21B6 " : "") + (armedNow ? "Confirm" : t.replace(/^\W+/, "")));
                     }));
                     return NL.h("div", { class: "nl2-fat" + (z ? " nl2-z" : "") + (fatAtk(m) ? " nl2-fat-atk" : ""), "data-nl2-fat-id": String(id), style: { order: String(i) } }, cell(NL.h("span", { class: "nl2-fat-arc", title: "Show the game's card", onclick: () => toggle(id) }, open.has(id) ? "\u25BE" : "\u25B8"), rl ? NL.h("span", { class: badge ? badge.className : "mission-type-badge", "data-nl2-mfam": "log", "data-nl2-tip": "Outpost Relocation" }, "Relocation")
-                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : String(m.missionType || "").replace(/_/g, " ")), NL.fl181 && m.leadershipVessel ? NL.h("span", { class: "nl2-fat-star", "data-nl2-tip": "\u2605 " + leader(m, card) }, " \u2605") : null), ...(NL.flType ? [cell(NL.h("span", { class: "nl2-fat-ty", "data-nl2-fat-ty": fatType(m) }, FAT_TYPE_LBL[fatType(m)]))] : []), ...(NL.fl178 ? [(() => { const d = rl ? NL.esc(relocName(m, src)) : detailHtml(m), el = NL.h("div"); el.innerHTML = d || "\u2013"; for (const t of el.querySelectorAll(".nxs-mtag"))
+                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : mLabel(m.missionType)), NL.fl181 && m.leadershipVessel ? NL.h("span", { class: "nl2-fat-star", "data-nl2-tip": "\u2605 " + leader(m, card) }, " \u2605") : null), ...(NL.flType ? [cell(NL.h("span", { class: "nl2-fat-ty", "data-nl2-fat-ty": fatType(m) }, FAT_TYPE_LBL[fatType(m)]))] : []), ...(NL.fl178 ? [(() => { const d = rl ? NL.esc(relocName(m, src)) : detailHtml(m), el = NL.h("div"); el.innerHTML = d || "\u2013"; for (const t of el.querySelectorAll(".nxs-mtag"))
                             t.replaceWith(t.getAttribute(NL.tipA || "data-nl2-tip") || t.getAttribute("title") || t.textContent); if (/^to\s/.test((el.textContent || "").trim()))
                             el.textContent = "\u2013"; const tx = (el.textContent || "").trim(); if (tx && tx !== "\u2013" && tx !== "\u2014")
                             el.setAttribute("data-nl2-tip", tx); return el; })()] : []), cell(planetLink(src) || "\u2013"), cell(ownT ? toBlue(m.targetMoonId != null ? moonLink(ownT) : planetLink(ownT)) : link ? NL.h("a", { class: "nl2-fat-sys", href: link.getAttribute("href") || "#", "data-nl2-tip": fpl ? "System " + sys : null, onclick: (e) => { e.preventDefault(); const g = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"] a.mission-route-link"); if (g)
@@ -25529,7 +25545,7 @@ nxtSnap | 92_gl_task_data | retired
                     const shipTip = (m.fleetComposition || []).map((x) => fmtN(n(x.quantity)) + " " + (x.shipName || x.shipKey)).join(", ");
                     const rl = fatReloc(m), pk = picking.get(id);
                     const pill0 = rl ? NL.h("span", { class: badge ? badge.className : "mission-type-badge", "data-nl2-mfam": "log", "data-nl2-tip": "Outpost Relocation" }, "Relocation")
-                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : String(m.missionType || "").replace(/_/g, " "));
+                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : mLabel(m.missionType));
                     const pill = NL.flType ? NL.h("span", { class: "nl2-t-pill", "data-nl2-tip": pill0.getAttribute("data-nl2-tip") }, pill0.textContent) : (pill0.setAttribute("data-nl2-ex", EX466), pill0);
                     const mis = NL.h("span", null, pill, NL.fl181 && m.leadershipVessel ? NL.h("span", { class: "nl2-fat-star", "data-nl2-ex": EX466, "data-nl2-tip": "\u2605 " + leader(m, card) }, " \u2605") : null);
                     const ty = NL.flType ? NL.h("span", { class: "nl2-fat-ty", "data-nl2-ex": EX466, "data-nl2-fat-ty": fatType(m) }, FAT_TYPE_LBL[fatType(m)]) : null;

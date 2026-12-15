@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.243 · Dec 15, 2026
+
+**🚀 Fleet**
+- The Active table's Mission pill shows readable names such as "Xeno Survey" and "Ally Help" instead of the game's raw keys (FL-774)
+
+**🏗️ Buildings**
+- The green highlight on the cheapest energy building now shows straight away, instead of a few seconds late or not at all (BU-075)
+
+**🔬 Research**
+- All artifacts waiting to be studied now share one Unidentified row, showing the real quantity and no planet (RE-075)
+
 ## v0.5.242 · Dec 14, 2026
 
 **📅 One date and time format**
@@ -160,11 +171,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🚀 Badges**
 - Every Fleet badge is now counted by the script from the game's own data: the report tabs, the "N unread" chip, the Fleet menu number, Debris, Genesis and Xenoarchaeology. Before, some badges copied the number the game drew. A game badge the script doesn't replace still shows as the game draws it. The Debris tab badge no longer counts piles you've hidden (GL-565)
-
-## v0.5.223 · Dec 10, 2026
-
-**🔬 Research**
-- A new Resource packs tab sits last in the Research tabs, with a count of your packs. It shows the game's own packs panel, and packs no longer appear on the Artifacts tab (RE-071)
-
-**🐛 Fixes**
-- On the Artifacts table, an active transcended artifact now shows under Active, and an artifact being studied shows under Unidentified with its countdown, not as a blank row (RE-070)

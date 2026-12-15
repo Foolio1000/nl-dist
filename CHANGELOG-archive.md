@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.223 · Dec 10, 2026
+
+**🔬 Research**
+- A new Resource packs tab sits last in the Research tabs, with a count of your packs. It shows the game's own packs panel, and packs no longer appear on the Artifacts tab (RE-071)
+
+**🐛 Fixes**
+- On the Artifacts table, an active transcended artifact now shows under Active, and an artifact being studied shows under Unidentified with its countdown, not as a blank row (RE-070)
+
 ## v0.5.222 · Dec 9, 2026
 
 **🐛 Fixes**
