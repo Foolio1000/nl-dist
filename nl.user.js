@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.248
+// @version      0.5.249
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.248", features: [] };
+    const NL = window.__nl2 = { version: "0.5.249", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -38649,6 +38649,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplCopy = true;
         NL.tplXeno = true;
         NL.tplBtnStd = true;
+        NL.tplAZ = true;
         (function fleetTemplates() {
             if (!NL.tplStore)
                 return;
@@ -38670,6 +38671,7 @@ nxtSnap | 92_gl_task_data | retired
                 { k: "mine", label: "Mining", re: /^mine:/, scopes: ["mine:all"] },
                 ...(NL.tplPvp ? [{ k: "pvp", label: "PVP", re: /^pvp:/, scopes: ["pvp:attack", "pvp:raid"] }] : []),
             ];
+            const featAZ = () => (NL.tplAZ === false ? FEATURES : FEATURES.slice().sort((x, y) => x.label.localeCompare(y.label)));
             const featureOf = (scope) => FEATURES.find((f) => f.re.test(String(scope))) || null;
             function scopeLabel(scope) {
                 const s = String(scope || ""), p = s.split(":");
@@ -38916,7 +38918,7 @@ nxtSnap | 92_gl_task_data | retired
             function build() {
                 const el = V.el;
                 el.replaceChildren();
-                const feat = NL.h("select", { class: "nxs-sel", "data-tplfeat": "" }, NL.h("option", { value: "" }, "All features"), ...FEATURES.map((f) => NL.h("option", { value: f.k }, f.label)));
+                const feat = NL.h("select", { class: "nxs-sel", "data-tplfeat": "" }, NL.h("option", { value: "" }, "All features"), ...featAZ().map((f) => NL.h("option", { value: f.k }, f.label)));
                 feat.value = V.feat;
                 feat.addEventListener("change", () => { V.feat = feat.value; paint(); });
                 const q = NL.h("input", { class: "nxs-in", type: "search", "data-tplq": "", placeholder: "Search templates" });
@@ -38967,7 +38969,7 @@ nxtSnap | 92_gl_task_data | retired
                 const row = (t) => ({ key: t.id, name: t.name, vals: { name: t.name, scope: scopeLabel(t.scope), ships: shipsText(t), used: when(t.used) }, sortVals: { used: t.used || 0 }, tips: t.used ? { used: NL.clock(t.used) } : {}, ...(ed ? { open: t.id === ed, detail: t.id === ed ? V.edBox : null, cls: t.id === ed ? "nl2-tpl-on" : "" } : { open: false }) });
                 if (!ed && V.edTop && V.edBox.parentNode !== V.edTop)
                     V.edTop.append(V.edBox);
-                const secs = FEATURES.map((f) => ({ id: f.k, label: f.label + " (" + rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).length + ")", rows: rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).map(row) }))
+                const secs = featAZ().map((f) => ({ id: f.k, label: f.label + " (" + rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).length + ")", rows: rows.filter((t) => (featureOf(t.scope) || {}).k === f.k).map(row) }))
                     .concat([{ id: "other", label: "Other", rows: rows.filter((t) => !featureOf(t.scope)).map(row) }]).filter((s) => s.rows.length);
                 V.t.update(secs);
                 paintEditor();

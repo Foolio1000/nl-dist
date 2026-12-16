@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.229 · Dec 11, 2026
+
+**🚀 Fleet**
+- Fleet > Reports now lists its columns as Type, Time, Location, Colony, Result, Your fleet, Lost, Rounds, Gains, so the time sits next to the report type. The columns, widths, sorting and hovers are unchanged (FL-748)
+
 ## v0.5.228 · Dec 11, 2026
 
 **🔔 Badges**

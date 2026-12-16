@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.249 · Dec 16, 2026
+
+**🚀 Fleet**
+- The Templates tab now lists its groups, and its feature filter, from A to Z (FL-794)
+
 ## v0.5.248 · Dec 16, 2026
 
 **🌐 Everywhere**
@@ -185,8 +190,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🔬 Research**
 - Clicking Resource packs on the Artifacts page now highlights Resource packs instead of jumping back to the Artifacts tab. The Unidentified section also shows one row per artifact being identified or waiting to be, each with a count of 1, instead of folding matching artifacts into one row (RE-073)
-
-## v0.5.229 · Dec 11, 2026
-
-**🚀 Fleet**
-- Fleet > Reports now lists its columns as Type, Time, Location, Colony, Result, Your fleet, Lost, Rounds, Gains, so the time sits next to the report type. The columns, widths, sorting and hovers are unchanged (FL-748)
