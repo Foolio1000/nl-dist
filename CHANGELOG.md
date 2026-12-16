@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.244 · Dec 16, 2026
+
+**🤝 Alliance**
+- A blue Help bar now sits under your active building and active research. Click it once to ask your alliance for help; it then turns grey and reads "Requested", and once allies answer it shows how many are on site or en route and how much time they've cut. The bar only appears when the game lets you ask and you're in an alliance (GL-594, BU-076, RE-076)
+- Alliance moved out of Other in the left menu and now sits between Messages and Market (GL-601)
+
+**🌐 Everywhere**
+- The two version bubbles in the bottom left are stacked, with ours labelled "Companion App" on top and the game's labelled "Nexus Legacy" underneath. Clicking the amber "new" bubble clears the highlight (GL-602)
+- Sending ships to help an ally now updates the free fleet slot count straight away, and ships stationed as alliance help count as a used slot (GL-592)
+- The style guide now points to the caching rules for game data (GL-463)
+
 ## v0.5.243 · Dec 15, 2026
 
 **🚀 Fleet**
@@ -166,8 +177,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **📊 Fleet > Reports**
 - The Fleet column in Reports Table View is now "Your fleet", and every row lists your ship types, largest first: Mining Complete, Mining Raid and battles. Battle rows also show who you fought ("vs <player>"). The Time column is a little wider so "UTC" no longer gets cut off (FL-742)
-
-## v0.5.224 · Dec 10, 2026
-
-**🚀 Badges**
-- Every Fleet badge is now counted by the script from the game's own data: the report tabs, the "N unread" chip, the Fleet menu number, Debris, Genesis and Xenoarchaeology. Before, some badges copied the number the game drew. A game badge the script doesn't replace still shows as the game draws it. The Debris tab badge no longer counts piles you've hidden (GL-565)

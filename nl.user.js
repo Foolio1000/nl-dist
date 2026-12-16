@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.243
+// @version      0.5.244
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.243", features: [] };
+    const NL = window.__nl2 = { version: "0.5.244", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1489,6 +1489,7 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-pill{position:fixed;left:8px;bottom:8px;z-index:99990;font:600 11px system-ui,sans-serif;padding:3px 8px;border-radius:10px;background:#1b2a3d;color:#9fc3ff;border:1px solid #2f4a6b;cursor:pointer;opacity:.75}
     .nl2-pill:hover{opacity:1}
     .nl2-gpill{cursor:default}
+    .nl2-gpill.nl2-gnew{cursor:pointer}
     .nl2-gpill.nl2-gnew{border-color:color-mix(in srgb,var(--nl2-amber,#fbbf24) 70%,transparent);color:var(--nl2-amber,#fbbf24);opacity:1}
     .nl2-screen{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99995;box-sizing:border-box;display:flex;flex-direction:column;background:#0b1220;color:#dce8f7;font-family:Rajdhani,"Exo 2",system-ui,sans-serif;font-size:15px;border-left:1px solid rgba(120,200,255,.25)}
     .nl2-screen-head{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid rgba(120,200,255,.25)}
@@ -1524,7 +1525,7 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-sec-body{display:none;padding:0 14px 10px 30px;border-top:1px solid rgba(120,200,255,.12)}
     .nl2-sec.nl2-open .nl2-sec-body{display:block}
     .nl2-sec-body > .nl2-set-h:first-child{margin-top:10px}`);
-        const pill = NL.h("div", { class: "nl2-pill", title: "Nexus Legacy: Custom settings" }, "NL " + NL.version + " \u00B7 " + NL.instance.toUpperCase());
+        const pill = NL.h("div", { class: "nl2-pill", title: "Nexus Legacy: Custom settings" }, "Companion App " + NL.version + " \u00B7 " + NL.instance.toUpperCase());
         pill.addEventListener("click", () => (screen ? NL.closeSettings() : NL.openSettings()));
         document.body.appendChild(pill);
         gamePill(pill);
@@ -1543,12 +1544,15 @@ nxtSnap | 92_gl_task_data | retired
                 g = { b, at: now, was: g && g.b ? g.b : "", seen: !!(g && g.b) };
                 cfg.set("gamever", g);
             }
-            const fresh = g.seen && now - g.at < 86400000;
-            const gp = NL.h("div", { class: "nl2-pill nl2-gpill" + (fresh ? " nl2-gnew" : "") }, "Game " + b + (fresh ? " \u00B7 new" : ""));
+            const fresh = g.seen && !g.ok && now - g.at < 86400000;
+            const gp = NL.h("div", { class: "nl2-pill nl2-gpill" + (fresh ? " nl2-gnew" : "") }, "Nexus Legacy " + b + (fresh ? " \u00B7 new" : ""));
+            if (fresh)
+                gp.addEventListener("click", () => { if (!gp.classList.contains("nl2-gnew"))
+                    return; g.ok = 1; cfg.set("gamever", g); gp.classList.remove("nl2-gnew"); gp.textContent = "Nexus Legacy " + b; });
             NL.tip(gp, "Game build " + b + (g.seen ? ", first seen " + NL.clock(g.at) + (g.was ? " (was " + g.was + ")" : "") : ""));
             document.body.appendChild(gp);
-            const place = () => { const r = pill.getBoundingClientRect(); if (r.width)
-                gp.style.left = Math.round(r.right + 6) + "px"; };
+            const place = () => { const r = gp.getBoundingClientRect(); if (r.height)
+                pill.style.bottom = Math.round(8 + r.height + 4) + "px"; };
             place();
             requestAnimationFrame(place);
         }
@@ -3767,6 +3771,7 @@ nxtSnap | 92_gl_task_data | retired
             reportShares: { path: "/api/station-operations/report-shares", fresh: 0, via: "plain", from: "read on our own action" },
             station: { path: "/api/stations/:id", fresh: 0, via: "plain", from: "read on station open" },
             stationStorage: { path: "/api/alliances/station-storage", fresh: 0, via: "plain", from: "read on Stations open" },
+            allyHelpJobs: { path: "/api/ally-help/my-jobs", fresh: 60 * S, via: "plain", from: "game re-reads on its help events and when its Ask button mounts (10 s skip)" },
             allianceSearch: { path: "/api/alliances/search", fresh: 0, via: "plain", from: "read on our own action" },
             marketHubs: { path: "/api/market/hubs", fresh: 0, via: "plain", from: "read on Market open" },
             marketBalances: { path: "/api/market/my-balances", fresh: 0, via: "plain", from: "read on Market open" },
@@ -4688,7 +4693,7 @@ nxtSnap | 92_gl_task_data | retired
             const free = (k, lv) => (lv || 0) >= 1 && !(p.up && p.up[k]) && !busy[k];
             return { p: free("p", lp), o: free("o", lo) };
         }
-        const MAIN = ["/overview", "/buildings", "/shipyard", "/research", "/fleet", "#moons", "#outposts", "/galaxy", "/command-center", "#core", "/messages", "/market"];
+        const MAIN = ["/overview", "/buildings", "/shipyard", "/research", "/fleet", "#moons", "#outposts", "/galaxy", "/command-center", "#core", "/messages", "/alliance", "/market"];
         const mainKey = (a) => (/^galaxy map$/i.test(labelOf(a)) || /^\/galaxy/.test(pathOf(a)) ? "/galaxy" : pathOf(a));
         const DASH_ORDER = ["tasks", "pve", "pvp", "empire"];
         const OURS = "[data-nx-custom], [data-nl2-menu], [data-nxl]";
@@ -6475,7 +6480,7 @@ nxtSnap | 92_gl_task_data | retired
         const SLOT_ST = ["outbound", "returning", "in_combat", "raiding", "mining", "exploring", "surveying", "stationed", "collecting", "inside_wormhole"];
         const SLOT_FREE_TYPES = ["patrol", "leadership_move"];
         const SLOT_EVENTS = ["fleet_update", "mining_pirate_raid", "wormhole_run_completed", "timers_accelerated", "incoming_gift", "garrison_arrived", "patrol_complete", "patrol_hunt_discovery", "survey_started", "survey_complete", "investigation_complete", "expedition_exploring", "expedition_complete", "beacon_collect_complete", "xeno_survey_exploring", "xeno_survey_complete", "camp_scout_result", "alliance_pirate_raid_created", "station_captured", "alliance_raid_update", "outpost_defense_arrived"];
-        const SLOT_WRITE = /^\/api\/(fleet\/|moons\/\d+\/(send|dispatch)$|stations\/\d+\/send$|outposts\/\d+\/(collect|dispatch-mining)$|market\/.*(pickup|deliver)|genesis-core\/signals\/\d+\/dispatch$|rogue-bases\/\d+\/(attack|scout)$)/;
+        const SLOT_WRITE = /^\/api\/(fleet\/|moons\/\d+\/(send|dispatch)$|stations\/\d+\/send$|outposts\/\d+\/(collect|dispatch-mining)$|market\/.*(pickup|deliver)|genesis-core\/signals\/\d+\/dispatch$|rogue-bases\/\d+\/(attack|scout)$|ally-help\/requests\/[^/]+\/send$)/;
         const SLOT_NOT_FLEET = /estimate|preview|rename|preset|favou?rite|template|unread|seen|clear/i;
         const SLOT_RECALL = /^\/api\/fleet\/missions\/(\d+)\/recall$/;
         const SLOT_MIS = /^\/api\/fleet\/missions(\?|$)/;
@@ -12872,6 +12877,116 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
+        NL.allyHelp = true;
+        (function () {
+            const bars = new Set(), asked = new Set(), sending = new Set();
+            let viewRead = "", out = false;
+            const keyOf = (j) => j.kind === "building" ? j.planetId + ":" + j.buildingDefId : "r:" + j.researchDefId;
+            const jobIn = (d, j) => ((d && d.jobs) || []).find((x) => x && (j.kind === "building"
+                ? x.kind === "building" && Number(x.planetId) === Number(j.planetId) && Number(x.buildingDefId) === Number(j.buildingDefId)
+                : x.kind === "research" && Number(x.researchDefId) === Number(j.researchDefId))) || null;
+            NL.css("gl-ally-help", `
+    .nl2-ahbar{box-sizing:border-box;width:100%;height:24px;margin-top:4px;border-radius:6px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.26px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+    .nl2-ahbar[hidden]{display:none!important}
+    .nl2-ahbar.nl2-ah-go{border:1px solid rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8);cursor:pointer;font-weight:600}
+    .nl2-ahbar.nl2-ah-go:hover{background:rgba(56,189,248,.2)}
+    .nl2-ahbar.nl2-ah-done{border:1px solid #2a3446;background:rgba(120,130,150,.12);color:#6b7686;cursor:default;pointer-events:none}
+    .nl2-ahbar .nl2-ah-n{color:var(--nl2-info,#38bdf8)}
+    .nl2-ahbar .nl2-ah-err{color:var(--nl2-bad,#f87171)}`);
+            function draw(el) {
+                const j = el._nlAh;
+                if (!j || !el.isConnected) {
+                    bars.delete(el);
+                    return;
+                }
+                const c = NL.data.get("allyHelpJobs"), d = c && c.data, x = d && d.inAlliance ? jobIn(d, j) : null;
+                if (NL.allyHelp === false || !x) {
+                    if (!el.hidden)
+                        el.hidden = true;
+                    if (el.innerHTML)
+                        el.innerHTML = "";
+                    el.className = "nl2-ahbar";
+                    el.removeAttribute("aria-disabled");
+                    el.removeAttribute("role");
+                    return;
+                }
+                const k = keyOf(j), on = Number(x.brigadesOnSite) || 0, fly = Number(x.brigadesInFlight) || 0, req = x.requested || asked.has(k) || on + fly > 0;
+                let cls, html;
+                if (!req) {
+                    cls = "nl2-ahbar nl2-ah-go";
+                    html = sending.has(k) ? "Help\u2026" : (el._nlAhErr ? "<span class=\"nl2-ah-err\">" + NL.esc(el._nlAhErr) + "</span>" : "Help");
+                }
+                else {
+                    cls = "nl2-ahbar nl2-ah-done";
+                    html = "Requested";
+                    if (on + fly > 0) {
+                        const parts = [on ? on + " on site" : "", fly ? fly + " en route" : ""].filter(Boolean).join(", ");
+                        html += " \u00B7 <span class=\"nl2-ah-n\">" + parts + (x.capReached ? " (max)" : "") + "</span>";
+                        if (Number(x.reducedMs) > 0)
+                            html += " \u00B7 Reduced by " + NL.fmtDur(Number(x.reducedMs) / 1000);
+                    }
+                }
+                if (el.className !== cls)
+                    el.className = cls;
+                if (el.innerHTML !== html)
+                    el.innerHTML = html;
+                el.setAttribute("role", "button");
+                if (req)
+                    el.setAttribute("aria-disabled", "true");
+                else
+                    el.removeAttribute("aria-disabled");
+                el.hidden = false;
+            }
+            const drawAll = () => { for (const el of [...bars])
+                draw(el); };
+            NL.data.on("allyHelpJobs", (d) => { out = !!d && d.inAlliance === false; drawAll(); });
+            async function ask(el) {
+                const j = el._nlAh;
+                if (!j)
+                    return;
+                const k = keyOf(j);
+                if (sending.has(k) || asked.has(k))
+                    return;
+                sending.add(k);
+                el._nlAhErr = "";
+                drawAll();
+                const body = j.kind === "building" ? { kind: "building", planetId: j.planetId, buildingDefId: j.buildingDefId } : { kind: "research", researchDefId: j.researchDefId };
+                const r = await NL.postJson("/api/ally-help/requests", body);
+                sending.delete(k);
+                if (r && r.ok) {
+                    asked.add(k);
+                    const w = NL.data.wrote();
+                    NL.data.need("allyHelpJobs", { after: w });
+                }
+                else {
+                    const m = r && r.data && (r.data.error || r.data.message || r.data.code);
+                    el._nlAhErr = m ? String(m) : "Could not ask for help";
+                    setTimeout(() => { el._nlAhErr = ""; draw(el); }, 5000);
+                }
+                drawAll();
+            }
+            NL.allyAsk = (el, job) => {
+                if (!el)
+                    return;
+                if (!el._nlAhWired) {
+                    el._nlAhWired = true;
+                    el.addEventListener("click", (e) => { e.stopPropagation(); if (el.classList.contains("nl2-ah-go"))
+                        ask(el); });
+                }
+                el._nlAh = job && (job.kind === "building" ? job.planetId != null && job.buildingDefId != null : job.researchDefId != null) ? job : null;
+                bars.add(el);
+                draw(el);
+                if (NL.allyHelp === false || out || !el._nlAh)
+                    return;
+                const v = location.pathname;
+                if (viewRead !== v) {
+                    viewRead = v;
+                    NL.data.need("allyHelpJobs", { maxAge: 60000 });
+                }
+            };
+        })();
+    }
+    {
         NL.buildTime = (sec) => {
             const v = Number(sec);
             if (!Number.isFinite(v) || v <= 0)
@@ -17300,6 +17415,33 @@ nxtSnap | 92_gl_task_data | retired
                         setAttr(row, "data-nl2-bt-qsub", left ? null : "");
                     }
                 });
+                const AH = ".buildings-page .bld-queue-item.active>[data-nl2-bu-ah]";
+                NL.css("bu-ally-bar", AH + "{position:absolute;left:-1px;right:-1px;top:calc(100% + 5px);width:auto;margin:0}"
+                    + ".buildings-page .bld-queue-item.active:has(>[data-nl2-bu-ah]:not([hidden])){position:relative;margin-bottom:28px}"
+                    + ".buildings-page .bld-queue-list:has(" + AH.replace(".buildings-page ", ">") + ":not([hidden])){align-items:start}");
+                const defIdOf = (name) => {
+                    const hid = NL.herePlanetId ? NL.herePlanetId() : null;
+                    if (hid == null || !NL.cache || !NL.cache.all || !name)
+                        return null;
+                    const l = NL.cache.all(new RegExp("^/api/planets/" + hid + "$")).filter((v) => v.data && v.data.buildings).sort((a, b) => b.at - a.at)[0];
+                    const hit = l && l.data.buildings.find((x) => x && x.definition && x.definition.name === name);
+                    return hit && hit.definition.id != null ? hit.definition.id : null;
+                };
+                NL.watch(".buildings-page .bld-queue-item.active", (card) => {
+                    if (typeof NL.allyAsk !== "function")
+                        return;
+                    const here = NL.here ? NL.here() : null, planetId = NL.herePlanetId ? NL.herePlanetId() : null;
+                    const buildingDefId = here && here.kind === "moon" ? null : defIdOf(qTxt(card.querySelector(".bld-queue-main > strong")));
+                    let bar = card.querySelector(":scope > [data-nl2-bu-ah]");
+                    if (planetId == null || buildingDefId == null) {
+                        if (bar)
+                            bar.remove();
+                        return;
+                    }
+                    if (!bar)
+                        bar = card.appendChild(NL.h("div", { "data-nl2-bu-ah": "", hidden: "" }));
+                    NL.allyAsk(bar, { kind: "building", planetId, buildingDefId });
+                });
                 NL.watch(".buildings-page[data-nl2-bt] .building-effect", (el) => {
                     const cut = el.scrollWidth > el.clientWidth + 1;
                     NL.tip(el, cut ? [...el.children].map((k) => (k.textContent || "").trim()).filter(Boolean).join("  ") : "");
@@ -19983,8 +20125,59 @@ nxtSnap | 92_gl_task_data | retired
                     const card = kids.find((c, i) => i > fi && CUR.test(c.textContent || "") && !c.querySelector(".filter-row"));
                     const on = fi >= 0 && !!card;
                     NL.setAttr(pg, "data-nl2-reord", on ? "" : null);
-                    kids.forEach((c, i) => NL.setAttr(c, "data-nl2-ro", !on ? null : c === card ? "2" : i < fi ? "1" : "3"));
+                    kids.forEach((c, i) => NL.setAttr(c, "data-nl2-ro", !on ? null : c === card || (c.hasAttribute("data-nl2-reah") && c.previousElementSibling === card) ? "2" : i < fi ? "1" : "3"));
                 });
+            },
+        });
+        NL.feature({
+            id: "re-allyhelp",
+            set: "Research",
+            name: "Research Ally Help bar",
+            desc: "Research page: the Help / Requested bar under the running research card .",
+            init() {
+                const RUN = /progress|active|running/i, DONE = /complete|done|finish|cancel/i;
+                const run = (x) => x && !DONE.test(String(x.status || "")) && (RUN.test(String(x.status || "")) || (x.endsAt && Date.parse(x.endsAt) > Date.now()));
+                const defOf = (x) => x && (x.researchDefId != null ? +x.researchDefId : x.id != null ? +x.id : null);
+                function defHere() {
+                    const pid = NL.herePlanetId ? NL.herePlanetId() : null;
+                    const at = (x) => pid == null || x.planetId == null || +x.planetId === +pid;
+                    const l = NL.cache.latest(/^\/api\/research(\?|$)/), d = l && l.data;
+                    if (d) {
+                        const it = (Array.isArray(d.research) ? d.research : []).find((x) => x && x.planetId != null && at(x) && run(x));
+                        if (it)
+                            return defOf(it);
+                        const ar = d.activeResearch;
+                        if (ar && at(ar) && defOf(ar) != null)
+                            return defOf(ar);
+                        const as = (Array.isArray(d.activeResearches) ? d.activeResearches : []).find((x) => x && at(x));
+                        if (as && defOf(as) != null)
+                            return defOf(as);
+                    }
+                    const c = NL.data.get("allyHelpJobs"), jobs = (c && c.data && c.data.jobs) || [];
+                    const j = pid == null ? null : jobs.find((x) => x && x.kind === "research" && +x.planetId === +pid);
+                    return j ? +j.researchDefId : null;
+                }
+                function paint() {
+                    const card = document.querySelector(".research-page .res-active-banner");
+                    document.querySelectorAll(".research-page [data-nl2-reah]").forEach((b) => { if (b.previousElementSibling !== card)
+                        b.remove(); });
+                    if (!card || NL.allyHelp === false || !NL.allyAsk)
+                        return;
+                    let bar = card.nextElementSibling;
+                    if (!bar || !bar.hasAttribute("data-nl2-reah")) {
+                        bar = document.createElement("div");
+                        bar.className = "nl2-ahbar";
+                        bar.setAttribute("data-nl2-reah", "");
+                        bar.hidden = true;
+                        card.after(bar);
+                    }
+                    const id = defHere(), job = id != null ? { kind: "research", researchDefId: id } : null;
+                    if (!bar._nlAh || !job || bar._nlAh.researchDefId !== id)
+                        NL.allyAsk(bar, job);
+                }
+                NL.watch(".research-page", paint);
+                NL.data.on("allyHelpJobs", paint);
+                NL.onData && NL.onData(/^\/api\/research(\?|$)/, paint);
             },
         });
     }

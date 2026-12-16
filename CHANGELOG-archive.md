@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.224 · Dec 10, 2026
+
+**🚀 Badges**
+- Every Fleet badge is now counted by the script from the game's own data: the report tabs, the "N unread" chip, the Fleet menu number, Debris, Genesis and Xenoarchaeology. Before, some badges copied the number the game drew. A game badge the script doesn't replace still shows as the game draws it. The Debris tab badge no longer counts piles you've hidden (GL-565)
+
 ## v0.5.223 · Dec 10, 2026
 
 **🔬 Research**
