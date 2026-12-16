@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.228 · Dec 11, 2026
+
+**🔔 Badges**
+- When a Xenoarchaeology dig site is ready, a "Dig site ready: <moon>, fades <time>" line now adds to the Fleet badge and the Xenoarchaeology tab. It clears as soon as you dig or abandon the chain, or when the site fades (FL-747)
+
 ## v0.5.227 · Dec 10, 2026
 
 **🏗️ Buildings**

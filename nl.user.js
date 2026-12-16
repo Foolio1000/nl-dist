@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.247
+// @version      0.5.248
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.247", features: [] };
+    const NL = window.__nl2 = { version: "0.5.248", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -469,6 +469,7 @@ nl2.fl-targets.* | 69_fl_targets | own
 nl2.fl-targets.ranks | 69_fl_targets | copy | clear
 nl2.fl-targets.ci | 69_fl_targets | retired
 nl2.fl-spy-launch.ranks | 63_fl_spy_launch | copy | clear
+nl2.ranks | 07_ranks | copy | clear cap=200000
 nl2.fl-spy-launch.ci | 63_fl_spy_launch | retired
 nl2.fl-reports.bfleet | 61_fl_reports | copy | clear
 nl2.fl-salvage.* | 69_fl_attack | own
@@ -3783,7 +3784,7 @@ nxtSnap | 92_gl_task_data | retired
             logisticsHubs: { path: "/api/logistics/hub-levels", fresh: 0, via: "plain", from: "read on Transfer open" },
             logisticsSources: { path: "/api/logistics/collectible-sources", fresh: 0, via: "tee", from: "game reads on Logistics open" },
             rankMe: { path: "/api/rankings/me", fresh: 2 * M, via: "plain", from: "G-060, David's 2-minute refresh" },
-            rankPlayers: { path: "/api/rankings/players", fresh: H, via: "plain", from: "69_fl_targets PTG_RANK_FRESH" },
+            rankPlayers: { path: "/api/rankings/players", fresh: H, via: "plain", from: "NL.ranks (07_ranks.js): one shared copy, pages re-read after 1 h (GL-607)" },
             rankAlliances: { path: "/api/rankings/alliances", fresh: H, via: "plain", from: "69_fl_targets PTG_RANK_FRESH" },
             playerProfile: { path: "/api/players/:id/profile", fresh: 0, via: "tee", from: "game reads on profile open" },
             messagesSystem: { path: "/api/messages/system", fresh: 0, via: "plain", from: "socket new_message, then one read" },
@@ -3939,7 +3940,7 @@ nxtSnap | 92_gl_task_data | retired
         const OLD = ["nl2.zones.map", "nl2.gl-defense2.map", "nl2.gl-offense2.map", "nxsMapCache"];
         const Z = { dead: "d", open: "o", sentinel: "s", rift: "r" }, ZB = { d: "dead", o: "open", s: "sentinel", r: "rift" };
         const on = () => NL.oneMap !== false;
-        let cur, view = null, ids = null, names = null, flying = null, failed = 0;
+        let cur, view = null, ids = null, names = null, flying = null, failed = 0, asked = 0;
         const fin = (v) => (v != null && Number.isFinite(+v) ? +v : null);
         const slim = (d) => {
             const sys = [];
@@ -3999,6 +4000,7 @@ nxtSnap | 92_gl_task_data | retired
         };
         const out = (fresh) => { const v = held(); return v ? { at: v.at, fresh, systems: v.systems } : null; };
         const read = () => flying || (flying = (async () => {
+            asked++;
             try {
                 const get = () => NL.transportCall("GET /galaxy/map", "GET", { id: null, query: {} }, { timeout: 60000 });
                 let d = null;
@@ -4042,6 +4044,12 @@ nxtSnap | 92_gl_task_data | retired
         if (on()) {
             if (load())
                 sweep();
+            else
+                setTimeout(() => { let old = false; try {
+                    old = OLD.some((k) => localStorage.getItem(k) != null);
+                }
+                catch (e) { } if (old && on() && !load())
+                    need(); }, 5000);
         }
         if (Array.isArray(NL.storeEvictable) && !NL.storeEvictable.includes(KEY))
             NL.storeEvictable.push(KEY);
@@ -4051,6 +4059,7 @@ nxtSnap | 92_gl_task_data | retired
             byId: (id) => (id != null && index() ? ids.get(String(id)) || null : null),
             byName: (n) => (n && index() ? names.get(String(n)) || null : null),
             at: () => { const c = on() ? load() : null; return c ? c.at : 0; },
+            _asked: () => asked,
             _reset: () => { cur = undefined; view = ids = names = null; flying = null; failed = 0; if (on() && load())
                 sweep(); },
         };
@@ -4127,6 +4136,189 @@ nxtSnap | 92_gl_task_data | retired
             return { ok: true, shared, status: sh.status, data: sh.data };
         }
         return { targets, search, scan, share, fleets, time, list };
+    })();
+    NL.oneRanks = true;
+    NL.ranks = (function () {
+        const KEY = "nl2.ranks", OLD = ["nl2.fl-targets.ranks", "nl2.fl-spy-launch.ranks"], HOUR = 3600000, MAXP = 20;
+        const on = () => NL.oneRanks !== false;
+        let cur, ver = 0, cache = null, saveT = 0, lastRead = 0;
+        const subs = [], fly = new Map();
+        const nn = (v) => (v === undefined ? null : v);
+        const row = (e) => [e.userId, e.rank, e.username, e.allianceId, e.allianceTag, e.militaryScore, e.economyScore, e.researchScore, e.overallScore != null ? e.overallScore : e.score].map(nn);
+        const wide = (r) => { const o = { rank: r[1], userId: r[0], username: r[2], allianceId: r[3], allianceTag: r[4], militaryScore: r[5], economyScore: r[6], researchScore: r[7], overallScore: r[8] }; return o; };
+        const sweep = () => { try {
+            for (const k of OLD)
+                localStorage.removeItem(k);
+        }
+        catch (e) { } };
+        const save = () => { saveT = 0; if (cur)
+            NL.storeSet(KEY, JSON.stringify(cur)); };
+        const changed = (now) => {
+            ver++;
+            cache = null;
+            if (now) {
+                clearTimeout(saveT);
+                save();
+            }
+            else if (!saveT)
+                saveT = setTimeout(save, 3000);
+            for (const fn of subs) {
+                try {
+                    fn();
+                }
+                catch (e) {
+                    console.warn("[NL] ranks handler failed", e);
+                }
+            }
+        };
+        const load = () => {
+            if (cur !== undefined)
+                return cur;
+            cur = { total: null, slots: {} };
+            try {
+                const v = JSON.parse(localStorage.getItem(KEY) || "null");
+                if (v && v.slots && typeof v.slots === "object")
+                    cur = { total: v.total == null ? null : v.total, slots: v.slots };
+                else {
+                    const o = JSON.parse(localStorage.getItem(OLD[0]) || "null");
+                    if (o && Array.isArray(o.list) && o.list.length) {
+                        for (let i = 0; i < o.list.length; i += 100)
+                            cur.slots[i] = { at: o.at || 0, more: i + 100 < o.list.length, r: o.list.slice(i, i + 100).filter((e) => e && e.userId != null).map(row) };
+                        NL.storeSet(KEY, JSON.stringify(cur));
+                    }
+                }
+            }
+            catch (e) { }
+            return cur;
+        };
+        const offs = () => Object.keys(load().slots).map(Number).sort((a, b) => a - b);
+        const build = () => {
+            if (cache)
+                return cache;
+            const by = new Map();
+            for (const off of offs()) {
+                const s = cur.slots[off];
+                for (const r of s.r || []) {
+                    const k = String(r[0]), had = by.get(k);
+                    if (!had || had.at <= s.at)
+                        by.set(k, { at: s.at, r });
+                }
+            }
+            const list = [...by.values()].map((x) => wide(x.r)).sort((a, b) => (a.rank || Infinity) - (b.rank || Infinity));
+            return (cache = { list, rank: new Map(list.map((e) => [String(e.userId), Number(e.rank) || 0])) });
+        };
+        const take = (path, d) => {
+            if (!on() || !d || !Array.isArray(d.leaderboard))
+                return;
+            const q = String(path).split("?")[1] || "", arg = (k) => (q.match(new RegExp("(?:^|&)" + k + "=([^&]*)")) || [])[1];
+            if (arg("category") !== "overall" || arg("limit") !== "100")
+                return;
+            const off = Number(arg("offset") || 0);
+            if (!Number.isFinite(off) || off % 100)
+                return;
+            const c = load(), more = !!(d.pagination && d.pagination.hasMore) && d.leaderboard.length > 0;
+            c.slots[off] = { at: Date.now(), more, r: d.leaderboard.filter((e) => e && e.userId != null).map(row) };
+            if (d.pagination && d.pagination.total != null)
+                c.total = Number(d.pagination.total);
+            if (!more)
+                for (const k of Object.keys(c.slots))
+                    if (Number(k) > off)
+                        delete c.slots[k];
+            changed(false);
+        };
+        const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+        const page = (off, gap, ctx) => {
+            if (fly.has(off))
+                return fly.get(off);
+            const p = (async () => {
+                try {
+                    const wait = lastRead + gap - Date.now();
+                    if (wait > 0)
+                        await nap(wait);
+                    lastRead = Date.now();
+                    const query = "?category=overall&limit=100&offset=" + off, t0 = Date.now();
+                    const r = await NL.data.need("rankPlayers", { query, maxAge: 0, ctx });
+                    if (!r || !r.fresh || !r.data || !Array.isArray(r.data.leaderboard))
+                        return false;
+                    const s = load().slots[off];
+                    if (!s || s.at < t0)
+                        take("/api/rankings/players" + query, r.data);
+                    return true;
+                }
+                catch (e) {
+                    return false;
+                }
+                finally {
+                    fly.delete(off);
+                }
+            })();
+            fly.set(off, p);
+            return p;
+        };
+        const at = () => { if (!on())
+            return 0; const o = offs(); return o.length ? Math.min(...o.map((k) => cur.slots[k].at || 0)) : 0; };
+        const need = async (o) => {
+            o = o || {};
+            if (!on() || !NL.data || !NL.data.need)
+                return null;
+            const maxAge = o.maxAge != null ? o.maxAge : HOUR, gap = o.gap != null ? o.gap : 5000, maxPages = o.maxPages || MAXP;
+            let complete = false, reads = 0;
+            try {
+                for (let k = 0, off = 0; k < MAXP; k++, off += 100) {
+                    if (o.until && o.until()) {
+                        complete = true;
+                        break;
+                    }
+                    let s = load().slots[off];
+                    if (!s || Date.now() - s.at > maxAge) {
+                        if (reads >= maxPages)
+                            break;
+                        reads++;
+                        if (!(await page(off, gap, o.ctx)))
+                            break;
+                        s = load().slots[off];
+                    }
+                    if (!s)
+                        break;
+                    if (!s.more) {
+                        complete = !o.until || !!o.until();
+                        break;
+                    }
+                    if (!o.all && !o.until) {
+                        complete = true;
+                        break;
+                    }
+                }
+            }
+            catch (e) {
+                console.warn("[NL] rankings read failed", e && e.message || e);
+            }
+            return { list: build().list, complete, at: at() };
+        };
+        if (on()) {
+            load();
+            if (offs().length)
+                sweep();
+        }
+        if (Array.isArray(NL.storeEvictable) && !NL.storeEvictable.includes(KEY))
+            NL.storeEvictable.push(KEY);
+        if (typeof NL.onData === "function")
+            NL.onData(/^\/api\/rankings\/players\?/, take);
+        return {
+            need,
+            at,
+            list: () => (on() ? build().list : []),
+            rankOf: (id) => (on() && id != null ? build().rank.get(String(id)) || 0 : 0),
+            ver: () => ver,
+            on: (fn) => { if (typeof fn === "function")
+                subs.push(fn); },
+            _flush: () => { clearTimeout(saveT); save(); },
+            _reset: () => { clearTimeout(saveT); saveT = 0; cur = undefined; cache = null; fly.clear(); lastRead = 0; if (on()) {
+                load();
+                if (offs().length)
+                    sweep();
+            } },
+        };
     })();
     NL.fleetTabScope = true;
     (function () {
@@ -15131,7 +15323,10 @@ nxtSnap | 92_gl_task_data | retired
                 busy = true;
                 const list = [];
                 try {
-                    for (let off = 0, k = 0; k < 20; off += 100, k++) {
+                    const one = NL.oneRanks !== false && NL.ranks ? await NL.ranks.need({ all: true, maxAge: 120000, gap: 5000, ctx }) : null;
+                    if (one && one.complete)
+                        list.push(...one.list);
+                    for (let off = 0, k = 0; k < 20 && !(NL.oneRanks !== false && NL.ranks); off += 100, k++) {
                         if (k)
                             await new Promise((r) => setTimeout(r, 5000));
                         const path = "/api/rankings/players?category=overall&limit=100&offset=" + off, c = NL.cache.latest(new RegExp("^" + path.replace(/[?]/g, "\\?") + "$"));
@@ -28107,12 +28302,16 @@ nxtSnap | 92_gl_task_data | retired
                     return [...by.entries()].map(([o, [tag, oid]]) => [o, tag, oid]).sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: "base" }));
                 }
                 const RANK_FRESH = 3600 * 1000, RANK_GAP = 5000;
-                let ranks = S.get("ranks", null);
+                const oneRanks = () => NL.oneRanks !== false && !!NL.ranks;
+                const rankBy = (id) => (oneRanks() ? NL.ranks.rankOf(id) : ranks.by[id]);
+                let ranks = oneRanks() ? null : S.get("ranks", null);
                 if (!ranks || Date.now() - ranks.at > RANK_FRESH)
                     ranks = { at: Date.now(), by: {}, pages: [], total: null };
                 let rankBusy = false, lastRankRead = 0;
                 let listHook = null;
                 const takeRanks = (p, d) => {
+                    if (oneRanks())
+                        return;
                     if ((p.match(/[?&]category=(\w+)/) || [])[1] !== "overall" || !d || !Array.isArray(d.leaderboard))
                         return;
                     if (Date.now() - ranks.at > RANK_FRESH)
@@ -28131,14 +28330,21 @@ nxtSnap | 92_gl_task_data | retired
                         listHook();
                 };
                 NL.onData(/^\/api\/rankings\/players\?/, takeRanks);
+                if (oneRanks())
+                    NL.ranks.on(() => { NL._kick(); if (listHook)
+                        listHook(); });
                 const tagOf = (v) => { const m = String(v || "").trim().match(/^\[([^\]]*)\]?$/); return m ? m[1].trim().toLowerCase() : null; };
                 const members = (tag) => owners().filter(([, t]) => t && t.toLowerCase() === tag);
-                const byRank = (list) => list.slice().sort((a, b) => (ranks.by[a[2]] || Infinity) - (ranks.by[b[2]] || Infinity) || a[0].localeCompare(b[0], undefined, { sensitivity: "base" }));
+                const byRank = (list) => list.slice().sort((a, b) => (rankBy(a[2]) || Infinity) - (rankBy(b[2]) || Infinity) || a[0].localeCompare(b[0], undefined, { sensitivity: "base" }));
                 async function fillRanks(tag) {
                     if (rankBusy)
                         return;
                     rankBusy = true;
                     try {
+                        if (oneRanks()) {
+                            await NL.ranks.need({ until: () => !members(tag).some(([, , oid]) => !NL.ranks.rankOf(oid)), maxAge: RANK_FRESH, maxPages: 6, gap: RANK_GAP, ctx });
+                            return;
+                        }
                         for (let i = 0; i < 6; i++) {
                             if (Date.now() - ranks.at > RANK_FRESH)
                                 ranks = { at: Date.now(), by: {}, pages: [], total: null };
@@ -28691,11 +28897,11 @@ nxtSnap | 92_gl_task_data | retired
                     const fillList = () => {
                         const tag = tagOf(pick.value), list = tag != null && tag !== "" ? byRank(owners().filter(([, t]) => t && t.toLowerCase().startsWith(tag))) : owners();
                         const pls = tag == null ? planetHits(pick.value).filter((c) => c.name.toLowerCase().includes(pick.value.trim().toLowerCase())).slice(0, 30) : [];
-                        const key = JSON.stringify([list.map((x) => [x[0], ranks.by[x[2]] || 0]), pls.map((c) => c.pid)]);
+                        const key = JSON.stringify([list.map((x) => [x[0], rankBy(x[2]) || 0]), pls.map((c) => c.pid)]);
                         if (dl.dataset.k === key)
                             return;
                         dl.dataset.k = key;
-                        dl.replaceChildren(...list.map(([o, t, oid]) => NL.h("option", { value: o }, (t ? "[" + t + "]" : "") + (ranks.by[oid] ? " #" + ranks.by[oid] + " overall" : ""))), ...pls.map((c) => NL.h("option", { value: c.name }, "Planet of " + c.owner + (c.tag ? " [" + c.tag + "]" : "") + " \u00B7 " + c.sys)));
+                        dl.replaceChildren(...list.map(([o, t, oid]) => NL.h("option", { value: o }, (t ? "[" + t + "]" : "") + (rankBy(oid) ? " #" + rankBy(oid) + " overall" : ""))), ...pls.map((c) => NL.h("option", { value: c.name }, "Planet of " + c.owner + (c.tag ? " [" + c.tag + "]" : "") + " \u00B7 " + c.sys)));
                         if (tag && members(tag).length && !rankBusy)
                             fillRanks(tag).then(() => { if (dl.isConnected)
                                 fillList(); });
@@ -37128,7 +37334,25 @@ nxtSnap | 92_gl_task_data | retired
                 } };
                 takeCols(NL.colonyIndex.get());
                 NL.colonyIndex.sub((ci) => { takeCols(ci); paint(); });
-                const rk0 = st.get("ranks", null);
+                const oneRanks = () => NL.oneRanks !== false && !!NL.ranks;
+                let rkVer = -1;
+                const syncRanks = () => {
+                    if (rkVer === NL.ranks.ver())
+                        return;
+                    rkVer = NL.ranks.ver();
+                    const list = NL.ranks.list();
+                    if (!list.length)
+                        return;
+                    D.rkList = list;
+                    D.ranks = NL.ptgRanks(list);
+                    D.ranksAt = NL.ranks.at();
+                    D.rkMil = ptgMilMap(list);
+                };
+                const rk0 = oneRanks() ? null : st.get("ranks", null);
+                if (oneRanks()) {
+                    syncRanks();
+                    NL.ranks.on(syncRanks);
+                }
                 if (rk0 && Array.isArray(rk0.list)) {
                     D.ranks = NL.ptgRanks(rk0.list);
                     D.ranksAt = rk0.at || 0;
@@ -37212,6 +37436,20 @@ nxtSnap | 92_gl_task_data | retired
                     st.set("inact", D.inact);
                 });
                 async function readRanks(force) {
+                    if (oneRanks()) {
+                        if (D.rkBusy)
+                            return;
+                        D.rkBusy = true;
+                        try {
+                            await NL.ranks.need({ all: true, maxAge: force ? 0 : PTG_RANK_FRESH, gap: 1000 });
+                        }
+                        finally {
+                            D.rkBusy = false;
+                        }
+                        syncRanks();
+                        paint();
+                        return;
+                    }
                     if (D.rkBusy || (!force && D.ranks && Date.now() - D.ranksAt < PTG_RANK_FRESH))
                         return;
                     D.rkBusy = true;

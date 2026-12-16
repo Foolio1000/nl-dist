@@ -2,6 +2,12 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.248 · Dec 16, 2026
+
+**🌐 Everywhere**
+- The shared galaxy map now loads once on its own after the page opens, so the old separate copies are cleared and the storage saving from the last release actually arrives. Nothing changes on screen (GL-468)
+- The player rankings are now read once and saved once, and shared by Targets, spy launch and the 7-day rank change instead of each keeping its own copy. Nothing changes on screen (GL-607)
+
 ## v0.5.247 · Dec 16, 2026
 
 **🚀 Shipyard**
@@ -184,8 +190,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🚀 Fleet**
 - Fleet > Reports now lists its columns as Type, Time, Location, Colony, Result, Your fleet, Lost, Rounds, Gains, so the time sits next to the report type. The columns, widths, sorting and hovers are unchanged (FL-748)
-
-## v0.5.228 · Dec 11, 2026
-
-**🔔 Badges**
-- When a Xenoarchaeology dig site is ready, a "Dig site ready: <moon>, fades <time>" line now adds to the Fleet badge and the Xenoarchaeology tab. It clears as soon as you dig or abandon the chain, or when the site fades (FL-747)
