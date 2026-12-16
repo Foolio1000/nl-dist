@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.226 · Dec 10, 2026
+
+**🔔 Badges**
+- New Mining Complete reports, and Mining Raids where nothing was lost, are now marked read automatically, so they don't pile up as unread (FL-746)
+
+**🐛 Fixes**
+- Research > Artifacts table: better spacing between the controls and the headers, the Planet column shows the planet or "Global", the Duration column says "Transcended" for transcended artifacts, and artifacts the game shows under a newer name are no longer blank rows (RE-072)
+
 ## v0.5.225 · Dec 10, 2026
 
 **📊 Fleet > Reports**

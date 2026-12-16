@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.245
+// @version      0.5.246
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.245", features: [] };
+    const NL = window.__nl2 = { version: "0.5.246", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -3931,6 +3931,79 @@ nxtSnap | 92_gl_task_data | retired
                 })();
             return memo[k];
         };
+    })();
+    NL.phalanx = (() => {
+        const n0 = (v) => (Number.isFinite(+v) ? +v : 0);
+        const arrOf = (d) => (Array.isArray(d) ? d : (d && (d.targets || d.results)) || []);
+        const list = (d) => (Array.isArray(d) ? d : (d && (d.reports || d.items)) || []);
+        const time = (rep) => Date.parse((rep && (rep.observedAt || rep.createdAt || rep.scannedAt)) || "") || 0;
+        function fleets(rep) {
+            if (!rep || typeof rep !== "object")
+                return null;
+            for (const c of [rep.scanData && rep.scanData.fleets, rep.fleets, rep.snapshot && rep.snapshot.fleets, rep.data && rep.data.fleets, rep.result && rep.result.fleets, rep.payload && rep.payload.fleets, rep.intel && rep.intel.fleets])
+                if (Array.isArray(c))
+                    return c;
+            return null;
+        }
+        async function targets(moonId, q) {
+            try {
+                const d = NL.transportCall ? await NL.transportCall("GET /moons/:id/scan/targets", "GET", { id: String(moonId), query: { q } }, { pause: false })
+                    : NL.transportGet ? await NL.transportGet("GET /moons/:id/scan/targets", moonId, { q }) : null;
+                return d == null ? null : arrOf(d);
+            }
+            catch (e) {
+                return null;
+            }
+        }
+        async function search(moonId, qs, match) {
+            for (const q of (Array.isArray(qs) ? qs : [qs]).filter((x) => x != null && String(x).length >= 2)) {
+                const hit = ((await targets(moonId, q)) || []).find((x) => x && match(x));
+                if (hit)
+                    return hit;
+            }
+            return null;
+        }
+        async function readReport(moonId, rid, wantFleets) {
+            const arr = (c) => list(c && c.data);
+            const byId = (a) => (rid ? a.find((x) => x && n0(x.id) === rid) || null : null);
+            const newest = (a) => a.slice().sort((x, y) => time(y) - time(x) || n0(y.id) - n0(x.id))[0] || null;
+            const good = (rep) => !!rep && (!wantFleets || !!fleets(rep));
+            const ask = (after) => (NL.data && NL.data.need ? Promise.resolve(NL.data.need("moonScanReports", { id: moonId, query: "?type=fleet_phalanx", after })).catch(() => null) : Promise.resolve(null));
+            const a1 = arr(await ask(NL.data && NL.data.wrote ? NL.data.wrote() : Date.now())), r1 = rid ? byId(a1) : newest(a1);
+            if (good(r1))
+                return r1;
+            const a2 = arr(await ask(Date.now()));
+            return (rid ? byId(a2) : newest(a2)) || r1 || newest(a2) || newest(a1);
+        }
+        async function scan(moonId, target, opts) {
+            opts = opts || {};
+            const res = await NL.postJson("/api/moons/" + moonId + "/scan/fleet", { targetType: target.type || target.kind, targetId: n0(target.id) }, opts.net);
+            if (!res || !res.ok)
+                return { ok: false, status: res && res.status, data: res && res.data, error: (res && res.data && (res.data.error || res.data.message)) || "The game refused the scan (HTTP " + (res && res.status) + ")." };
+            const d = res.data || {};
+            let report = d.report && typeof d.report === "object" ? d.report : null;
+            let reportId = n0((report && report.id) || d.reportId || (d.scan && d.scan.reportId) || (opts.report ? 0 : d.id));
+            if (opts.report ? !fleets(report) : !reportId) {
+                const rep = await readReport(moonId, opts.report ? reportId : 0, !!opts.report);
+                if (rep) {
+                    if (opts.report)
+                        report = rep;
+                    if (!reportId)
+                        reportId = n0(rep.id);
+                }
+            }
+            return { ok: true, report, reportId, data: d, status: res.status };
+        }
+        async function share(reportId, allianceId, opts) {
+            opts = opts || {};
+            const sh = await NL.postJson("/api/station-operations/reports", { kind: "phalanx", reportId, allianceId: n0(allianceId) }, opts.net);
+            if (!sh || !sh.ok)
+                return { ok: false, shared: false, status: sh && sh.status, data: sh && sh.data };
+            const chk = await NL.getJson("/api/station-operations/report-shares?kind=phalanx&reportIds=" + reportId, opts.net);
+            const shared = chk && Array.isArray(chk.reports) ? chk.reports.some((x) => n0(x.reportId) === reportId && x.state === "shared") : true;
+            return { ok: true, shared, status: sh.status, data: sh.data };
+        }
+        return { targets, search, scan, share, fleets, time, list };
     })();
     NL.fleetTabScope = true;
     (function () {
@@ -12744,40 +12817,23 @@ nxtSnap | 92_gl_task_data | retired
                 msg.textContent = "Finding the station\u2026";
                 userBusy++;
                 try {
-                    let target = null;
-                    for (const q of [r.sys, r.name]) {
-                        const list = NL.transportCall ? await NL.transportCall("GET /moons/:id/scan/targets", "GET", { id: String(m.id), query: { q } }, { pause: false })
-                            : await NL.transportGet("GET /moons/:id/scan/targets", m.id, { q });
-                        const arr = Array.isArray(list) ? list : (list && (list.targets || list.results)) || [];
-                        target = arr.find((x) => x && n0(x.id) === r.id && /station/i.test(String(x.type || x.kind || ""))) || null;
-                        if (target)
-                            break;
-                    }
+                    const target = await NL.phalanx.search(m.id, [r.sys, r.name], (x) => n0(x.id) === r.id && /station/i.test(String(x.type || x.kind || "")));
                     if (!target)
                         throw new Error("The game\u2019s scan search did not offer " + r.name + " from " + m.name + ".");
                     msg.textContent = "Scanning\u2026";
-                    const res = await NL.postJson("/api/moons/" + m.id + "/scan/fleet", { targetType: target.type || target.kind, targetId: n0(target.id) }, userNet());
+                    const res = await NL.phalanx.scan(m.id, target, { net: userNet() });
                     if (!res.ok)
-                        throw new Error((res.data && (res.data.error || res.data.message)) || "The game refused the scan (HTTP " + res.status + ").");
+                        throw new Error(res.error);
                     phLocal[r.id] = Date.now();
                     paintSoon();
-                    const d = res.data || {};
-                    let reportId = n0((d.report && d.report.id) || d.reportId || (d.scan && d.scan.reportId) || d.id);
-                    if (!reportId) {
-                        await new Promise((x) => setTimeout(x, 1000));
-                        const rep = await NL.getJson("/api/moons/" + m.id + "/scan/reports?type=fleet_phalanx", userNet());
-                        const arr = Array.isArray(rep) ? rep : (rep && rep.reports) || [];
-                        const newest = arr.slice().sort((a, b) => (Date.parse(b.createdAt || b.observedAt || 0) || n0(b.id)) - (Date.parse(a.createdAt || a.observedAt || 0) || n0(a.id)))[0];
-                        reportId = newest ? n0(newest.id) : 0;
-                    }
+                    const reportId = n0(res.reportId);
                     if (!reportId)
                         throw new Error("Scan sent, but the report wasn\u2019t found to share; share it from the moon page.");
                     msg.textContent = "Sharing to the centre\u2026";
-                    const sh = await NL.postJson("/api/station-operations/reports", { kind: "phalanx", reportId, allianceId: n0(ov && ov.allianceId) }, userNet());
+                    const sh = await NL.phalanx.share(reportId, ov && ov.allianceId, { net: userNet() });
                     if (!sh.ok)
                         throw new Error("Scan done, but sharing failed: " + ((sh.data && (sh.data.error || sh.data.message)) || "HTTP " + sh.status));
-                    const chk = await NL.getJson("/api/station-operations/report-shares?kind=phalanx&reportIds=" + reportId, userNet());
-                    const shared = chk && Array.isArray(chk.reports) ? chk.reports.some((x) => n0(x.reportId) === reportId && x.state === "shared") : true;
+                    const shared = sh.shared;
                     msg.className = "nl2-d2-msg " + (shared ? "nl2-ok" : "nl2-bad");
                     msg.textContent = shared ? "Scanned from " + m.name + " and shared to the centre \u00B7 Last phalanx: just now" : "Scan done, but the centre doesn\u2019t show it as shared yet; check the moon page.";
                     if (shared)
@@ -20524,7 +20580,8 @@ nxtSnap | 92_gl_task_data | retired
                         prepare: async (sid) => {
                             let f = null;
                             try {
-                                f = await NL.getJson("/api/planets/" + sid + "/fleet");
+                                const c = await NL.data.need("planetFleet", { id: sid, maxAge: 30000 });
+                                f = c && c.data;
                             }
                             catch (e) {
                                 f = null;
@@ -20566,6 +20623,7 @@ nxtSnap | 92_gl_task_data | retired
                             const res = await NL.postJson("/api/fleet/artifact-deliver", { sourcePlanetId: Number(s.sourceId), hubId: t.id, artifactId: a.id, ships: ships(s), ...spd(s) });
                             if (!res.ok)
                                 return { ok: false, message: (res.data && (res.data.error || res.data.message)) || ("The game refused the delivery (HTTP " + res.status + ").") };
+                            const w = NL.data.wrote();
                             dlvSent.add(a.id);
                             dlvHub.set("dlvHub", t.id);
                             try {
@@ -20574,7 +20632,7 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             catch (e) { }
                             setTimeout(() => { if (NL.slots && NL.slots.refresh)
-                                NL.slots.refresh().catch(() => { }); NL.getJson("/api/artifacts").catch(() => { }); }, 800);
+                                NL.slots.refresh().catch(() => { }); NL.data.need("artifacts", { after: w }).catch(() => { }); }, 800);
                             sig = "";
                             NL._kick();
                             return { ok: true, message: c.name + " sent to " + t.label + "." };
@@ -35619,8 +35677,7 @@ nxtSnap | 92_gl_task_data | retired
             const phKey = (r) => (r.kind === "moon" ? "m:" : "p:") + r.id;
             const phBusy = new Set();
             const phSig = (r) => { const pk = phPick(r), l = phAll()[phKey(r)]; return [pk.none || pk.m.id + ":" + pk.d.toFixed(1), phBusy.has(phKey(r)), l ? l.join(",") + ":" + Math.floor((Date.now() - l[0]) / 60000) : ""].join(","); };
-            const phTime = (rep) => Date.parse((rep && (rep.observedAt || rep.createdAt || rep.scannedAt)) || "") || 0;
-            const phList = (d) => (Array.isArray(d) ? d : (d && (d.reports || d.items)) || []);
+            const phTime = (rep) => NL.phalanx.time(rep);
             function phBtn(r) {
                 const pk = phPick(r), last = phAll()[phKey(r)], k = phKey(r);
                 const lastTxt = last ? "Phalanx " + NL.ptgAgo(+last[0], Date.now()) + " from " + (((phMoons().find((m) => m.id === +last[1])) || {}).name || "a moon") : "";
@@ -35638,30 +35695,15 @@ nxtSnap | 92_gl_task_data | retired
                 paint();
                 const pop = phPop(r);
                 try {
-                    let target = null;
                     const want = r.kind === "moon" ? /moon/i : /planet/i;
-                    for (const q of [r.address, r.name].filter((x) => x && String(x).length >= 2)) {
-                        const list = NL.transportCall ? await NL.transportCall("GET /moons/:id/scan/targets", "GET", { id: String(m.id), query: { q } }, { pause: false })
-                            : await NL.transportGet("GET /moons/:id/scan/targets", m.id, { q });
-                        const arr = Array.isArray(list) ? list : (list && (list.targets || list.results)) || [];
-                        target = arr.find((x) => x && String(x.id) === String(r.id) && want.test(String(x.type || x.kind || ""))) || null;
-                        if (target)
-                            break;
-                    }
+                    const target = await NL.phalanx.search(m.id, [r.address, r.name], (x) => String(x.id) === String(r.id) && want.test(String(x.type || x.kind || "")));
                     if (!target)
                         throw new Error("The game's scan search did not offer " + r.name + " from " + m.name + ".");
                     pop.msg("Scanning from " + m.name + "\u2026");
-                    const res = await NL.postJson("/api/moons/" + m.id + "/scan/fleet", { targetType: target.type || target.kind, targetId: +target.id });
+                    const res = await NL.phalanx.scan(m.id, target, { report: true, net: { id: "fl-targets:user", _net: { until: 0, backoff: 0 } } });
                     if (!res.ok)
-                        throw new Error((res.data && (res.data.error || res.data.message)) || "The game refused the scan (HTTP " + res.status + ").");
-                    const d = res.data || {};
-                    let rep = d.report && typeof d.report === "object" ? d.report : null;
-                    const rid = +((rep && rep.id) || d.reportId || (d.scan && d.scan.reportId) || 0);
-                    if (!rep || !phFleets(rep)) {
-                        await new Promise((x) => setTimeout(x, 1000));
-                        const arr = phList(await NL.getJson("/api/moons/" + m.id + "/scan/reports?type=fleet_phalanx"));
-                        rep = (rid ? arr.find((x) => x && +x.id === rid) : null) || arr.slice().sort((a, b) => phTime(b) - phTime(a) || +b.id - +a.id)[0] || rep;
-                    }
+                        throw new Error(res.error);
+                    const d = res.data || {}, rep = res.report, rid = res.reportId;
                     if (!rep)
                         throw new Error("Scan sent, but the report wasn't found; open it on " + m.name + "'s page.");
                     phPut(k, [phTime(rep) || phTime(d) || Date.now(), m.id, +rep.id || rid || 0]);
@@ -35673,14 +35715,7 @@ nxtSnap | 92_gl_task_data | retired
                 phBusy.delete(k);
                 paint();
             }
-            function phFleets(rep) {
-                if (!rep || typeof rep !== "object")
-                    return null;
-                for (const c of [rep.scanData && rep.scanData.fleets, rep.fleets, rep.snapshot && rep.snapshot.fleets, rep.data && rep.data.fleets, rep.result && rep.result.fleets, rep.payload && rep.payload.fleets, rep.intel && rep.intel.fleets])
-                    if (Array.isArray(c))
-                        return c;
-                return null;
-            }
+            const phFleets = (rep) => NL.phalanx.fleets(rep);
             function phPop(r) {
                 if (NL.ptgPopOv && NL.ptgPopOv.isConnected)
                     NL.ptgPopOv.remove();
@@ -38236,6 +38271,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.tplPatCov = true;
         NL.tplPvp = true;
         NL.tplCopy = true;
+        NL.tplXeno = true;
         NL.tplBtnStd = true;
         (function fleetTemplates() {
             if (!NL.tplStore)
@@ -38254,6 +38290,7 @@ nxtSnap | 92_gl_task_data | retired
                 { k: "ex", label: "Expeditions", re: /^ex:/, scopes: ["dead", "rift"].flatMap((z) => [1, 2, 3, 4].map((d) => "ex:" + z + ":" + d)) },
                 { k: "gen", label: "Genesis", re: /^gen:/, scopes: [] },
                 ...(NL.fleetCoreSend ? [{ k: "core", label: "Genesis Core", re: /^core:/, scopes: ["core:genesis"] }] : []),
+                ...(NL.tplXeno ? [{ k: "xeno", label: "Dig sites", re: /^xeno:/, scopes: ["xeno:spire", "xeno:observatory", "xeno:ruins", "xeno:necropolis"] }] : []),
                 { k: "mine", label: "Mining", re: /^mine:/, scopes: ["mine:all"] },
                 ...(NL.tplPvp ? [{ k: "pvp", label: "PVP", re: /^pvp:/, scopes: ["pvp:attack", "pvp:raid"] }] : []),
             ];
@@ -38278,6 +38315,8 @@ nxtSnap | 92_gl_task_data | retired
                     return "Genesis Core";
                 if (s === "mine:all")
                     return "Mining";
+                if (NL.tplXeno && p[0] === "xeno" && p[1])
+                    return cap1(p[1]);
                 if (NL.tplPvp && p[0] === "pvp" && p[1])
                     return cap1(p[1]);
                 if (NL.tplEdit2 && p[0] === "mine" && p[1])
@@ -38285,7 +38324,8 @@ nxtSnap | 92_gl_task_data | retired
                 return s;
             }
             const isMining = (scope) => /^mine:/.test(String(scope));
-            function autoNameOf(scope) { const pc = String(scope).split(":"); if (NL.tplPatCov && pc[0] === "pt" && pc[1] === "salvage" && pc[2])
+            function autoNameOf(scope) { const pc = String(scope).split(":"); if (NL.tplXeno && pc[0] === "xeno" && pc[1])
+                return ("Dig site " + cap1(pc[1])).slice(0, MAX_NAME); if (NL.tplPatCov && pc[0] === "pt" && pc[1] === "salvage" && pc[2])
                 return "Salvage Patrol " + cap1(pc[2]); const f = featureOf(scope), c = scopeLabel(scope), w = f ? f.label.split(" ")[0].replace(/s$/i, "").toLowerCase() : ""; return (!f || c.toLowerCase().startsWith(w) ? c : f.label + " " + c).slice(0, MAX_NAME); }
             const cleanShips = (o, dec) => { const out = {}; for (const [k, v] of Object.entries(o || {})) {
                 const n = dec ? Math.round(num(v) * 100) / 100 : Math.floor(num(v));
@@ -42419,17 +42459,12 @@ nxtSnap | 92_gl_task_data | retired
                                     const slot = c.systemName + "-P" + c.position;
                                     let d = slotAns.get(mid + ":" + slot);
                                     if (d === undefined) {
-                                        try {
-                                            d = await NL.transportGet("GET /moons/:id/scan/targets", mid, { q: slot });
-                                        }
-                                        catch (e) {
-                                            d = null;
-                                        }
+                                        d = await NL.phalanx.targets(mid, slot);
                                         if (d == null)
                                             break;
                                         slotAns.set(mid + ":" + slot, d);
                                     }
-                                    const a = (Array.isArray(d) ? d : (d && (d.targets || d.results)) || []).find((x) => x && x.type === "planet" && x.system === c.systemName && fold(x.name) === fold(c.planetName));
+                                    const a = d.find((x) => x && x.type === "planet" && x.system === c.systemName && fold(x.name) === fold(c.planetName));
                                     if (a)
                                         list.push(Object.assign({}, a, { _part: slot }));
                                 }
@@ -42447,8 +42482,7 @@ nxtSnap | 92_gl_task_data | retired
                                 keep = (x) => [x.name, x.owner, x.system].some((f) => norm(f).includes(want));
                             }
                             if (!near) {
-                                const d = mid && part ? await NL.transportGet("GET /moons/:id/scan/targets", mid, { q: part }) : [];
-                                list = Array.isArray(d) ? d : (d && (d.targets || d.results)) || [];
+                                list = (mid && part ? await NL.phalanx.targets(mid, part) : []) || [];
                             }
                         }
                         catch (e) {
@@ -44781,6 +44815,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl417 = false;
         NL.fl421 = true;
         NL.fl434 = true;
+        NL.fl770 = true;
+        NL.digTake = true;
         NL.fl422 = true;
         NL.fl531 = true;
         NL.fl576 = true;
@@ -49437,7 +49473,7 @@ nxtSnap | 92_gl_task_data | retired
                         const n = num(ch.clueCount != null ? ch.clueCount : Array.isArray(ch.clues) ? ch.clues.length : ch.cluesFound), x = at(ch.expiresAt);
                         const site = ch.site && ch.site.moonId != null ? ch.site : null;
                         if (n >= need && site && digOn())
-                            parts.push("Dig site " + esc(site.moonName || "found") + (site.systemName ? " <span class=\"nxs-dim\">(" + esc(site.systemName) + ")</span>" : "") + " <button type=\"button\" class=\"nxs-btn nxs-launchbtn\" data-xdig>Send dig</button>");
+                            parts.push("Dig site " + esc(site.moonName || "found") + (site.systemName ? " <span class=\"nxs-dim\">(" + esc(site.systemName) + ")</span>" : "") + (NL.digTake ? "" : " <button type=\"button\" class=\"nxs-btn nxs-launchbtn\" data-xdig>Send dig</button>"));
                         else
                             parts.push(n >= need ? "Dig site found \u00B7 launch it from the game\u2019s Ruins dig screen" : "Clue chain: " + n + " of " + need + " clues");
                         if (x && x > Date.now())
@@ -49463,7 +49499,42 @@ nxtSnap | 92_gl_task_data | retired
                 const DIG_EST_NET = { id: "pve-xdig-est", _net: { until: 0, backoff: 0 } };
                 const digOn = () => !!(NL.fl434 && NL.fl427 && NL.fleetCombat && NL.fleet && typeof NL.fleet.open === "function");
                 const digTrace = (t) => cap1(String(t || "").replace(/^xeno_/, ""));
-                function openDig() {
+                let digPass = false, digBusy = false;
+                const digGame = (b) => { digPass = true; try {
+                    b.click();
+                }
+                finally {
+                    digPass = false;
+                } };
+                async function digTake(e) {
+                    const b = e.target && e.target.closest ? e.target.closest(".xeno-actions .xeno-btn.primary") : null;
+                    if (!b || b.disabled || digPass || !NL.digTake || !digOn())
+                        return;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (digBusy)
+                        return;
+                    digBusy = true;
+                    try {
+                        const card = b.closest(".xeno-site"), chips = card ? [...card.querySelectorAll(".xeno-entrances [role=\"radio\"]")] : [], i = chips.findIndex((x) => x.getAttribute("aria-checked") === "true");
+                        const c = await NL.data.need("xeno", { maxAge: 15000 });
+                        const d = c && c.fresh && c.data && typeof c.data === "object" ? c.data : null, ch = d && d.chain;
+                        if (!ch || !ch.site || ch.site.moonId == null || d.liveDig) {
+                            digGame(b);
+                            return;
+                        }
+                        S.xeno = d;
+                        xenoApply(d);
+                        const sd = Array.isArray(ch.sideEntrances) ? ch.sideEntrances : [];
+                        openDig(i > 0 && sd[i - 1] ? sd[i - 1].trace : "main");
+                    }
+                    finally {
+                        digBusy = false;
+                    }
+                }
+                if (NL.digTake)
+                    document.addEventListener("click", digTake, true);
+                function openDig(ent) {
                     const d = S.xeno || {}, ch = d.chain, site = ch && ch.site;
                     if (!site || site.moonId == null || d.liveDig) {
                         toast(d.liveDig ? "A dig is already underway." : "No dig site to launch.", true);
@@ -49478,8 +49549,11 @@ nxtSnap | 92_gl_task_data | retired
                     const modes = Object.keys(C.modes || {}).length ? Object.keys(C.modes) : ["careful", "fast"];
                     const sides = (Array.isArray(ch.sideEntrances) ? ch.sideEntrances : []).map((x) => x && x.trace).filter(Boolean);
                     const L0 = lsGet(DIG_SET_KEY, {}) || {};
-                    const L = { mode: modes.includes(L0.mode) ? L0.mode : modes.includes("careful") ? "careful" : modes[0], entrance: "main", hall: hallOk && !!L0.hall };
+                    const L = { mode: modes.includes(L0.mode) ? L0.mode : modes.includes("careful") ? "careful" : modes[0], entrance: ent && sides.includes(ent) ? ent : "main", hall: hallOk && !!L0.hall };
                     const opts = () => ({ mode: L.mode, entrance: L.entrance, hall: !!(hallOk && L.hall) });
+                    const digTpl = () => !!(NL.fl770 && NL.tplXeno && tplStore());
+                    const digScope = () => { const tr = String((L.entrance === "main" ? ch.trace : L.entrance) || "").replace(/^xeno_/, "").toLowerCase(); return tr ? "xeno:" + tr : null; };
+                    const digTplName = () => "Dig site " + digTrace(digScope().slice(5));
                     const modeLbl = (m) => { const x = (C.modes || {})[m] || {}; return cap1(m) + (x.seconds ? " \u00B7 " + fmtCd(num(x.seconds) * 1000) : "") + (x.collapseChance != null ? " \u00B7 " + Math.round(num(x.collapseChance) * 100) + "% collapse" : ""); };
                     const sel = (attr, list, cur, lbl) => "<select class=\"nxs-sel\" " + attr + ">" + list.map((v) => "<option value=\"" + esc(v) + "\"" + (v === cur ? " selected" : "") + ">" + esc(lbl(v)) + "</option>").join("") + "</select>";
                     const needs = [needEx ? needEx + " Excavators" : "", lim ? "fleet mass up to " + fmt(lim) : "", "no capital ships"].filter(Boolean).join(" \u00B7 ");
@@ -49497,8 +49571,14 @@ nxtSnap | 92_gl_task_data | retired
                                 const t = e.target;
                                 if (t.hasAttribute("data-xmode"))
                                     L.mode = t.value;
-                                else if (t.hasAttribute("data-xent"))
+                                else if (t.hasAttribute("data-xent")) {
                                     L.entrance = t.value;
+                                    if (digTpl()) {
+                                        const k = digScope();
+                                        if (k && cfg.setTpl)
+                                            cfg.setTpl(k, digTplName());
+                                    }
+                                }
                                 else if (t.hasAttribute("data-xhall"))
                                     L.hall = !!t.checked;
                                 else
@@ -49512,15 +49592,15 @@ nxtSnap | 92_gl_task_data | retired
                         distTo: null,
                         defaultSrc: src.id,
                         srcKind: "xdig",
-                        noTpl: true,
-                        tplKey: "xdig",
-                        tplName: "Dig",
+                        noTpl: !(digTpl() && digScope()),
+                        tplKey: (digTpl() && digScope()) || "xdig",
+                        tplName: digTpl() && digScope() ? digTplName() : "Dig",
                         missionType: "xeno_dig",
                         target: {},
                         cp: null,
                         exclude: { includes: (k) => DIG_CAPS.includes(k) },
                         wantShips: ["excavator"],
-                        autoFill: (st) => { dst = st; return { excavator: needEx || 1 }; },
+                        autoFill: (st) => { dst = st; return digTpl() && digScope() && num((NL.tpls.cur(digScope()).ships || {}).excavator) > 0 ? {} : { excavator: needEx || 1 }; },
                         estimate: async (st, ships) => {
                             const r = await NL.postJson("/api/xeno/dig/estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}), ...opts() }, DIG_EST_NET);
                             const j = r && r.ok ? r.data : null;

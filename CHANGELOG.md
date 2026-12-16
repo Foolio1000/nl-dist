@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.246 · Dec 16, 2026
+
+**🚀 Fleet**
+- Dig sites now have a fleet template per entrance type. The game's own Send dig button opens our dig dialog with the matching template, switching the entrance swaps the template, and the old Send dig button above the Ruins table is gone (FL-770)
+- Phalanx searches on Moons, Stations and PVP now share one helper. Nothing changes on screen (GL-524)
+
+**🔬 Research**
+- Delivering an artifact reads your ships and refreshes the artifact list through the shared data layer, so it makes fewer requests. Nothing changes on screen (RE-077)
+
 ## v0.5.245 · Dec 16, 2026
 
 **🤝 Alliance**
@@ -180,11 +189,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🌙 Moons**
 - Moon Buildings get the same Complete and Unavailable sections, in the same order and collapsed by default (MO-087)
-
-## v0.5.226 · Dec 10, 2026
-
-**🔔 Badges**
-- New Mining Complete reports, and Mining Raids where nothing was lost, are now marked read automatically, so they don't pile up as unread (FL-746)
-
-**🐛 Fixes**
-- Research > Artifacts table: better spacing between the controls and the headers, the Planet column shows the planet or "Global", the Duration column says "Transcended" for transcended artifacts, and artifacts the game shows under a newer name are no longer blank rows (RE-072)
