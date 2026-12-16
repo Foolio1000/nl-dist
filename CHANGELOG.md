@@ -2,6 +2,22 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.245 · Dec 16, 2026
+
+**🤝 Alliance**
+- The Ally Help bar says "Ask for help" again, sits just under the active building or research card with barely any gap, and the help details no longer show inside the card itself (GL-604)
+
+**🔬 Research**
+- Artifacts in your Collection that sit on a planet now have a blue Deliver button. It opens the normal fleet dialog with one probe and your last-used hub already picked, and sends the artifact to that hub (RE-077)
+
+**👑 Leader**
+- The Perks tab works again when you have an unspent perk point (GL-605)
+
+**🌐 Everywhere**
+- When the Nexus Legacy version bubble shows amber "new", its hover now ends with "Click to mark as seen" (GL-602)
+- Fixed a rare case where a badge didn't clear after you acted on it, if the game reloaded its data at the same moment (GL-603)
+- A slow badge test now runs in about 10 seconds instead of over a minute (GL-379)
+
 ## v0.5.244 · Dec 16, 2026
 
 **🤝 Alliance**
@@ -172,8 +188,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🐛 Fixes**
 - Research > Artifacts table: better spacing between the controls and the headers, the Planet column shows the planet or "Global", the Duration column says "Transcended" for transcended artifacts, and artifacts the game shows under a newer name are no longer blank rows (RE-072)
-
-## v0.5.225 · Dec 10, 2026
-
-**📊 Fleet > Reports**
-- The Fleet column in Reports Table View is now "Your fleet", and every row lists your ship types, largest first: Mining Complete, Mining Raid and battles. Battle rows also show who you fought ("vs <player>"). The Time column is a little wider so "UTC" no longer gets cut off (FL-742)

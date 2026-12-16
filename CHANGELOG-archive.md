@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.225 · Dec 10, 2026
+
+**📊 Fleet > Reports**
+- The Fleet column in Reports Table View is now "Your fleet", and every row lists your ship types, largest first: Mining Complete, Mining Raid and battles. Battle rows also show who you fought ("vs <player>"). The Time column is a little wider so "UTC" no longer gets cut off (FL-742)
+
 ## v0.5.224 · Dec 10, 2026
 
 **🚀 Badges**
