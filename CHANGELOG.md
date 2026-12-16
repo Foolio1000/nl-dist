@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.247 · Dec 16, 2026
+
+**🚀 Shipyard**
+- The Build on all planets dialog now uses the shared table, with Can build and Free crew right-aligned like other number columns (SH-059)
+
+**🌐 Everywhere**
+- The galaxy map is now read once a day and saved once, and shared by the Galaxy, Outposts, PVE, spy launch and Stations pages instead of each keeping its own copy. Nothing changes on screen (GL-468)
+
 ## v0.5.246 · Dec 16, 2026
 
 **🚀 Fleet**
@@ -181,11 +189,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🔔 Badges**
 - When a Xenoarchaeology dig site is ready, a "Dig site ready: <moon>, fades <time>" line now adds to the Fleet badge and the Xenoarchaeology tab. It clears as soon as you dig or abandon the chain, or when the site fades (FL-747)
-
-## v0.5.227 · Dec 10, 2026
-
-**🏗️ Buildings**
-- The Buildings table has two new sections after Hidden, both collapsed by default. Complete holds buildings at max level. Unavailable holds buildings this planet can't have, plus one-per-empire buildings you've already built elsewhere (Molecular Assembler, Dyson Sphere, Quantum Nexus). A building that moves into either section is taken off your Hidden list. Sections you open stay open while you switch tabs on the same planet, and reset when you leave the page (BU-073)
-
-**🌙 Moons**
-- Moon Buildings get the same Complete and Unavailable sections, in the same order and collapsed by default (MO-087)

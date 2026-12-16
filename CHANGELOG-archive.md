@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.227 · Dec 10, 2026
+
+**🏗️ Buildings**
+- The Buildings table has two new sections after Hidden, both collapsed by default. Complete holds buildings at max level. Unavailable holds buildings this planet can't have, plus one-per-empire buildings you've already built elsewhere (Molecular Assembler, Dyson Sphere, Quantum Nexus). A building that moves into either section is taken off your Hidden list. Sections you open stay open while you switch tabs on the same planet, and reset when you leave the page (BU-073)
+
+**🌙 Moons**
+- Moon Buildings get the same Complete and Unavailable sections, in the same order and collapsed by default (MO-087)
+
 ## v0.5.226 · Dec 10, 2026
 
 **🔔 Badges**
