@@ -1,5 +1,16 @@
 # Release notes archive
 
+## v0.5.231 · Dec 11, 2026
+
+**🚀 Fleet**
+- Fleet > Reports now labels a xenoarchaeology dig battle "Xeno Dig Battle" instead of plain "Battle". Gains shows what the dig brought back, from its Xenoarchaeology report (FL-751)
+- In a Reports battle's ▸ details, only your own losses are shown in red. The other side's losses use normal text (FL-755)
+- Fleet > Reports has a tidier layout. Lost is wide enough for three-digit counts. Time drops "UTC" from each cell (the header now reads "Time (UTC)") and is narrower, as is Location. Mark read, Save and Delete are now icons (an open envelope, a bookmark and an x), and each shows its name on hover (FL-758)
+- A battle's Your fleet no longer shows the opponent twice ("vs W3bis · vs W3bis") while its details are loading (FL-759)
+
+**🔔 Badges**
+- Clear unread now clears the Genesis count too. Genesis reports follow the game's own read state, so reading a single report or using Clear unread counts them as read (FL-757)
+
 ## v0.5.230 · Dec 11, 2026
 
 **🚀 Fleet**

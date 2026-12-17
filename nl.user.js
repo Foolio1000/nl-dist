@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.250
+// @version      0.5.251
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.250", features: [] };
+    const NL = window.__nl2 = { version: "0.5.251", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -7736,7 +7736,8 @@ nxtSnap | 92_gl_task_data | retired
             name: "Hide chat bubble",
             desc: "GL-019: hides the game's chat button bottom right and its panel (the game still loads chat).",
             init() {
-                NL.css("gl-nochat", ".chat-widget-collapsed,.chat-widget-expanded{display:none!important}");
+                NL.css("gl-nochat", ".chat-widget-collapsed,.chat-widget-expanded,.game-chat-launcher,.game-chat-panel,.global-chat-launcher,"
+                    + ".global-chat-panel:not(.global-chat-embedded){display:none!important}");
             },
         });
         {
@@ -20710,10 +20711,10 @@ nxtSnap | 92_gl_task_data | retired
                         open: openSet.has(keyOf(c)),
                         link: (r) => toggle(r.key),
                         vals: { qty: c.qty, scope: c.scope || "\u2014", loc: placeOf(c.loc) || "\u2014", fx: c.effect || "\u2014", dur: fixed ? "Transcended" : !(+def.duration > 0) ? "\u2014" : NL.duration(+def.duration), prep: fixed || !(+def.activationTime > 0) ? "\u2014" : NL.duration(+def.activationTime), cost: fixed ? "\u2014" : costOf(def) || "\u2014", st, rec: secOf(c) !== "coll" || marked == null ? "\u2014" : marked + " / " + c.qty },
-                        sortVals: { dur: fixed ? null : +def.duration || null, prep: fixed ? null : +def.activationTime || null, rar: ["common", "rare", "epic", "legendary"].indexOf(c.tier), st: ends || null },
+                        sortVals: { dur: fixed ? null : +def.duration || null, prep: fixed ? null : +def.activationTime || null, rar: c.trans ? 4 : ["common", "rare", "epic", "legendary"].indexOf(c.tier), st: ends || null },
                         cellCls: { st: /^active/i.test(c.status) ? "nl2-t-ok" : "" },
                         detail: (r) => detailOf(r.key),
-                        sig: { rar: c.tier, st: st + (secOf(c) === "coll" && NL.reDeliver !== false ? "|dlv " + ((dlvOne(c, pl) || {}).id || "") : ""), open: String(openSet.has(keyOf(c))) },
+                        sig: { rar: (c.trans ? "t " : "") + c.tier, st: st + (secOf(c) === "coll" && NL.reDeliver !== false ? "|dlv " + ((dlvOne(c, pl) || {}).id || "") : ""), open: String(openSet.has(keyOf(c))) },
                     };
                 }
                 const openSet = new Set();
@@ -20985,7 +20986,7 @@ nxtSnap | 92_gl_task_data | retired
                 const COLS = [
                     { k: "name", l: "Artifact", w: "flex", name: true },
                     { k: "qty", l: "Qty", w: 44 },
-                    { k: "rar", l: "Rarity", w: 100, cell: (r) => (r.d && r.d.tier ? H("span", { class: TIERS[r.d.tier] || "nl2-t-pill" }, r.d.tier[0].toUpperCase() + r.d.tier.slice(1)) : "") },
+                    { k: "rar", l: "Rarity", w: 112, cell: (r) => (r.d && r.d.trans ? H("span", { class: "nl2-t-pill nl2-t-pill-teal" }, "Transcended") : r.d && r.d.tier ? H("span", { class: TIERS[r.d.tier] || "nl2-t-pill" }, r.d.tier[0].toUpperCase() + r.d.tier.slice(1)) : "") },
                     { k: "scope", l: "Scope", w: 64 },
                     { k: "loc", l: "Planet", w: 110 },
                     { k: "fx", l: "Effect", w: 166 },
@@ -32957,16 +32958,31 @@ nxtSnap | 92_gl_task_data | retired
                 const storeOn = () => NL.flExpSeen !== false && NL.slots && NL.slots.missions && NL.slots.missions().length > 0;
                 const expLive = () => (storeOn() ? NL.slots.missions() : missions || []).filter((m) => m && m.missionType === "expedition" && !FT_DONE.has(m.status));
                 const expTs = [];
+                const expCredited = new Map();
                 const expSeenPend = () => {
-                    while (expTs.length && Date.now() - expTs[0] > 120000)
+                    const now = Date.now();
+                    while (expTs.length && now - expTs[0] > 120000)
                         expTs.shift();
+                    for (const [id, at] of expCredited)
+                        if (now - at > 120000)
+                            expCredited.delete(id);
                     if (!expTs.length)
                         return 0;
-                    const t0 = expTs[0] - 30000, seen = expLive().filter((m) => { const t = Date.parse(m.departsAt || m.createdAt || ""); return t >= t0; }).length;
-                    const k = Math.max(0, expTs.length - seen);
-                    if (!k)
-                        expTs.length = 0;
-                    return NL.flExpLaunch ? k : 0;
+                    const fresh = expLive().filter((m) => !expCredited.has(String(m.id))).map((m) => ({ id: String(m.id), t: Date.parse(m.departsAt || m.createdAt || "") }))
+                        .filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
+                    const left = [];
+                    for (const ts of expTs) {
+                        const i = fresh.findIndex((x) => x.t >= ts - 30000);
+                        if (i < 0) {
+                            left.push(ts);
+                            continue;
+                        }
+                        expCredited.set(fresh[i].id, now);
+                        fresh.splice(i, 1);
+                    }
+                    expTs.length = 0;
+                    expTs.push(...left);
+                    return NL.flExpLaunch ? left.length : 0;
                 };
                 const expPend = () => (NL.flExpSeen !== false ? expSeenPend() : expP.n());
                 if (NL.flExpSeen !== false && NL.slots && NL.slots.on)
@@ -45202,6 +45218,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl434 = true;
         NL.fl770 = true;
         NL.digTake = true;
+        NL.fl793 = true;
         NL.fl422 = true;
         NL.fl531 = true;
         NL.fl576 = true;
@@ -47945,7 +47962,7 @@ nxtSnap | 92_gl_task_data | retired
                         return null;
                     learnDefNames(list);
                     const out = list.filter((e) => e && e.definition && num(e.quantity) > 0 && !(exclude || NO_SHIPS).includes(e.definition.key))
-                        .map((e) => ({ id: e.definition.id, key: e.definition.key, name: e.definition.name || cap1(e.definition.key), qty: num(e.quantity), hp: num(e.definition.hp), mc: num(e.definition.effectiveMiningCargoCapacity || e.definition.miningCargoCapacity), cap: num(e.definition.effectiveCargoCapacity) || num(e.definition.cargoCapacity), size: e.definition.shipSize || null }));
+                        .map((e) => ({ id: e.definition.id, key: e.definition.key, name: e.definition.name || cap1(e.definition.key), qty: num(e.quantity), hp: num(e.definition.hp), mc: num(e.definition.effectiveMiningCargoCapacity || e.definition.miningCargoCapacity), cap: num(e.definition.effectiveCargoCapacity) || num(e.definition.cargoCapacity), size: e.definition.shipSize || null, cls: e.definition.shipClass || null }));
                     for (const k of want || [])
                         if (!out.some((x) => x.key === k) && !(exclude || NO_SHIPS).includes(k))
                             out.push({ id: null, key: k, name: (names && names[k]) || cap1(k), qty: 0, hp: 0, mc: 0 });
@@ -48278,13 +48295,20 @@ nxtSnap | 92_gl_task_data | retired
                             st.plan = null;
                             st.est = null;
                             st.leader = false;
+                            if (cfg.capOf)
+                                for (const x of ships) {
+                                    const c = cfg.capOf(x);
+                                    if (c != null)
+                                        x.have = Math.min(x.qty, c);
+                                }
+                            const haveOf = (x) => (x.have != null ? x.have : x.qty);
                             for (const x of ships)
-                                st.act[x.key] = cfg.noTpl ? 0 : Math.min(num(tplZone()[x.key]), x.qty);
+                                st.act[x.key] = cfg.noTpl ? 0 : Math.min(num(tplZone()[x.key]), haveOf(x));
                             if (cfg.autoFill) {
                                 const a = cfg.autoFill(st) || {};
                                 for (const x of ships)
                                     if (a[x.key] > 0)
-                                        st.act[x.key] = Math.min(a[x.key], x.qty);
+                                        st.act[x.key] = Math.min(a[x.key], haveOf(x));
                             }
                             if (cfg.plan) {
                                 const plan = await cfg.plan(st);
@@ -48292,7 +48316,7 @@ nxtSnap | 92_gl_task_data | retired
                                 st.act = (plan && plan.act) || {};
                             }
                             await pLd;
-                            return { ships: ships.map((x) => ({ key: x.key, type: x.key, name: x.name, have: x.qty, qty: Math.min(num(st.act[x.key]), x.qty), cargo: num(x.cap) || num(FALLBACK_CAP[x.key]), hp: num(x.hp) })), leader: leaderPrep(sid) };
+                            return { ships: ships.map((x) => ({ key: x.key, type: x.key, name: x.name, have: haveOf(x), qty: Math.min(num(st.act[x.key]), haveOf(x)), cargo: num(x.cap) || num(FALLBACK_CAP[x.key]), hp: num(x.hp) })), leader: leaderPrep(sid) };
                         },
                         estimate: async (sn) => {
                             sync(sn);
@@ -49907,6 +49931,8 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 }
                 const DIG_CAPS = ["dreadnought", "titan", "arc_titan"], DIG_SET_KEY = "nl2.digSet", DIG_SRC_KEY = "nl2.digSrc";
+                const DIG_PROBLEM = { no_site: "No dig site yet.", dig_live: "A dig is already under way.", no_ships: "Select ships.", excavators: "Take exactly {n} excavators.", ship_size: "Capital ships do not fit: {s}.", mass_exceeded: "The fleet is too heavy for the tunnels.", entrance_locked: "This entrance is closed.", hall_unavailable: "There is no hall in this zone.", hall_no_hacker: "Take a hacker ship to open the hall.", too_late: "The channel fades before the fleet arrives." };
+                const DIG_ESCORT = (x) => x.cls === "combat" || x.key === "ew_ship";
                 const DIG_EST_NET = { id: "pve-xdig-est", _net: { until: 0, backoff: 0 } };
                 const digOn = () => !!(NL.fl434 && NL.fl427 && NL.fleetCombat && NL.fleet && typeof NL.fleet.open === "function");
                 const digTrace = (t) => cap1(String(t || "").replace(/^xeno_/, ""));
@@ -49970,6 +49996,24 @@ nxtSnap | 92_gl_task_data | retired
                     const needs = [needEx ? needEx + " Excavators" : "", lim ? "fleet mass up to " + fmt(lim) : "", "no capital ships"].filter(Boolean).join(" \u00B7 ");
                     let dst = null;
                     const src = S.planets.find((p) => p.id === lsGet(DIG_SRC_KEY, null)) || lastSrc("xdig", S.planets);
+                    const F793 = !!NL.fl793, massV = document.createElement("span"), digV = document.createElement("span");
+                    massV.textContent = "\u2014";
+                    digV.textContent = "\u2014";
+                    const digPaint = (e, pend) => {
+                        massV.classList.toggle("nl2-fleet-stale", !!pend);
+                        const lab = massV.previousElementSibling, shp = massV.parentElement && massV.parentElement.querySelector("[data-k=\"Ships\"]");
+                        if (shp && lab && shp.nextElementSibling !== lab) {
+                            shp.after(lab);
+                            lab.after(massV);
+                        }
+                        if (pend)
+                            return;
+                        const ml = num(e && e.massLimit) || lim, m = e ? num(e.mass) : null, cm = e ? num(e.commanderMass) : 0;
+                        massV.textContent = m != null && ml ? fmt(m) + " / " + fmt(ml) + " (" + Math.round(m / ml * 100) + "%)" + (cm > 0 ? " \u00B7 Commander " + fmt(cm) : "") : ml ? "\u2014 / " + fmt(ml) : "\u2014";
+                        massV.classList.toggle("nl2-bad", m != null && ml > 0 && m > ml);
+                        const ds = num(e && e.digSeconds) || num(((C.modes || {})[L.mode] || {}).seconds);
+                        digV.textContent = ds ? fmtCd(ds * 1000) : "\u2014";
+                    };
                     const cfg = {
                         title: "Send dig \u00B7 " + (site.moonName || "Dig site") + (site.systemName ? " (" + site.systemName + ")" : ""),
                         infoHtml: "<span class=\"nxs-dim\">Site</span><span>" + esc(site.moonName || "\u2014") + (ch.trace ? " <span class=\"nxs-dim\">\u00B7 " + esc(digTrace(ch.trace)) + " trace</span>" : "") + (zone ? " <span class=\"nxs-dim\">\u00B7 " + esc(cap1(zone)) + "</span>" : "") + "</span>"
@@ -50010,11 +50054,32 @@ nxtSnap | 92_gl_task_data | retired
                         target: {},
                         cp: null,
                         exclude: { includes: (k) => DIG_CAPS.includes(k) },
+                        ...(F793 ? {
+                            hullRow: true,
+                            hangar: true,
+                            shipOk: (x) => x.size !== "capital",
+                            capOf: (x) => (x.key === "excavator" && needEx ? needEx : null),
+                            sumExtra: () => [["Mass", massV], ["Dig", digV]],
+                            notes: (st) => { dst = st; if (!st.ships.some((x) => num(st.act[x.key]) > 0))
+                                digPaint(null, false);
+                            else
+                                digPaint(st.est, false); return ""; },
+                            preLaunch: (st) => {
+                                const on = st.ships.filter((x) => num(st.act[x.key]) > 0);
+                                return on.some((x) => x.key === "excavator") && !on.some(DIG_ESCORT) ? { title: "No combat escort", html: "<p class=\"nxs-y\">The guardian will destroy the excavators and the dig will fail. Take combat ships.</p>" } : null;
+                            },
+                        } : {}),
                         wantShips: ["excavator"],
                         autoFill: (st) => { dst = st; return digTpl() && digScope() && num((NL.tpls.cur(digScope()).ships || {}).excavator) > 0 ? {} : { excavator: needEx || 1 }; },
                         estimate: async (st, ships) => {
+                            if (F793) {
+                                dst = st;
+                                digPaint(null, true);
+                            }
                             const r = await NL.postJson("/api/xeno/dig/estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}), ...opts() }, DIG_EST_NET);
                             const j = r && r.ok ? r.data : null;
+                            if (F793)
+                                digPaint(j && typeof j === "object" ? j : null, false);
                             return j && typeof j === "object" ? { ...j, fuelCost: num(j.fuelCost), travelTime: num(j.travelTimeSeconds != null ? j.travelTimeSeconds : j.travelTime) } : null;
                         },
                         work: (st, e) => { const m = (C.modes || {})[L.mode] || {}; const s = num(e && e.digSeconds) || num(m.seconds); return s ? { ms: s * 1000, est: false } : null; },
@@ -50022,8 +50087,11 @@ nxtSnap | 92_gl_task_data | retired
                             if (!list.length)
                                 return "";
                             const out = [], ex = list.filter((x) => x.key === "excavator").reduce((a, x) => a + x.n, 0), e = dst && dst.est;
-                            if (needEx && ex < needEx)
-                                out.push("A dig in " + (zone ? cap1(zone) + " space" : "this zone") + " needs " + needEx + " Excavators (" + ex + " chosen).");
+                            if (needEx && (F793 ? ex !== needEx : ex < needEx))
+                                out.push(F793 ? "Take exactly " + needEx + " Excavators (" + ex + " chosen)." : "A dig in " + (zone ? cap1(zone) + " space" : "this zone") + " needs " + needEx + " Excavators (" + ex + " chosen).");
+                            const hk = list.filter((x) => x.key === "hacker_ship").reduce((a, x) => a + x.n, 0);
+                            if (F793 && hallOk && L.hall && hk < 1)
+                                out.push(DIG_PROBLEM.hall_no_hacker);
                             const ml = num(e && e.massLimit) || lim;
                             if (e && ml && num(e.mass) > ml)
                                 out.push("Fleet mass " + fmt(num(e.mass)) + " is over the " + fmt(ml) + " limit.");
@@ -50031,8 +50099,12 @@ nxtSnap | 92_gl_task_data | retired
                             if (bl.length)
                                 out.push("These ships can\u2019t dig: " + bl.map((x) => (x && typeof x === "object" ? x.name || shipNm(x.shipDefId != null ? "#" + x.shipDefId : x.key) : String(x))).join(", ") + ".");
                             const pr = e && Array.isArray(e.problems) ? e.problems : [];
-                            for (const p of pr)
-                                out.push(typeof p === "string" ? p : String((p && (p.message || p.text || p.code)) || ""));
+                            for (const p of pr) {
+                                const k = typeof p === "string" ? p : String((p && (p.code || p.key || p.message || p.text)) || "");
+                                if (F793 && ((k === "excavators" && needEx) || (k === "mass_exceeded" && out.some((t) => /mass/i.test(t))) || (k === "ship_size" && bl.length) || (k === "hall_no_hacker" && out.includes(DIG_PROBLEM.hall_no_hacker))))
+                                    continue;
+                                out.push(F793 && DIG_PROBLEM[k] ? DIG_PROBLEM[k].replace("{n}", String(needEx)).replace("{s}", bl.map((x) => (x && typeof x === "object" ? x.name || x.key : String(x))).join(", ")) : k);
+                            }
                             return out.filter(Boolean).join(" ");
                         },
                         send: async (x) => {

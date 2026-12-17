@@ -2,6 +2,18 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.251 · Dec 17, 2026
+
+**🌐 Global**
+- The game's chat button and chat panel in the bottom right are hidden again after the game's latest update (GL-615)
+
+**🚀 Fleet**
+- The Expeditions tab badge no longer shows "1 open" after you launch two expeditions close together (GL-614)
+- The Send dig dialog now shows hull capacity, enforces the tunnel's mass limit, lists only the zone's Excavators, and shows carrier hangars like the other fleet dialogs (FL-793)
+
+**🔬 Research**
+- Transcended artifacts now show "Transcended" in a teal pill in the Rarity column, and sort above Legendary (RE-085)
+
 ## v0.5.250 · Dec 17, 2026
 
 **🏗️ Buildings**
@@ -175,14 +187,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - Genesis Active tables have a new Next column with the countdown to whatever is due next (arrival, attack, decision or strike), and the exact time on hover. Status now shows just the state, such as "Scouts on the way" or "Ready to attack" (FL-761)
 - Fleet > Reports now shows what a Genesis Core strike or Genesis base attack brought back in Gains (alloys, fragments and any artifact), taken from the Genesis run record (FL-762)
 - Genesis Reports dates now read in UTC only, for example "Dec 11, 20:48 UTC", with no local time (FL-658)
-
-## v0.5.231 · Dec 11, 2026
-
-**🚀 Fleet**
-- Fleet > Reports now labels a xenoarchaeology dig battle "Xeno Dig Battle" instead of plain "Battle". Gains shows what the dig brought back, from its Xenoarchaeology report (FL-751)
-- In a Reports battle's ▸ details, only your own losses are shown in red. The other side's losses use normal text (FL-755)
-- Fleet > Reports has a tidier layout. Lost is wide enough for three-digit counts. Time drops "UTC" from each cell (the header now reads "Time (UTC)") and is narrower, as is Location. Mark read, Save and Delete are now icons (an open envelope, a bookmark and an x), and each shows its name on hover (FL-758)
-- A battle's Your fleet no longer shows the opponent twice ("vs W3bis · vs W3bis") while its details are loading (FL-759)
-
-**🔔 Badges**
-- Clear unread now clears the Genesis count too. Genesis reports follow the game's own read state, so reading a single report or using Clear unread counts them as read (FL-757)
