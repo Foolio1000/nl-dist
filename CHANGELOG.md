@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.252 · Dec 17, 2026
+
+**🚀 Fleet**
+- The game's Send dig button opens the dig dialog again instead of showing "No planet to launch from" (FL-793)
+
 ## v0.5.251 · Dec 17, 2026
 
 **🌐 Global**
@@ -177,13 +182,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - Genesis Reports fills in a new attack's row right away when the attack is already old, instead of staying blank until you open the battle report (FL-765)
 - Genesis Active now shows "Attack on the way" with a countdown to arrival while your fleet is flying to a base, then "Engaged" once it lands. Before, the game marked the base Engaged as soon as you sent the attack, so the arrival time was hidden for the whole flight (FL-768)
 - On the Debris tab, a pile that turns out to be gone after a refused Collect drops off the list instead of staying listed (FL-764)
-
-## v0.5.232 · Dec 11, 2026
-
-**🔔 Badges**
-- The Energy badge now counts energy buildings as soon as you queue them, so a planet stops showing an energy shortfall once a Fusion Reactor or similar is in its queue (GL-585)
-
-**🚀 Fleet**
-- Genesis Active tables have a new Next column with the countdown to whatever is due next (arrival, attack, decision or strike), and the exact time on hover. Status now shows just the state, such as "Scouts on the way" or "Ready to attack" (FL-761)
-- Fleet > Reports now shows what a Genesis Core strike or Genesis base attack brought back in Gains (alloys, fragments and any artifact), taken from the Genesis run record (FL-762)
-- Genesis Reports dates now read in UTC only, for example "Dec 11, 20:48 UTC", with no local time (FL-658)

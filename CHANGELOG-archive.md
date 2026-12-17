@@ -1,5 +1,15 @@
 # Release notes archive
 
+## v0.5.232 · Dec 11, 2026
+
+**🔔 Badges**
+- The Energy badge now counts energy buildings as soon as you queue them, so a planet stops showing an energy shortfall once a Fusion Reactor or similar is in its queue (GL-585)
+
+**🚀 Fleet**
+- Genesis Active tables have a new Next column with the countdown to whatever is due next (arrival, attack, decision or strike), and the exact time on hover. Status now shows just the state, such as "Scouts on the way" or "Ready to attack" (FL-761)
+- Fleet > Reports now shows what a Genesis Core strike or Genesis base attack brought back in Gains (alloys, fragments and any artifact), taken from the Genesis run record (FL-762)
+- Genesis Reports dates now read in UTC only, for example "Dec 11, 20:48 UTC", with no local time (FL-658)
+
 ## v0.5.231 · Dec 11, 2026
 
 **🚀 Fleet**

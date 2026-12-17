@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.251
+// @version      0.5.252
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.251", features: [] };
+    const NL = window.__nl2 = { version: "0.5.252", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -49962,6 +49962,7 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         S.xeno = d;
                         xenoApply(d);
+                        await stnPrep().catch(() => { });
                         const sd = Array.isArray(ch.sideEntrances) ? ch.sideEntrances : [];
                         openDig(i > 0 && sd[i - 1] ? sd[i - 1].trace : "main");
                     }
