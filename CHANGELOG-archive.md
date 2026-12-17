@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.230 · Dec 11, 2026
+
+**🚀 Fleet**
+- Fleet > Reports Time now shows only the UTC time ("Dec 11 06:23:23 UTC"). It no longer adds your local time, which got cut off and looked like the time was shown twice. The hover still shows how long ago it was (FL-750)
+- Steadier automated test for hiding spy reports (FL-749)
+
+**🔬 Research**
+- Clicking Resource packs on the Artifacts page now highlights Resource packs instead of jumping back to the Artifacts tab. The Unidentified section also shows one row per artifact being identified or waiting to be, each with a count of 1, instead of folding matching artifacts into one row (RE-073)
+
 ## v0.5.229 · Dec 11, 2026
 
 **🚀 Fleet**

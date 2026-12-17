@@ -1,11 +1,18 @@
 {
-  "version": "0.5.249",
-  "built": "2026-12-16T21:44:11.748Z",
+  "version": "0.5.250",
+  "built": "2026-12-17T03:01:27.272Z",
   "items": [
-    "FL-794"
+    "BU-075"
   ],
   "notes": {},
   "history": [
+    {
+      "version": "0.5.250",
+      "items": [
+        "BU-075"
+      ],
+      "notes": {}
+    },
     {
       "version": "0.5.249",
       "items": [
@@ -175,13 +182,6 @@
       "version": "0.5.231",
       "items": [
         "FL-751 FL-755 FL-757 FL-758 FL-759"
-      ],
-      "notes": {}
-    },
-    {
-      "version": "0.5.230",
-      "items": [
-        "FL-750 FL-749 RE-073"
       ],
       "notes": {}
     }

@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.249
+// @version      0.5.250
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.249", features: [] };
+    const NL = window.__nl2 = { version: "0.5.250", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -18245,6 +18245,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (!card.querySelector("h4.building-name"))
                             return;
                         const { row, sec } = rowOf(card);
+                        NL.setAttr(card, "data-nl2-bu-place", row.place || null);
                         if (row.place) {
                             if (row.hid && NL.buHideApi)
                                 NL.buHideApi.set(card, false, row.place === "cmp" ? "auto: Complete" : "auto: Unavailable");
@@ -18374,6 +18375,7 @@ nxtSnap | 92_gl_task_data | retired
                 const enIcon = (sp) => enImg(sp) || !!sp.querySelector("svg") || [...sp.querySelectorAll(".ui-icon, .game-glyph")].some((g) => !/\/(stat(?!Energy)[A-Za-z]*|wpn[A-Za-z]*|armor[A-Za-z]*)\.(?:webp|png|svg)/i.test(maskOf(g)));
                 const chipOf = (card) => [...card.querySelectorAll(".building-effect > *")].find((sp) => enIcon(sp) && !resImg(sp)
                     && /^\+\s*[\d.,]+$/.test((sp.textContent || "").trim()));
+                const NO_CHEAP = ["Dyson Sphere"];
                 const lastSig = new WeakMap();
                 NL.watch(".buildings-page .buildings-grid", (g) => {
                     const on = !!g.closest(".buildings-page[data-nl2-bt]");
@@ -18393,7 +18395,8 @@ nxtSnap | 92_gl_task_data | retired
                         const raw = Number(chip.textContent.replace(/[^\d.]/g, "")), f = bonusOf(name), en = raw * (f || 1);
                         const c = en > 0 ? costOf(card, name) : null;
                         const per = c && c.t > 0 ? c.t / en : null;
-                        const open = !card.querySelector(".building-upgrading") && !!card.querySelector(".building-costs") && !card.classList.contains("nl2-hidden-card");
+                        const open = !card.querySelector(".building-upgrading") && !!card.querySelector(".building-costs") && !card.classList.contains("nl2-hidden-card") && !card.hasAttribute("data-nl2-bu-place")
+                            && !NO_CHEAP.includes(name);
                         rows.push({ chip, en, c, per, open, f, est: estOf.has(name) });
                     });
                     const cand = rows.filter((r) => r.open && r.per != null);
