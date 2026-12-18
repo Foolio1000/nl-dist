@@ -2,6 +2,20 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.258 · Dec 18, 2026
+
+**🚀 Fleet**
+- Fleet > Reports has a Cards | Table switch in place of the Table View checkbox, and your choice is remembered (FL-760)
+- Home by's learned work times update again from your missions (FL-801)
+- Genesis Attack and Genesis Core dialogs place Mass right under Ships through the shared dialog option (FL-730)
+- The old PVE page, its switch and its Mine bar popup were removed; the Fleet tabs are unchanged (FL-800)
+- Fleet and Transfer colours use the shared colour names, with the same look (FL-604)
+
+**🌐 Global**
+- Long tables scroll with less work per frame (GL-427, GL-600)
+- The map uses the game's own map reply as the one saved copy (GL-611)
+- Crew colours use a shared colour name (GL-577)
+
 ## v0.5.257 · Dec 18, 2026
 
 Mostly clean-up. The one visible change is in Research's Artifacts.
@@ -279,8 +293,3 @@ A clean-up release. Nothing changes on screen.
 
 **🚀 Fleet**
 - Genesis Reports rows for base attacks and Genesis Core battles now fill in as soon as the battle report exists, instead of staying blank for two minutes or more. If the first read fails, the script tries once more instead of leaving the row blank for good (FL-772)
-
-## v0.5.238 · Dec 13, 2026
-
-**🚀 Fleet**
-- Genesis Reports now colours each "RSS lost / dmg" value: gold from 2.5% and red from 5%, so heavy losses stand out (FL-771)

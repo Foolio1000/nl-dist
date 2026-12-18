@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.257
+// @version      0.5.258
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.257", features: [] };
+    const NL = window.__nl2 = { version: "0.5.258", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -498,7 +498,6 @@ nl2.mo.phMe.* | 84_mo_phalanx | own
 nl2.mo.zone | 80_moons | own
 nl2.moScanSort | 91_td_moons | own
 nl2.ou.* | 85_outposts | own
-nl2.pve-fold.* | 91_gl_pve_fold | own
 nl2.stn.* | 91_fl_stations | own
 nl2.simSweep.v | 92_gl_task_data | own
 nl2.debCollectLog | 90_pve | own
@@ -1832,6 +1831,7 @@ nxtSnap | 92_gl_task_data | retired
     NL.fleetSlotStrip = true;
     NL.fleetScope = true;
     NL.fleetShips1 = true;
+    NL.fleetSumAfter = true;
     NL.fleetPickTop = true;
     NL.fleetShipsBody = (state) => {
         const n = (v) => (Number.isFinite(+v) ? +v : 0), by = new Map();
@@ -3036,8 +3036,16 @@ nxtSnap | 92_gl_task_data | retired
                             catch (e) {
                                 ex = [];
                             }
-                            for (const [k, v] of ex)
-                                g.append(NL.h("span", null, k), typeof v === "string" ? NL.h("span", null, v) : v);
+                            const pos = new Map();
+                            for (const [k, v, xo] of ex) {
+                                const a = NL.h("span", null, k), b = typeof v === "string" ? NL.h("span", null, v) : v, at = NL.fleetSumAfter && xo && xo.after ? g.querySelector(":scope > [data-k=\"" + xo.after + "\"]") : null;
+                                if (at) {
+                                    (pos.get(at) || at).after(a, b);
+                                    pos.set(at, b);
+                                }
+                                else
+                                    g.append(a, b);
+                            }
                         }
                         body.append(g);
                     }
@@ -3828,7 +3836,7 @@ nxtSnap | 92_gl_task_data | retired
             conversations: { path: "/api/messages/conversations", fresh: 0, via: "plain", from: "read on Messages open" },
             fieldIndex: { path: "/api/galaxy/field-index", fresh: 0, via: "transport", from: "read on PVE open" },
             colonyIndex: { path: "/galaxy/colony-index", fresh: 30 * M, via: "transport", from: "69_fl_targets PTG_CI_FRESH" },
-            galaxyMap: { path: "/galaxy/map", fresh: 24 * H, via: "transport", from: "NL.map (07_map.js): one read a day for every reader, one saved copy nl2.map (GL-468)" },
+            galaxyMap: { path: "/galaxy/map", fresh: 24 * H, via: "transport", from: "NL.map (07_map.js): the game's own Galaxy read when there is one (GL-611), else one read a day; one saved copy nl2.map (GL-468)" },
         };
         const rx = (p) => new RegExp("^" + p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:id/g, "\\d+") + "$");
         for (const k of Object.keys(sets)) {
@@ -4115,6 +4123,28 @@ nxtSnap | 92_gl_task_data | retired
                 return Promise.resolve(out(false));
             return read();
         };
+        const TAKE_GAP = 3600000;
+        let taken = 0;
+        const take = (path, d, at) => {
+            try {
+                if (flying || !d || !Array.isArray(d.systems) || !d.systems.length)
+                    return;
+                const c = load(), t = at || Date.now();
+                if (c && (t - c.at < TAKE_GAP || d.systems.length < c.sys.length * 0.9))
+                    return;
+                const sys = slim(d);
+                if (!sys.length || (c && sys.length < c.sys.length * 0.9))
+                    return;
+                set({ at: t, sys });
+                sweep();
+                store();
+                failed = 0;
+                taken++;
+            }
+            catch (e) { }
+        };
+        if (typeof NL.onData === "function")
+            NL.onData(/^\/api\/galaxy\/map(\?|$)/, take);
         let wanted = 0;
         const want = () => {
             if (load() || flying || !NL.transportCall || Date.now() - wanted < RETRY)
@@ -4135,6 +4165,7 @@ nxtSnap | 92_gl_task_data | retired
                 want(); const s = id != null && index() ? ids.get(String(id)) : null; return s && Number.isFinite(s.x) && Number.isFinite(s.y) ? { x: s.x, y: s.y } : null; },
             at: () => { const c = load(); return c ? c.at : 0; },
             _asked: () => asked,
+            _taken: () => taken,
             _reset: () => { cur = undefined; view = ids = names = null; flying = null; failed = 0; wanted = 0; load(); sweep(); },
         };
     })();
@@ -13738,7 +13769,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-crone-err{color:var(--nl2-bad,#f87171);font:600 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap}
       .nl2-crone-note{color:var(--nl2-dim,#8aa3c0);font:500 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap}
       .nl2-crban{position:absolute;right:20px;bottom:14px;display:flex;align-items:center;gap:8px;white-space:nowrap;font:500 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text,#d9e6f7);z-index:2}
-      .nl2-crban b{color:#f1f5f9;font-weight:600}
+      .nl2-crban b{color:var(--nl2-text);font-weight:600}   
       .nl2-crban label{display:inline-flex;align-items:center;gap:6px;margin-left:10px;cursor:pointer}
       .nl2-crban label input{margin:0;cursor:pointer}
     `);
@@ -24305,10 +24336,10 @@ nxtSnap | 92_gl_task_data | retired
                 NL.css("fl-evacuate", `
       .nl2-fl-warn-ov{position:fixed;inset:0;background:rgba(2,6,14,.72);z-index:10001;display:flex;align-items:center;justify-content:center;padding:16px}
       .nl2-fl-warn{width:min(420px,calc(100vw - 24px));box-sizing:border-box;background:var(--bg-card,rgba(8,16,32,.98));border:1px solid rgba(239,68,68,.6);border-radius:10px;
-        box-shadow:0 12px 48px rgba(0,0,0,.6);color:var(--text-primary,#f1f6ff);font:500 14px Rajdhani,"Exo 2",sans-serif;padding:14px 16px}
-      .nl2-fl-warn h3{margin:0 0 8px;font-size:17px;font-weight:700;color:#f87171}
+        box-shadow:0 12px 48px rgba(0,0,0,.6);color:var(--text-primary,rgb(241,246,255));font:500 14px Rajdhani,"Exo 2",sans-serif;padding:14px 16px}
+      .nl2-fl-warn h3{margin:0 0 8px;font-size:17px;font-weight:700;color:var(--nl2-bad)}
       .nl2-fl-warn-foot{display:flex;justify-content:flex-end;margin-top:14px}
-      .nl2-fl-warn button{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.25);color:#7ed4ff;border-radius:4px;padding:5px 14px;font:inherit;cursor:pointer}`);
+      .nl2-fl-warn button{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.25);color:rgb(126,212,255);border-radius:4px;padding:5px 14px;font:inherit;cursor:pointer}`);
                 const fresh = (re) => { const c = NL.cache.latest(re); return c && Date.now() - c.at < FL_FRESH ? c.data : null; };
                 const planetId = () => { if (NL.herePlanetId)
                     return NL.herePlanetId(); const l = NL.cache.latest(/^\/api\/planets\/\d+$/); return l ? Number(l.path.split("/").pop()) : null; };
@@ -24869,17 +24900,17 @@ nxtSnap | 92_gl_task_data | retired
       ${P} > .nl2-brief{margin:0 0 12px;font-family:Rajdhani,"Exo 2",sans-serif}
       ${P} > .nl2-brief > .nl2-brief-r{display:grid;grid-template-columns:42% 58%;align-items:center;height:30px;border-bottom:1px solid rgba(148,163,184,.12)}
       ${P} > .nl2-brief > .nl2-brief-r[hidden]{display:none}
-      ${P} > .nl2-brief .nl2-brief-l{font-size:13.6px;font-weight:600;color:#8fb3d9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      ${P} > .nl2-brief .nl2-brief-v{display:flex;align-items:center;gap:4px;min-width:0;font-size:15px;font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+      ${P} > .nl2-brief .nl2-brief-l{font-size:13.6px;font-weight:600;color:var(--nl2-head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      ${P} > .nl2-brief .nl2-brief-v{display:flex;align-items:center;gap:4px;min-width:0;font-size:15px;font-weight:600;color:rgb(226,232,240);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
       ${P} > .nl2-brief .nl2-brief-v > span{overflow:hidden;text-overflow:ellipsis}
       ${P} > .nl2-brief .nl2-brief-v svg,${P} > .nl2-brief .nl2-brief-v img{width:16px;height:16px;flex:0 0 16px}
-      ${P} > .nl2-brief .nl2-brief-d{color:#7f93ad;font-weight:500}
+      ${P} > .nl2-brief .nl2-brief-d{color:rgb(127,147,173);font-weight:500}
       ${P} > .nl2-brief-ships{margin-top:12px}
       ${P} > .nl2-brief-ships[hidden]{display:none}
-      ${P} > .nl2-brief-ships table.nl2-tbl{width:100%;table-layout:fixed;font-size:15px;color:#d9e6f7}
-      ${P} > .nl2-brief-ships th{text-align:left;font-size:13.6px;font-weight:600;color:#8fb3d9;border-bottom:1px solid rgba(148,163,184,.2)}
+      ${P} > .nl2-brief-ships table.nl2-tbl{width:100%;table-layout:fixed;font-size:15px;color:var(--nl2-text)}
+      ${P} > .nl2-brief-ships th{text-align:left;font-size:13.6px;font-weight:600;color:var(--nl2-head);border-bottom:1px solid rgba(148,163,184,.2)}
       ${P} > .nl2-brief-ships td{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid rgba(148,163,184,.08);font-variant-numeric:tabular-nums}
-      ${P} > .nl2-brief-ships tr.nl2-tot td{color:#fcd34d;font-weight:600;border-bottom:0}`);
+      ${P} > .nl2-brief-ships tr.nl2-tot td{color:var(--nl2-tip);font-weight:600;border-bottom:0}`);
                 const txt = (el) => (el ? (el.textContent || "").replace(/\s+/g, " ").trim() : "");
                 const num = (t) => { const m = String(t || "").match(/\d[\d,]*(?:\.\d+)?/); return m ? +m[0].replace(/,/g, "") : null; };
                 const fmt = (n) => (n == null ? "\u2014" : Math.round(n).toLocaleString("en-US"));
@@ -25033,8 +25064,8 @@ nxtSnap | 92_gl_task_data | retired
       ${P} > .fleet-hero > .fleet-hero-main{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-end!important;flex:1 1 auto!important;gap:8px!important;margin:0!important;padding:0!important;min-height:0!important}
       ${P} > .fleet-hero .fleet-hero-title,${P} > .fleet-hero .fleet-hero-sub{display:none!important}
       ${P} > .fleet-hero .fleet-stat-chips{margin:0 0 0 auto!important}` : ""}
-      ${P} > .fleet-supply-panel{position:sticky;top:-20px;z-index:30;display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;gap:18px;padding:0 10px!important;margin:0!important;min-height:0!important;background:#081020!important;border:none!important;border-radius:0!important;box-shadow:none!important}  
-      ${FLC_SLIM_HERO && FLC_IN_HERO ? `${P} > .fleet-hero{position:sticky!important;top:-20px;z-index:30;box-sizing:border-box!important;height:${FLC_HERO_H}px!important;padding:0 24px!important;background-color:#081020}
+      ${P} > .fleet-supply-panel{position:sticky;top:-20px;z-index:30;display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;gap:18px;padding:0 10px!important;margin:0!important;min-height:0!important;background:rgb(8,16,32)!important;border:none!important;border-radius:0!important;box-shadow:none!important}  
+      ${FLC_SLIM_HERO && FLC_IN_HERO ? `${P} > .fleet-hero{position:sticky!important;top:-20px;z-index:30;box-sizing:border-box!important;height:${FLC_HERO_H}px!important;padding:0 24px!important;background-color:rgb(8,16,32)}
       ${P} > .fleet-supply-panel{z-index:31;box-sizing:border-box!important;height:${FLC_HERO_H}px;margin:calc(-${FLC_HERO_H}px - var(--nl2-flc-gap,14px)) calc(var(--nl2-flc-cw,260px) + 24px + 12px) 0 0!important;padding:0 0 0 24px!important;background:transparent!important}` : ""}
       ${P} > .fleet-supply-panel:has(.fleet-supply-grid) > .fleet-supply-heading{display:none!important}
       ${FLC_SLIM_HERO && FLC_IN_HERO ? `${P} > .fleet-hero{order:-2}${P} > .fleet-supply-panel{order:-1}` : ""}  
@@ -25045,14 +25076,14 @@ nxtSnap | 92_gl_task_data | retired
       ${P} .fleet-supply-metric{display:flex!important;flex-direction:row!important;align-items:baseline;gap:6px;margin:0!important;padding:0!important;white-space:nowrap}
       ${P} .fleet-supply-metric[data-nl2-flc="crew"]{display:none!important}
       ${P} .fleet-supply-metric strong[data-nl2-flc-res]{padding:1px 6px;border-radius:4px}
-      ${P} .fleet-supply-metric strong[data-nl2-flc-res="warn"]{color:#facc15!important;background:rgba(250,204,21,.14)}
-      ${P} .fleet-supply-metric strong[data-nl2-flc-res="bad"]{color:#f87171!important;background:rgba(239,68,68,.18)}
+      ${P} .fleet-supply-metric strong[data-nl2-flc-res="warn"]{color:rgb(250,204,21)!important;background:rgba(250,204,21,.14)}
+      ${P} .fleet-supply-metric strong[data-nl2-flc-res="bad"]{color:var(--nl2-bad)!important;background:rgba(239,68,68,.18)}
       ${P} .nl2-flc-right{margin-left:auto!important;order:99;flex:0 0 auto;display:flex;align-items:center;gap:14px}
-      ${P} .nl2-flc-tv{display:flex;align-items:center;gap:6px;font:500 14px Rajdhani,"Exo 2",sans-serif;color:#c0cce0;cursor:pointer;white-space:nowrap}
+      ${P} .nl2-flc-tv{display:flex;align-items:center;gap:6px;font:500 14px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-onart);cursor:pointer;white-space:nowrap}
       ${P} .nl2-flc-tv[hidden]{display:none}
       ${P} .nl2-flc-tv input{margin:0;cursor:pointer}
       ${P} .nl2-flc-clear{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;cursor:pointer;
-        font:600 14px Rajdhani,"Exo 2",sans-serif;background:rgba(56,189,248,.11);color:#7dd3fc;border:1px solid rgba(56,189,248,.45)}
+        font:600 14px Rajdhani,"Exo 2",sans-serif;background:rgba(56,189,248,.11);color:rgb(125,211,252);border:1px solid rgba(56,189,248,.45)}
       ${P} .nl2-flc-clear:hover{background:rgba(56,189,248,.2)}
       ${P} .nl2-flc-clear:disabled{opacity:.45;cursor:default}
       ${P} > .fleet-command-navigation{display:flex!important;flex-wrap:nowrap;gap:4px;padding:0!important;margin:0!important;border:none!important;background:transparent!important}  
@@ -25165,9 +25196,17 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     if (right.dataset.tab !== tabKey)
                         right.dataset.tab = tabKey;
-                    if (tvl.hidden !== !tv)
-                        tvl.hidden = !tv;
-                    if (tv && tvl.firstChild.checked !== tv.get())
+                    const vk = tv && tv.view && NL.viewSwitch ? tv.view : "";
+                    let vs = right.querySelector(":scope > .nl2-vsw");
+                    if (vs && vs.getAttribute("data-nl2-view") !== vk) {
+                        vs.remove();
+                        vs = null;
+                    }
+                    if (vk && !vs)
+                        right.insertBefore(NL.viewSwitch(vk, () => NL._kick()), tvl);
+                    if (tvl.hidden !== (!tv || !!vk))
+                        tvl.hidden = !tv || !!vk;
+                    if (tv && !vk && tvl.firstChild.checked !== tv.get())
                         tvl.firstChild.checked = tv.get();
                     const mine = right.querySelector(".nl2-flc-clear");
                     const off = !game || game.disabled;
@@ -25295,68 +25334,68 @@ nxtSnap | 92_gl_task_data | retired
       ${L} > .mission-card:not([data-nl2-fat-open]){display:none!important}
       ${L} > .mission-card[data-nl2-fat-open]{margin:2px 0 6px 24px!important}
       ${L} > .nl2-fat{display:grid;grid-template-columns:${NL.fl178 ? "150px 130px" : "150px"} 110px 150px 120px 90px 120px 120px minmax(160px,1fr) 232px;align-items:center;
-        font:15px Rajdhani,"Exo 2",sans-serif;color:#d9e6f7;border-bottom:1px solid rgba(120,200,255,.1);background:rgb(11,21,37)}
+        font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text);border-bottom:1px solid rgba(120,200,255,.1);background:rgb(11,21,37)}
       ${L} > .nl2-fat > div{padding:5px 9px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}  
       ${L} > .nl2-fat > div > .mission-type-badge{display:inline-block;max-width:calc(100% - 18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
       ${L} > .nl2-fat > div + div{border-left:1px solid rgba(120,200,255,.1)}
       ${L} > .nl2-fat.nl2-z{background:rgb(15,27,46)}
       ${L} > .nl2-fat.nl2-fat-atk,${L} > .nl2-fat.nl2-fat-atk.nl2-z{background:rgb(72,18,26)}  
-      ${L} > .nl2-fat-h{color:#8fb3d9;font-weight:600;font-size:13.6px;white-space:nowrap}
-      ${L} > .nl2-fat-sec{display:flex;align-items:center;gap:8px;font:700 15px Rajdhani,"Exo 2",sans-serif;color:#cfe3f7;padding:8px 4px 4px;cursor:pointer;user-select:none}
-      ${L} > .nl2-fat-sec .nl2-fat-n{color:#8aa;font-weight:500}${L} > .nl2-fat-sec .nl2-fat-sub{color:#7f93a8;font-size:12.5px;font-weight:500}
-      ${L} .nl2-fat-arc{cursor:pointer;color:#7fd4ff;margin-right:6px}
-      ${L} .nl2-fat-star{color:#facc15;margin-left:2px}
-      ${L} .nl2-fat-rc.nl2-fat-arm{background:#d11f31!important;border-color:#ff8a94!important;color:#fff!important}
+      ${L} > .nl2-fat-h{color:var(--nl2-head);font-weight:600;font-size:13.6px;white-space:nowrap}
+      ${L} > .nl2-fat-sec{display:flex;align-items:center;gap:8px;font:700 15px Rajdhani,"Exo 2",sans-serif;color:rgb(207,227,247);padding:8px 4px 4px;cursor:pointer;user-select:none}
+      ${L} > .nl2-fat-sec .nl2-fat-n{color:rgb(136,170,170);font-weight:500}${L} > .nl2-fat-sec .nl2-fat-sub{color:rgb(127,147,168);font-size:12.5px;font-weight:500}
+      ${L} .nl2-fat-arc{cursor:pointer;color:rgb(127,212,255);margin-right:6px}
+      ${L} .nl2-fat-star{color:rgb(250,204,21);margin-left:2px}
+      ${L} .nl2-fat-rc.nl2-fat-arm{background:rgb(209,31,49)!important;border-color:rgb(255,138,148)!important;color:rgb(255,255,255)!important}
       ${L} .nl2-fat-st{font:700 11.5px Rajdhani,"Exo 2",sans-serif;letter-spacing:.4px;padding:1px 6px;border-radius:3px;border:1px solid;text-transform:uppercase;white-space:nowrap}
-      ${L} .nl2-fat-st.trav{border-color:#60a5fa;color:#93c5fd}${L} .nl2-fat-st.in{border-color:#22c55e;color:#86efac}
-      ${L} .nl2-fat-st.ret{border-color:#f59e0b;color:#fcd34d}${L} .nl2-fat-st.retr{border-color:#ef4444;color:#fca5a5}${L} .nl2-fat-st.oth{border-color:#64748b;color:#cbd5e1}
-      ${L} a.nl2-fat-sys{color:#7fd4ff;text-decoration:none;cursor:pointer}${L} a.nl2-fat-sys:hover{text-decoration:underline}
+      ${L} .nl2-fat-st.trav{border-color:rgb(96,165,250);color:rgb(147,197,253)}${L} .nl2-fat-st.in{border-color:rgb(34,197,94);color:rgb(134,239,172)}
+      ${L} .nl2-fat-st.ret{border-color:rgb(245,158,11);color:var(--nl2-tip)}${L} .nl2-fat-st.retr{border-color:rgb(239,68,68);color:rgb(252,165,165)}${L} .nl2-fat-st.oth{border-color:rgb(100,116,139);color:rgb(203,213,225)}
+      ${L} a.nl2-fat-sys{color:rgb(127,212,255);text-decoration:none;cursor:pointer}${L} a.nl2-fat-sys:hover{text-decoration:underline}
       ${L} > .nl2-fat > div:nth-child(5),${L} > .nl2-fat > div:nth-child(6){white-space:nowrap}  
       ${L} .nl2-fat-ri{width:16px;height:16px;vertical-align:-3px;margin:-2px 3px -2px 10px}${L} .nl2-fat-cg > .nl2-fat-ri:first-child{margin-left:0}  
       ${L} .nl2-fat-cg > span.nl2-fat-ra + span.nl2-fat-ra{margin-left:10px}
-      ${L} .nl2-fat-cd{color:#fbbf24;font-weight:700}${L} .nl2-fat-utc{color:#8aa;font-size:12.5px;margin-left:5px}
+      ${L} .nl2-fat-cd{color:var(--nl2-amber);font-weight:700}${L} .nl2-fat-utc{color:rgb(136,170,170);font-size:12.5px;margin-left:5px}
       ${L} > .nl2-fat > div:last-child{display:flex;gap:4px;justify-content:flex-end;padding-top:2px;padding-bottom:2px}  
-      .nl2-fat-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:640px;background:rgba(8,16,32,.97);border:1px solid rgba(224,108,117,.6);color:#e06c75;padding:8px 16px;border-radius:6px;z-index:10001;font:600 14px Rajdhani,"Exo 2",sans-serif}
-      ${L} .nl2-fat-rc{background:#5b1515;color:#fca5a5;border:1px solid #ef4444;border-radius:4px;padding:0 9px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;height:24px;line-height:22px;box-sizing:border-box}  
-      ${L} .nl2-fat-rc.nl2-fat-mv{background:color-mix(in srgb,var(--nl2-info,#38bdf8) 12%,transparent);color:var(--nl2-info,#38bdf8);border-color:color-mix(in srgb,var(--nl2-info,#38bdf8) 55%,transparent)}  
+      .nl2-fat-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:640px;background:rgba(8,16,32,.97);border:1px solid rgba(224,108,117,.6);color:rgb(224,108,117);padding:8px 16px;border-radius:6px;z-index:10001;font:600 14px Rajdhani,"Exo 2",sans-serif}
+      ${L} .nl2-fat-rc{background:rgb(91,21,21);color:rgb(252,165,165);border:1px solid rgb(239,68,68);border-radius:4px;padding:0 9px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;height:24px;line-height:22px;box-sizing:border-box}  
+      ${L} .nl2-fat-rc.nl2-fat-mv{background:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 12%,transparent);color:var(--nl2-info,rgb(56,189,248));border-color:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 55%,transparent)}  
       ${L} .nl2-fat .mission-type-badge{margin:0}${L} .nl2-fat .mission-type-badge::before,${L} .nl2-fat .mission-type-badge::after{content:none!important;display:none!important}  
       ${L} .nl2-fat .mission-type-badge[data-nl2-mfam]{display:inline-block!important;box-sizing:border-box!important;height:20px!important;padding:1px 9px 0!important;margin:0!important;border:1px solid!important;border-radius:10px!important;font:700 11.5px Rajdhani,"Exo 2",sans-serif!important;line-height:18px!important;letter-spacing:.4px;text-transform:uppercase;text-align:center!important;vertical-align:middle!important}  
-      ${L} .nl2-fat .mission-type-badge[data-nl2-mfam="log"]{color:#7dd3fc!important;background:rgba(56,189,248,.14)!important;border-color:rgba(56,189,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="exp"]{color:#d8b4fe!important;background:rgba(192,132,252,.14)!important;border-color:rgba(192,132,252,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="wh"]{color:#f9a8d4!important;background:rgba(244,114,182,.14)!important;border-color:rgba(244,114,182,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="har"]{color:#5eead4!important;background:rgba(45,212,191,.14)!important;border-color:rgba(45,212,191,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="mil"]{color:#a5b4fc!important;background:rgba(129,140,248,.14)!important;border-color:rgba(129,140,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="spy"]{color:#e2e8f0!important;background:rgba(203,213,225,.14)!important;border-color:rgba(203,213,225,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="oth"]{color:#cbd5e1!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}
-      ${L} .nl2-fat-est{font-style:italic;color:#c9d6e6}
-      ${L} > .nl2-fat-det{margin:0 0 6px 24px;border-left:2px solid #38bdf8;background:rgb(9,17,31);padding:6px 10px;font:15px Rajdhani,"Exo 2",sans-serif;color:#d9e6f7}
+      ${L} .nl2-fat .mission-type-badge[data-nl2-mfam="log"]{color:rgb(125,211,252)!important;background:rgba(56,189,248,.14)!important;border-color:rgba(56,189,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="exp"]{color:rgb(216,180,254)!important;background:rgba(192,132,252,.14)!important;border-color:rgba(192,132,252,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="wh"]{color:rgb(249,168,212)!important;background:rgba(244,114,182,.14)!important;border-color:rgba(244,114,182,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="har"]{color:rgb(94,234,212)!important;background:rgba(45,212,191,.14)!important;border-color:rgba(45,212,191,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="mil"]{color:rgb(165,180,252)!important;background:rgba(129,140,248,.14)!important;border-color:rgba(129,140,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="spy"]{color:rgb(226,232,240)!important;background:rgba(203,213,225,.14)!important;border-color:rgba(203,213,225,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="oth"]{color:rgb(203,213,225)!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}
+      ${L} .nl2-fat-est{font-style:italic;color:rgb(201,214,230)}
+      ${L} > .nl2-fat-det{margin:0 0 6px 24px;border-left:2px solid var(--nl2-info);background:rgb(9,17,31);padding:6px 10px;font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text)}
       ${L} > .nl2-fat-det table{border-collapse:collapse;min-width:420px}
-      ${L} > .nl2-fat-det th{color:#8fb3d9;font-weight:600;font-size:13.6px;text-align:left;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.12)}
+      ${L} > .nl2-fat-det th{color:var(--nl2-head);font-weight:600;font-size:13.6px;text-align:left;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.12)}
       ${L} > .nl2-fat-det td{padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.07)}
       ${L} > .nl2-fat-det .nl2-fat-num{text-align:right}
       ${L} > .nl2-fat-det tr.nl2-fat-tot td{font-weight:700;border-top:1px solid rgba(120,200,255,.2)}
-      ${L} > .nl2-fat-det .nl2-fat-lead{color:#fbbf24}
+      ${L} > .nl2-fat-det .nl2-fat-lead{color:var(--nl2-amber)}
       ${L} > .nl2-fat-det .nl2-fat-btns{display:flex;gap:8px;margin-top:6px}
-      ${L} > .nl2-fat-det .nl2-fat-gb{background:rgba(56,189,248,.11);color:#7dd3fc;border:1px solid rgba(56,189,248,.45);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}
+      ${L} > .nl2-fat-det .nl2-fat-gb{background:rgba(56,189,248,.11);color:rgb(125,211,252);border:1px solid rgba(56,189,248,.45);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}
       ${L}[data-nl2-fat-ty] > .nl2-fat{grid-template-columns:150px 110px ${NL.fl178 ? "130px " : ""}110px 150px 120px 90px 120px 120px minmax(160px,1fr) 232px}
-      ${L}[data-nl2-fat-ty] .nl2-fat .mission-type-badge[data-nl2-mfam]{color:#cbd5e1!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}  
+      ${L}[data-nl2-fat-ty] .nl2-fat .mission-type-badge[data-nl2-mfam]{color:rgb(203,213,225)!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}  
       ${L} .nl2-fat-ty{text-shadow:0 1px 1px rgba(0,0,0,.35);display:inline-block;box-sizing:border-box;height:20px;padding:1px 9px 0;border:1px solid;border-radius:10px;font:700 11.5px Rajdhani,"Exo 2",sans-serif;line-height:18px;letter-spacing:.4px;text-transform:uppercase;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-      ${Object.entries({ "pvp": ["color:#f9a8d4;background:rgba(244,114,182,.14);border-color:rgba(244,114,182,.55)", "color:#fff;background:#db2777;border-color:#db2777"], "tra": ["color:#7dd3fc;background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55)", "color:#fff;background:#0284c7;border-color:#0284c7"], "pve": ["color:#d8b4fe;background:rgba(192,132,252,.14);border-color:rgba(192,132,252,.55)", "color:#fff;background:#9333ea;border-color:#9333ea"], "spy": ["color:#a5b4fc;background:rgba(129,140,248,.14);border-color:rgba(129,140,248,.55)", "color:#fff;background:#4f46e5;border-color:#4f46e5"], "min": ["color:#5eead4;background:rgba(45,212,191,.14);border-color:rgba(45,212,191,.55)", "color:#fff;background:#0d9488;border-color:#0d9488"], "oth": ["color:#cbd5e1;background:rgba(148,163,184,.14);border-color:rgba(148,163,184,.55)", "color:#fff;background:#64748b;border-color:#64748b"] }).map(([k, v]) => L + " .nl2-fat-ty[data-nl2-fat-ty=\"" + k + "\"]{" + v[1] + "}").join("")}  
+      ${Object.entries({ "pvp": ["color:rgb(249,168,212);background:rgba(244,114,182,.14);border-color:rgba(244,114,182,.55)", "color:rgb(255,255,255);background:rgb(219,39,119);border-color:rgb(219,39,119)"], "tra": ["color:rgb(125,211,252);background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55)", "color:rgb(255,255,255);background:rgb(2,132,199);border-color:rgb(2,132,199)"], "pve": ["color:rgb(216,180,254);background:rgba(192,132,252,.14);border-color:rgba(192,132,252,.55)", "color:rgb(255,255,255);background:rgb(147,51,234);border-color:rgb(147,51,234)"], "spy": ["color:rgb(165,180,252);background:rgba(129,140,248,.14);border-color:rgba(129,140,248,.55)", "color:rgb(255,255,255);background:rgb(79,70,229);border-color:rgb(79,70,229)"], "min": ["color:rgb(94,234,212);background:rgba(45,212,191,.14);border-color:rgba(45,212,191,.55)", "color:rgb(255,255,255);background:rgb(13,148,136);border-color:rgb(13,148,136)"], "oth": ["color:rgb(203,213,225);background:rgba(148,163,184,.14);border-color:rgba(148,163,184,.55)", "color:rgb(255,255,255);background:rgb(100,116,139);border-color:rgb(100,116,139)"] }).map(([k, v]) => L + " .nl2-fat-ty[data-nl2-fat-ty=\"" + k + "\"]{" + v[1] + "}").join("")}  
       ${L} > .nl2-fat-flt{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:2px 4px 6px;font:600 13px Rajdhani,"Exo 2",sans-serif}
       ${L} .nl2-fat-fw{position:relative}
-      ${L} .nl2-fat-fb{height:26px;max-width:240px;padding:0 10px;background:rgba(56,189,248,.08);color:#cfe3f7;border:1px solid rgba(120,200,255,.3);border-radius:4px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      ${L} .nl2-fat-fb{height:26px;max-width:240px;padding:0 10px;background:rgba(56,189,248,.08);color:rgb(207,227,247);border:1px solid rgba(120,200,255,.3);border-radius:4px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       ${L} .nl2-fat-fb:disabled{opacity:.45;cursor:default}
-      ${L} .nl2-fat-fb.nl2-on{border-color:#f59e0b;color:#fcd34d;box-shadow:0 0 6px rgba(245,158,11,.45)}  
+      ${L} .nl2-fat-fb.nl2-on{border-color:rgb(245,158,11);color:var(--nl2-tip);box-shadow:0 0 6px rgba(245,158,11,.45)}  
       ${L} .nl2-fat-fp{position:absolute;right:0;top:30px;z-index:40;min-width:180px;max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:6px 10px;background:rgb(9,17,31);border:1px solid rgba(120,200,255,.35);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.6)}
-      ${L} .nl2-fat-fp label{display:flex;align-items:center;gap:6px;white-space:nowrap;color:#d9e6f7;cursor:pointer;font-weight:500}
-      ${L} > .nl2-fat-sec .nl2-fat-n.nl2-on{color:#fcd34d}
-      ${L} > .nl2-fat-none{padding:8px 12px;color:#8aa;font:15px Rajdhani,"Exo 2",sans-serif;background:rgb(11,21,37)}
+      ${L} .nl2-fat-fp label{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--nl2-text);cursor:pointer;font-weight:500}
+      ${L} > .nl2-fat-sec .nl2-fat-n.nl2-on{color:var(--nl2-tip)}
+      ${L} > .nl2-fat-none{padding:8px 12px;color:rgb(136,170,170);font:15px Rajdhani,"Exo 2",sans-serif;background:rgb(11,21,37)}
       ${L}[data-nl2-fat-t]{position:relative}${L} > .nl2-fat-host{order:-1;min-width:0}  
       ${L} > .mission-card[data-nl2-fat-float]{position:absolute!important;z-index:5;margin:0!important;box-sizing:border-box}  
-      ${L} table.nl2-t-tbl td.nl2-t-act>button.nl2-fat-arm{background:#d11f31;border-color:#ff8a94;color:#fff}  
+      ${L} table.nl2-t-tbl td.nl2-t-act>button.nl2-fat-arm{background:rgb(209,31,49);border-color:rgb(255,138,148);color:rgb(255,255,255)}  
       ${L} .nl2-fat-host .nl2-fat-flt{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:2px 4px 6px;font:600 13px Rajdhani,"Exo 2",sans-serif}
       ${L} .nl2-fat-host tr.nl2-t-sec .nl2-fat-flth{display:inline-flex;flex-wrap:nowrap;gap:6px;padding:0;margin:-4px 0 0;vertical-align:middle}  
-      ${L} .nl2-fat-host .nl2-fat-det{margin:0 0 0 24px;border-left:2px solid var(--nl2-info,#38bdf8);padding:6px 10px;font-size:14px}
+      ${L} .nl2-fat-host .nl2-fat-det{margin:0 0 0 24px;border-left:2px solid var(--nl2-info,rgb(56,189,248));padding:6px 10px;font-size:14px}
       ${L} .nl2-fat-host .nl2-fat-det table{border-collapse:collapse;min-width:420px}
-      ${L} .nl2-fat-host .nl2-fat-det th{height:auto;color:var(--nl2-head,#8fb3d9);font-weight:600;font-size:12.8px;text-align:left;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.12)}
+      ${L} .nl2-fat-host .nl2-fat-det th{height:auto;color:var(--nl2-head,rgb(143,179,217));font-weight:600;font-size:12.8px;text-align:left;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.12)}
       ${L} .nl2-fat-host .nl2-fat-det td{height:auto;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.07)}
       ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-num{text-align:right}${L} .nl2-fat-host .nl2-fat-det tr.nl2-fat-tot td{font-weight:700;border-top:1px solid rgba(120,200,255,.2)}
-      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-lead{color:var(--nl2-amber,#fbbf24)}${L} .nl2-fat-host .nl2-fat-det .nl2-fat-btns{display:flex;gap:8px;margin-top:6px}
-      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-gb{background:color-mix(in srgb,var(--nl2-info,#38bdf8) 11%,transparent);color:var(--nl2-info,#38bdf8);border:1px solid color-mix(in srgb,var(--nl2-info,#38bdf8) 45%,transparent);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}`);
+      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-lead{color:var(--nl2-amber,rgb(251,191,36))}${L} .nl2-fat-host .nl2-fat-det .nl2-fat-btns{display:flex;gap:8px;margin-top:6px}
+      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-gb{background:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 11%,transparent);color:var(--nl2-info,rgb(56,189,248));border:1px solid color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 45%,transparent);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}`);
                 const fk = (e) => Object.keys(e).find((k) => k.startsWith("__reactFiber$"));
                 const missionOf = (card) => { const f = card[fk(card)]; for (let x = f, i = 0; x && i < 4; x = x.return, i++) {
                     const p = x.memoizedProps;
@@ -25450,7 +25489,7 @@ nxtSnap | 92_gl_task_data | retired
                     dlg.setAttribute("data-nl2-capguard", "");
                     const msg = ((dlg.querySelector(".confirm-message") || {}).textContent || "").trim();
                     if (NL.fl180 && NL.captureWarnText) {
-                        const hm = /(\d+)\s*(?:h\b|hours?)/i.exec(msg), w = NL.h("p", { class: "nl2-capwarn", style: { color: "#fecaca", fontWeight: "700", margin: "0 0 8px", lineHeight: "1.35" } }, NL.captureWarnText(hm ? +hm[1] : 24));
+                        const hm = /(\d+)\s*(?:h\b|hours?)/i.exec(msg), w = NL.h("p", { class: "nl2-capwarn", style: { color: "rgb(254,202,202)", fontWeight: "700", margin: "0 0 8px", lineHeight: "1.35" } }, NL.captureWarnText(hm ? +hm[1] : 24));
                         const at = dlg.querySelector(".confirm-message");
                         if (at)
                             at.before(w);
@@ -26073,7 +26112,7 @@ nxtSnap | 92_gl_task_data | retired
             desc: "FL-082: a live countdown to the next hourly bio upkeep charge on the Fleet page's supply bar, with its time and amount on hover.",
             init() {
                 NL.css("fl-bio-tick", `.fleet-supply-grid > .nl2-flbt{white-space:nowrap}.fleet-supply-grid > .nl2-flbt strong{font-variant-numeric:tabular-nums}`
-                    + `.fleet-supply-grid > .nl2-flbt > em.nl2-flbt-bio{font-style:normal;font-weight:600;color:#c0cce0;margin-left:5px;font-variant-numeric:tabular-nums;`
+                    + `.fleet-supply-grid > .nl2-flbt > em.nl2-flbt-bio{font-style:normal;font-weight:600;color:var(--nl2-onart);margin-left:5px;font-variant-numeric:tabular-nums;`
                     + `text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.85)}`);
                 let sup = null, tick = 0;
                 NL.onData(/^\/api\/fleet\/supply$/, (p, d) => { if (d && typeof d === "object") {
@@ -26109,8 +26148,8 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 }
                 NL.fl525 = true;
-                NL.css("fl-525", `.fleet-supply-source select option.nl2-bio-ok{background:rgba(74,222,128,.28);color:var(--nl2-text,#d9e6f7)}`
-                    + `.fleet-supply-source select option.nl2-bio-bad{background:rgba(248,113,113,.3);color:var(--nl2-text,#d9e6f7)}`);
+                NL.css("fl-525", `.fleet-supply-source select option.nl2-bio-ok{background:rgba(74,222,128,.28);color:var(--nl2-text,rgb(217,230,247))}`
+                    + `.fleet-supply-source select option.nl2-bio-bad{background:rgba(248,113,113,.3);color:var(--nl2-text,rgb(217,230,247))}`);
                 const bioIn = (t) => { const m = /\(([\d,.]+)\s*Bio\)/i.exec(String(t || "")); return m ? Number(m[1].replace(/,/g, "")) : null; };
                 NL.watch(".fleet-supply-source select", (sel) => {
                     if (!NL.fl525)
@@ -26179,16 +26218,18 @@ nxtSnap | 92_gl_task_data | retired
             desc: "FL-094/095/100/105: Fleet > Reports as a table (Table View) with descriptive types, combat rounds on raid and battle reports, Previous / Next between open reports.",
             init(ctx) {
                 const S = ctx.store;
-                const tvGet = () => S.get("table", true) !== false;
-                (NL.flTable = NL.flTable || {}).reports = { get: tvGet, set: (v) => { S.set("table", !!v); NL._kick(); } };
+                const VK = "fl.reports", VS = NL.store("view.");
+                if (S.get("table", true) === false && VS.get(VK, null) == null)
+                    VS.set(VK, "cards");
+                const tvGet = () => (NL.viewMode ? NL.viewMode(VK) === "table" : true);
+                (NL.flTable = NL.flTable || {}).reports = { get: tvGet, set: (v) => { VS.set(VK, v ? "table" : "cards"); NL._kick(); }, view: VK };
                 const L = ".reports-list[data-nl2-frp]";
                 NL.css("fl-reports", `
       ${L}[data-nl2-frp-tbl] > .report-card:not([data-nl2-frp-show]){display:none!important}
       ${L} > .report-card .rep-meta[data-nl2-frp-r]::after{content:attr(data-nl2-frp-r);display:inline-flex;align-items:center;padding:1px 8px;border-radius:5px;
         border:1px solid rgba(168,85,247,.6);background:rgba(168,85,247,.12);color:#d8b4fe;font:700 13px Rajdhani,"Exo 2",sans-serif;white-space:nowrap}
       .nl2-frp-bar{display:flex;align-items:center;margin:0 0 6px}
-      .nl2-frp-cb{display:flex;align-items:center;gap:6px;margin-left:auto;font:500 13.6px Rajdhani,"Exo 2",sans-serif;color:#c0cce0;cursor:pointer;white-space:nowrap}
-      .nl2-frp-cb input{margin:0;cursor:pointer}
+      .nl2-frp-bar>.nl2-vsw{margin-left:auto}
       .nl2-frpt{overflow-x:auto;background:rgb(11,21,37);border:.8px solid rgba(120,200,255,.12);border-radius:8px;padding:6px 8px}
       .nl2-frpt table.nl2-t-tbl{min-width:1080px}
       .nl2-frpt .nl2-frp-dt th{text-align:left;font-weight:600;color:var(--nl2-head);padding:2px 12px 2px 0;width:140px}.nl2-frpt .nl2-frp-dt td{padding:2px 0}
@@ -26736,15 +26777,10 @@ nxtSnap | 92_gl_task_data | retired
                             bar.remove();
                         return;
                     }
-                    if (!bar) {
-                        const cb = NL.h("input", { type: "checkbox" });
-                        cb.addEventListener("change", () => NL.flTable.reports.set(cb.checked));
-                        bar = NL.h("div", { class: "nl2-frp-bar" }, NL.h("label", { class: "nl2-frp-cb" }, cb, "Table View"));
+                    if (!bar && NL.viewSwitch) {
+                        bar = NL.h("div", { class: "nl2-frp-bar" }, NL.viewSwitch(VK, () => NL._kick()));
                         list.parentElement.insertBefore(bar, list);
                     }
-                    const cb = bar.querySelector("input");
-                    if (cb.checked !== tvGet())
-                        cb.checked = tvGet();
                 }
                 NL.watch(".fleet-tab-content .fleet-section > .reports-list", (list) => {
                     if (list.closest(".espionage-tab"))
@@ -30514,59 +30550,59 @@ nxtSnap | 92_gl_task_data | retired
                 NL.css("fl-transfer", `
       .fleet-page[data-nl2-ftr] > .fleet-tab-content > :not(.nl2-ftr){display:none!important}
       .fleet-page:not([data-nl2-ftr]) .nl2-ftr:not(.nl2-ftr-x){display:none!important}   
-      .nl2-ftr{font:15px Rajdhani,"Exo 2",sans-serif;color:#d9e6f7}
-      .nl2-ftr-sec{display:flex;align-items:center;gap:8px;font:700 15px Rajdhani,"Exo 2",sans-serif;color:#cfe3f7;padding:8px 4px 4px;cursor:pointer;user-select:none}
-      .nl2-ftr-sec .nl2-ftr-n{color:#8aa;font-weight:500}.nl2-ftr-sec .nl2-ftr-sub{color:#7f93a8;font-size:12.5px;font-weight:500}
-      .nl2-ftr-sec .nl2-ftr-ar{display:inline-block;width:14px;color:#7ed4ff}
+      .nl2-ftr{font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text)}
+      .nl2-ftr-sec{display:flex;align-items:center;gap:8px;font:700 15px Rajdhani,"Exo 2",sans-serif;color:rgb(207,227,247);padding:8px 4px 4px;cursor:pointer;user-select:none}
+      .nl2-ftr-sec .nl2-ftr-n{color:rgb(136,170,170);font-weight:500}.nl2-ftr-sec .nl2-ftr-sub{color:rgb(127,147,168);font-size:12.5px;font-weight:500}
+      .nl2-ftr-sec .nl2-ftr-ar{display:inline-block;width:14px;color:rgb(126,212,255)}
       .nl2-ftr-box{background:rgb(11,21,37);border:.8px solid rgba(120,200,255,.12);border-radius:8px;padding:6px 8px;margin:4px 0 14px}
       .nl2-ftr table{border-collapse:collapse;width:100%;table-layout:fixed}
       .nl2-ftr th,.nl2-ftr td{padding:5px 9px;border-bottom:1px solid rgba(120,200,255,.1);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .nl2-ftr th{color:#8fb3d9;font-weight:600;font-size:12px;cursor:pointer}.nl2-ftr th.nl2-ftr-nos{cursor:default}
+      .nl2-ftr th{color:var(--nl2-head);font-weight:600;font-size:12px;cursor:pointer}.nl2-ftr th.nl2-ftr-nos{cursor:default}
       .nl2-ftr th + th,.nl2-ftr td + td{border-left:1px solid rgba(120,200,255,.1)}
       ${NL.flZebra === true ? ".nl2-ftr tbody tr:nth-child(even) td{background:rgba(255,255,255,.035)}" : ""}  
       .nl2-ftr .nl2-ftr-r{text-align:right}
       .nl2-ftr .nl2-ftr-box .nl2-ftr-r{text-align:left}.nl2-ftr .nl2-ftr-cov{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
-      .nl2-ftr a.nl2-ftr-l{color:#7fd4ff;text-decoration:none;cursor:pointer}.nl2-ftr a.nl2-ftr-l:hover{text-decoration:underline}
+      .nl2-ftr a.nl2-ftr-l{color:rgb(127,212,255);text-decoration:none;cursor:pointer}.nl2-ftr a.nl2-ftr-l:hover{text-decoration:underline}
       .nl2-ftr img.nl2-ftr-ic{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
       .nl2-ftr .nl2-ftr-rs{margin-right:10px}
-      .nl2-ftr .nl2-ftr-t{color:#fbbf24;font-weight:700}
-      .nl2-ftr .nl2-ftr-est{font-style:italic;color:#c9d6e6}
-      .nl2-ftr .nl2-ftr-d{color:#56657a}
-      .nl2-ftr .nl2-ftr-short{color:#f87171}
+      .nl2-ftr .nl2-ftr-t{color:var(--nl2-amber);font-weight:700}
+      .nl2-ftr .nl2-ftr-est{font-style:italic;color:rgb(201,214,230)}
+      .nl2-ftr .nl2-ftr-d{color:rgb(86,101,122)}
+      .nl2-ftr .nl2-ftr-short{color:var(--nl2-bad)}
       .nl2-ftr .nl2-ftr-resume{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
-      .nl2-ftr-toast{position:fixed;right:20px;bottom:20px;z-index:2147483000;background:#0a1322;color:#f1f6ff;border:1px solid #f59e0b;border-radius:6px;padding:8px 12px;font-size:14px}
-      .nl2-ftr tbody tr td.nl2-ftr-empty{background:rgba(245,158,11,.22);box-shadow:inset 3px 0 0 #f59e0b}
+      .nl2-ftr-toast{position:fixed;right:20px;bottom:20px;z-index:2147483000;background:rgb(10,19,34);color:rgb(241,246,255);border:1px solid rgb(245,158,11);border-radius:6px;padding:8px 12px;font-size:14px}
+      .nl2-ftr tbody tr td.nl2-ftr-empty{background:rgba(245,158,11,.22);box-shadow:inset 3px 0 0 rgb(245,158,11)}
       .nl2-ftr .nl2-ftr-st{display:inline-block;border:1px solid;border-radius:3px;font-size:11.5px;font-weight:700;padding:0 5px;text-transform:uppercase}
-      .nl2-ftr .nl2-ftr-trav{border-color:#60a5fa;color:#93c5fd}.nl2-ftr .nl2-ftr-in{border-color:#22c55e;color:#86efac}.nl2-ftr .nl2-ftr-oth{border-color:#64748b;color:#cbd5e1}
-      .nl2-ftr tr.nl2-ftr-enr td{color:#6b7a90}.nl2-ftr tr.nl2-ftr-enr a.nl2-ftr-l{color:#4f7d99}.nl2-ftr tr.nl2-ftr-enr img{opacity:.45}
-      .nl2-ftr tr.nl2-ftr-tot td{color:#fbbf24;font-weight:700}
+      .nl2-ftr .nl2-ftr-trav{border-color:rgb(96,165,250);color:rgb(147,197,253)}.nl2-ftr .nl2-ftr-in{border-color:rgb(34,197,94);color:rgb(134,239,172)}.nl2-ftr .nl2-ftr-oth{border-color:rgb(100,116,139);color:rgb(203,213,225)}
+      .nl2-ftr tr.nl2-ftr-enr td{color:rgb(107,122,144)}.nl2-ftr tr.nl2-ftr-enr a.nl2-ftr-l{color:rgb(79,125,153)}.nl2-ftr tr.nl2-ftr-enr img{opacity:.45}
+      .nl2-ftr tr.nl2-ftr-tot td{color:var(--nl2-amber);font-weight:700}
       .nl2-ftr button{font:600 13px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:2px 9px;margin-right:4px;cursor:pointer}
       .nl2-ftr td.nl2-ftr-acts{text-align:right;overflow:visible}.nl2-ftr td.nl2-ftr-acts button{margin:0 0 0 4px}.nl2-ftr td.nl2-ftr-acts button.nl2-c-blue{min-width:96px}.nl2-ftr td.nl2-ftr-acts .nl2-ftr-gap{display:inline-block;width:100px}.nl2-ftr .nl2-ftr-hide{text-align:center}.nl2-ftr td.nl2-ftr-hide input{cursor:pointer;margin:0}   
       .nl2-ftr td.nl2-ftr-acts.nl2-ftr-tr button,.nl2-ftr td.nl2-ftr-acts.nl2-ftr-tr .nl2-ftr-gap{width:112px;min-width:0;box-sizing:border-box;padding:2px 4px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}   
-      .nl2-ftr .nl2-ftr-hb{background:none;color:#9fb3d1;border:1px solid rgba(120,200,255,.25)}
-      .nl2-ftr-empty{color:#7f93a8;padding:8px 6px}
-      .fleet-page .nl2-ftr-tab .nl2-ftr-badge{background:#f59e0b!important;color:#111!important}
+      .nl2-ftr .nl2-ftr-hb{background:none;color:rgb(159,179,209);border:1px solid rgba(120,200,255,.25)}
+      .nl2-ftr-empty{color:rgb(127,147,168);padding:8px 6px}
+      .fleet-page .nl2-ftr-tab .nl2-ftr-badge{background:rgb(245,158,11)!important;color:rgb(17,17,17)!important}
       .fleet-page[data-nl2-ftr] .nl2-flc-tv{display:none!important}
-      .nl2-ftr .nl2-ftr-amb{border-color:#f59e0b;color:#fcd34d}
+      .nl2-ftr .nl2-ftr-amb{border-color:rgb(245,158,11);color:var(--nl2-tip)}
       .nl2-ftr-ov{position:fixed;inset:0;background:rgba(2,6,14,.6);z-index:10001;display:flex;align-items:center;justify-content:center;padding:16px}
-      .nl2-ftr-dlg{width:min(600px,calc(100vw - 24px));box-sizing:border-box;background:rgba(8,16,32,.98);border:1px solid rgba(120,200,255,.3);border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.7);padding:14px 16px;color:#f1f6ff;font:500 15px Rajdhani,"Exo 2",sans-serif}
+      .nl2-ftr-dlg{width:min(600px,calc(100vw - 24px));box-sizing:border-box;background:rgba(8,16,32,.98);border:1px solid rgba(120,200,255,.3);border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.7);padding:14px 16px;color:rgb(241,246,255);font:500 15px Rajdhani,"Exo 2",sans-serif}
       .nl2-ftr-dlg h3{display:flex;align-items:center;margin:0 0 10px;font-size:17px;font-weight:700}
-      .nl2-ftr-dlg .nl2-ftr-x{margin-left:auto;background:none;border:0;color:#9fb3d1;font-size:20px;cursor:pointer;padding:0 4px}
-      .nl2-ftr-drow{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:6px 0;align-items:center}.nl2-ftr-drow > span:first-child{color:#c0cce0}
-      .nl2-ftr-dlg select,.nl2-ftr-dlg input[type=number]{background:rgba(5,10,20,.96);border:1px solid rgba(120,200,255,.2);border-radius:5px;color:#f1f6ff;font:inherit;padding:4px 8px}
+      .nl2-ftr-dlg .nl2-ftr-x{margin-left:auto;background:none;border:0;color:rgb(159,179,209);font-size:20px;cursor:pointer;padding:0 4px}
+      .nl2-ftr-drow{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:6px 0;align-items:center}.nl2-ftr-drow > span:first-child{color:var(--nl2-onart)}
+      .nl2-ftr-dlg select,.nl2-ftr-dlg input[type=number]{background:rgba(5,10,20,.96);border:1px solid rgba(120,200,255,.2);border-radius:5px;color:rgb(241,246,255);font:inherit;padding:4px 8px}
       .nl2-ftr-dlg select{width:100%}.nl2-ftr-dlg input[type=number]{width:100px;text-align:right}
       .nl2-ftr-lines{border-collapse:collapse;width:100%;table-layout:fixed;margin-top:8px}.nl2-ftr-lines th,.nl2-ftr-lines td{padding:4px 6px;border-bottom:1px solid rgba(120,200,255,.08);text-align:left;white-space:nowrap}
-      .nl2-ftr-lines th{color:#8fb3d9;font-weight:600;font-size:12px}.nl2-ftr-lines .nl2-ftr-r{text-align:right}.nl2-ftr-lines img{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
-      .nl2-ftr-lines .nl2-ftr-d{color:#56657a}.nl2-ftr-lines tr.nl2-ftr-off td{color:#6b7a90}
-      .nl2-ftr-dnote{color:#9fb3d1;font-size:13px;margin-top:8px}.nl2-ftr-dmsg{margin-top:6px;color:#e8c46a;min-height:0}.nl2-ftr-dmsg.nl2-ftr-bad{color:#f87171}.nl2-ftr-dmsg.nl2-ftr-ok{color:#86efac}
+      .nl2-ftr-lines th{color:var(--nl2-head);font-weight:600;font-size:12px}.nl2-ftr-lines .nl2-ftr-r{text-align:right}.nl2-ftr-lines img{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
+      .nl2-ftr-lines .nl2-ftr-d{color:rgb(86,101,122)}.nl2-ftr-lines tr.nl2-ftr-off td{color:rgb(107,122,144)}
+      .nl2-ftr-dnote{color:rgb(159,179,209);font-size:13px;margin-top:8px}.nl2-ftr-dmsg{margin-top:6px;color:rgb(232,196,106);min-height:0}.nl2-ftr-dmsg.nl2-ftr-bad{color:var(--nl2-bad)}.nl2-ftr-dmsg.nl2-ftr-ok{color:rgb(134,239,172)}
       .nl2-ftr-dfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.nl2-ftr-dfoot button{font:600 14px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:4px 12px;cursor:pointer}
-      .nl2-ftr-dfoot .nl2-ftr-hb{background:none;color:#9fb3d1;border:1px solid rgba(120,200,255,.25)}
-      .nl2-ftr tr.nl2-ftr-rte td{background:rgba(126,212,255,.08)!important}.nl2-ftr tr.nl2-ftr-rte select,.nl2-ftr tr.nl2-ftr-rte input[type=number]{background:rgba(5,10,20,.96);border:1px solid rgba(120,200,255,.3);border-radius:4px;color:#f1f6ff;font:500 13px Rajdhani,"Exo 2",sans-serif;padding:1px 4px;width:100%;box-sizing:border-box}
-      .nl2-ftr tr.nl2-ftr-rte input.nl2-ftr-rtbad{border-color:#f87171}.nl2-ftr tr.nl2-ftr-rte td.nl2-ftr-rtm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0;color:#9fb3d1}.nl2-ftr tr.nl2-ftr-rte td.nl2-ftr-rtm.nl2-ftr-bad{color:#f87171}
-      .nl2-ftr .nl2-ftr-rtes{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}.nl2-ftr .nl2-ftr-rtf{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--nl2-head,#8fb3d9)}
-      .nl2-ftr .nl2-ftr-rtes .nl2-ftr-rtm{flex:1 1 220px;color:var(--nl2-dim,#8aa3c0);font-size:13.5px}.nl2-ftr .nl2-ftr-rtb{display:flex;gap:6px}.nl2-ftr .nl2-ftr-t468+.nl2-ftr-t468{margin-top:14px}  
-      .nl2-ftr .nl2-ftr-rtmsg{padding:4px 6px 6px;color:#86efac}.nl2-ftr .nl2-ftr-rtmsg.nl2-ftr-bad{color:#f87171}.nl2-ftr .nl2-ftr-rtmsg button{margin-left:8px}   
-      .logi-section[data-nl2-ftr-route]{outline:2px solid #f59e0b;outline-offset:4px;border-radius:6px}`);
+      .nl2-ftr-dfoot .nl2-ftr-hb{background:none;color:rgb(159,179,209);border:1px solid rgba(120,200,255,.25)}
+      .nl2-ftr tr.nl2-ftr-rte td{background:rgba(126,212,255,.08)!important}.nl2-ftr tr.nl2-ftr-rte select,.nl2-ftr tr.nl2-ftr-rte input[type=number]{background:rgba(5,10,20,.96);border:1px solid rgba(120,200,255,.3);border-radius:4px;color:rgb(241,246,255);font:500 13px Rajdhani,"Exo 2",sans-serif;padding:1px 4px;width:100%;box-sizing:border-box}
+      .nl2-ftr tr.nl2-ftr-rte input.nl2-ftr-rtbad{border-color:var(--nl2-bad)}.nl2-ftr tr.nl2-ftr-rte td.nl2-ftr-rtm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0;color:rgb(159,179,209)}.nl2-ftr tr.nl2-ftr-rte td.nl2-ftr-rtm.nl2-ftr-bad{color:var(--nl2-bad)}
+      .nl2-ftr .nl2-ftr-rtes{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}.nl2-ftr .nl2-ftr-rtf{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--nl2-head,rgb(143,179,217))}
+      .nl2-ftr .nl2-ftr-rtes .nl2-ftr-rtm{flex:1 1 220px;color:var(--nl2-dim,rgb(138,163,192));font-size:13.5px}.nl2-ftr .nl2-ftr-rtb{display:flex;gap:6px}.nl2-ftr .nl2-ftr-t468+.nl2-ftr-t468{margin-top:14px}  
+      .nl2-ftr .nl2-ftr-rtmsg{padding:4px 6px 6px;color:rgb(134,239,172)}.nl2-ftr .nl2-ftr-rtmsg.nl2-ftr-bad{color:var(--nl2-bad)}.nl2-ftr .nl2-ftr-rtmsg button{margin-left:8px}   
+      .logi-section[data-nl2-ftr-route]{outline:2px solid rgb(245,158,11);outline-offset:4px;border-radius:6px}`);
                 const icon = (k) => NL.h("img", { class: "nl2-ftr-ic", src: "/images/resources/" + k + ".webp", alt: "", "data-nl2-tip": trName(k) });
                 const resCell = (res) => NL.h("td", null, ...Object.entries(res).filter(([, v]) => v > 0).map(([k, v]) => NL.h("span", { class: "nl2-ftr-rs" }, icon(k), trFmt(v))));
                 const place = (p) => {
@@ -35329,7 +35365,6 @@ nxtSnap | 92_gl_task_data | retired
   .nl2-t228-marauder{background:#5a3209;color:#fdba74}.nl2-t228-dread{background:#5b1515;color:#fca5a5}
 `);
         NL.fl169 = !NL.flDebris;
-        NL.pveRetired = true;
         NL.css("fl-166-169", `
   .nl2-x167-sent td{opacity:.5}
   .nl2-x167-foot{color:#5f7a94;font-size:13px;padding:6px 8px}
@@ -44264,14 +44299,6 @@ nxtSnap | 92_gl_task_data | retired
         NL.pveRdTone = true;
         NL.expFast = true;
         NL.css("gl160", ".nxs-tplmsg{margin-left:8px;font-size:13px;white-space:nowrap}.nxs-btn.nxs-tplsure{border-color:#e06c75!important;color:#e06c75!important}");
-        if (!NL.pveRetired)
-            NL.feature({
-                id: "pve",
-                set: "Global",
-                name: "PVE dashboard",
-                desc: "GL-025: Dashboards > PVE: Fleet Slots, Pirate Camps, Wormholes, Investigate, Debris, Survey, Stations, Expeditions and Salvage Patrols (was the separate PVE script, v0.35.3).",
-                init() { nxsMain(); },
-            });
         NL.feature({
             id: "gl-pve-data",
             set: "Global",
@@ -44279,8 +44306,7 @@ nxtSnap | 92_gl_task_data | retired
             desc: "GL-185: the PVE reads that feed Fleet > Active trip times, the wormhole and station badges, Leader idle, distances and the PVE parts on the Fleet page, with or without the PVE page.",
             init() { nxsMain(); },
         });
-        const PVE_UI = () => !NL.pveRetired && NL.enabled("pve");
-        if ((!NL.pveRetired && NL.enabled("pve")) || NL.enabled("gl-pve-data"))
+        if (NL.enabled("gl-pve-data"))
             (function nxsEarlyTee() {
                 if (window.__nxsTee)
                     return;
@@ -44302,32 +44328,21 @@ nxtSnap | 92_gl_task_data | retired
                 if (window.__nxAnomalies)
                     return;
                 window.__nxAnomalies = true;
-                const HASH = "#anomalies";
-                const PAGE = "/overview";
-                const HOST_SEL = ".game-content";
                 const pveNum = (k, d) => { const v = NL.opt ? +NL.opt("pve." + k) : NaN; return isFinite(v) && v > 0 ? v : d; };
                 if (NL.option) {
-                    NL.option({ key: "pve.range", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Search range around your planets (ly)", type: "number", def: 50, min: 5, max: 500 });
-                    NL.option({ key: "pve.mineFloor", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Fewest mining ships per launch", type: "number", def: 20, min: 1, max: 1000 });
-                    NL.option({ key: "pve.idleWarn", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Idle miners shown red above", type: "number", def: 100, min: 1, max: 100000 });
-                    NL.option({ key: "pve.warnPct", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Station capacity yellow at (%)", type: "number", def: 75, min: 1, max: 100 });
-                    NL.option({ key: "pve.urgentPct", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Station capacity red at (%)", type: "number", def: 90, min: 1, max: 100 });
-                    NL.option({ key: "pve.nearGreen", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Distance green up to (ly)", type: "number", def: 50, min: 1, max: 5000 });
-                    NL.option({ key: "pve.nearYellow", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Distance yellow below (ly), red from there", type: "number", def: 100, min: 1, max: 5000 });
-                    NL.option({ key: "pve.patKeep", set: NL.pveRetired ? "Fleet" : "Global", group: "PVE", label: "Salvage Patrol: keep the launch dialog open until capacity is full", type: "checkbox", def: true });
+                    NL.option({ key: "pve.range", set: "Fleet", group: "PVE", label: "Search range around your planets (ly)", type: "number", def: 50, min: 5, max: 500 });
+                    NL.option({ key: "pve.mineFloor", set: "Fleet", group: "PVE", label: "Fewest mining ships per launch", type: "number", def: 20, min: 1, max: 1000 });
+                    NL.option({ key: "pve.idleWarn", set: "Fleet", group: "PVE", label: "Idle miners shown red above", type: "number", def: 100, min: 1, max: 100000 });
+                    NL.option({ key: "pve.warnPct", set: "Fleet", group: "PVE", label: "Station capacity yellow at (%)", type: "number", def: 75, min: 1, max: 100 });
+                    NL.option({ key: "pve.urgentPct", set: "Fleet", group: "PVE", label: "Station capacity red at (%)", type: "number", def: 90, min: 1, max: 100 });
+                    NL.option({ key: "pve.nearGreen", set: "Fleet", group: "PVE", label: "Distance green up to (ly)", type: "number", def: 50, min: 1, max: 5000 });
+                    NL.option({ key: "pve.nearYellow", set: "Fleet", group: "PVE", label: "Distance yellow below (ly), red from there", type: "number", def: 100, min: 1, max: 5000 });
+                    NL.option({ key: "pve.patKeep", set: "Fleet", group: "PVE", label: "Salvage Patrol: keep the launch dialog open until capacity is full", type: "checkbox", def: true });
                 }
-                if (NL.onOpt)
-                    for (const k of ["range", "mineFloor", "idleWarn", "warnPct", "urgentPct", "nearGreen", "nearYellow"])
-                        NL.onOpt("pve." + k, () => { try {
-                            if (S.root)
-                                paint();
-                        }
-                        catch (e) { } });
                 const MAX_RANGE = () => pveNum("range", 50);
                 const MAP_OP = "map";
                 const SURVEY_OP = "survey";
                 const MAP_CACHE_MS = 24 * 60 * 60 * 1000;
-                const REFRESH_MS = 30 * 1000;
                 const GRACE_MS = 5 * 60 * 1000;
                 const TEMPLATE_KEY = "nxsInvTemplates";
                 const INV_STATUSES = ["outbound", "collecting", "returning", "in_combat"];
@@ -44463,8 +44478,6 @@ nxtSnap | 92_gl_task_data | retired
                 const ZONE_COLOR = { sentinel: "#22c55e", open: "#f59e0b", dead: "#b794f6" };
                 const NO_SHIPS = ["probe", "spy_probe"];
                 const PROBE_KEY = "probe";
-                function slotsNow() { const g = NL.slots && NL.slots.get ? NL.slots.get() : null; return g ? { used: g.used, max: g.max } : null; }
-                const INSTANCE = (/^([a-z0-9-]+)\.nexuslegacy\.space$/i.exec(location.hostname) || [, location.hostname])[1].toUpperCase();
                 const num = (v) => { const n = +(NL.pveQtyDash && typeof v === "string" ? v.replace(/,/g, "") : v); return Number.isFinite(n) ? n : 0; };
                 const esc = NL.esc;
                 const fmt = (n) => Math.round(num(n)).toLocaleString("en-US");
@@ -44476,7 +44489,7 @@ nxtSnap | 92_gl_task_data | retired
                     return d;
                 } };
                 const lsSet = (k, v) => { NL.storeSet(k, JSON.stringify(v)); };
-                const GAP_MS = window.__nxsTestGap != null ? +window.__nxsTestGap : 5000, OPEN_GAP = window.__nxsTestGap != null ? +window.__nxsTestGap : 1000, READ_TIMEOUT = window.__nxsTestReadTimeout != null ? +window.__nxsTestReadTimeout : 15000, SLOW_RE = /^\/api\/(planets$|research|outposts|moons\/owned|station-operations|fleet\/(mining|pirate|expedition|patrol)-reports)/;
+                const GAP_MS = window.__nxsTestGap != null ? +window.__nxsTestGap : 5000, READ_TIMEOUT = window.__nxsTestReadTimeout != null ? +window.__nxsTestReadTimeout : 15000, SLOW_RE = /^\/api\/(planets$|research|outposts|moons\/owned|station-operations|fleet\/(mining|pirate|expedition|patrol)-reports)/;
                 let userRead = false, soloChain = Promise.resolve(), soloLast = 0, soloBlock = 0, soloBackoff = 0;
                 const U = (fn) => { userRead = true; try {
                     return fn();
@@ -44496,7 +44509,7 @@ nxtSnap | 92_gl_task_data | retired
                     soloChain = soloChain.then(async () => {
                         for (let i = 0; i < 7200 && document.hidden; i++)
                             await sleep(1000);
-                        const w = Math.max(soloLast + (S.loading ? OPEN_GAP : GAP_MS), soloBlock) - Date.now();
+                        const w = Math.max(soloLast + GAP_MS, soloBlock) - Date.now();
                         if (w > 0)
                             await sleep(w);
                         soloLast = Date.now();
@@ -44507,7 +44520,7 @@ nxtSnap | 92_gl_task_data | retired
                 let bulkChain = Promise.resolve(), soloPending = 0;
                 function bulkGate() {
                     bulkChain = bulkChain.then(async () => {
-                        for (let i = 0; i < 7200 && (soloPending > 0 || S.loading || document.hidden); i++)
+                        for (let i = 0; i < 7200 && (soloPending > 0 || document.hidden); i++)
                             await sleep(i < 600 ? 500 : 1000);
                         const w = Math.max(soloLast + GAP_MS, soloBlock) - Date.now();
                         if (w > 0)
@@ -44518,7 +44531,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 function soloThrottled() { soloBackoff = Math.min(soloBackoff ? soloBackoff * 2 : 90000, 600000); soloBlock = Date.now() + soloBackoff; }
                 function noteThrottled() { soloThrottled(); }
-                const throttleLeft = () => Math.max(0, soloBlock - Date.now());
                 const readLog = lsGet("nxsLoadLog", []).slice(-50);
                 let readLogTimer = 0;
                 function logRead(what, ms, st) {
@@ -44594,11 +44606,8 @@ nxtSnap | 92_gl_task_data | retired
                 function teePut(path, data) {
                     soloCache.set(path, { at: Date.now(), data });
                     readAt[path] = Date.now();
-                    if (path === "/api/fleet/missions") {
+                    if (path === "/api/fleet/missions")
                         applyMissions(data);
-                        if (S.root)
-                            paint();
-                    }
                     if (NL.fl231 && path === "/api/fleet/survey-reports" && data && Array.isArray(data.reports)) {
                         applyReports(data);
                         if (NL._kick)
@@ -44735,10 +44744,6 @@ nxtSnap | 92_gl_task_data | retired
                     });
                 }
                 const S = {
-                    root: null,
-                    active: false,
-                    loading: false,
-                    status: "",
                     planets: [],
                     cache: null,
                     cooldown: new Map(),
@@ -44780,7 +44785,6 @@ nxtSnap | 92_gl_task_data | retired
                     patCap: null,
                     patReports: [],
                     scanReports: [],
-                    tickN: 0,
                 };
                 async function loadPlanets() {
                     const res = await getJson("/api/planets");
@@ -45019,15 +45023,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const XP_ACTS = [["anomaly", "Anomaly"], ["pirate_camp", "Pirate Camp"], ["wormhole", "Wormhole"], ["expedition", "Expedition"], ["mining", "Mining"]];
                 const XP_PER_DAY = 5;
-                function xpLine() {
-                    const d = S.leader && S.leader.xpDiminishing, lead = leaderLine();
-                    if (!d || !Array.isArray(d.buckets))
-                        return lead;
-                    const used = Object.fromEntries(d.buckets.map((b) => [b.bucket, num(b.count)]));
-                    const reset = d.resetsAt ? new Date(d.resetsAt).getTime() : 0;
-                    return (lead ? lead + " &nbsp;<span class=\"nxs-dim\">|</span>&nbsp; " : "<span class=\"nxs-dim\">Command XP left today</span> &nbsp;") + XP_ACTS.map(([k, n]) => { const left = Math.max(0, XP_PER_DAY - (used[k] || 0)); return "<span" + (left > 0 ? " class=\"nxs-g\"" : "") + ">" + esc(n) + " " + left + "/" + XP_PER_DAY + "</span>"; }).join(" &nbsp;\u00B7&nbsp; ")
-                        + (reset > Date.now() ? " &nbsp;<span class=\"nxs-dim\">\u00B7 resets in <span data-cd=\"" + reset + "\"></span></span>" : "");
-                }
                 function xpIdle() {
                     const L = (NL.slots && NL.slots.leaderData && NL.slots.leaderData()) || S.leader, v = L && L.enabled && L.vessel, d = L && L.xpDiminishing;
                     if (!v || v.status !== "ready" || v.assignedMissionId != null || !d || !Array.isArray(d.buckets))
@@ -45037,36 +45032,6 @@ nxtSnap | 92_gl_task_data | retired
                         return true;
                     const used = Object.fromEntries(d.buckets.map((b) => [b.bucket, num(b.count)]));
                     return XP_ACTS.some(([k]) => (used[k] || 0) < XP_PER_DAY);
-                }
-                function leaderLine() {
-                    const L = S.leader, v = L && L.vessel;
-                    if (!v)
-                        return "";
-                    const ts = (x) => { const t = x ? new Date(x).getTime() : NaN; return Number.isFinite(t) ? t : null; };
-                    const m = v.assignedMissionId != null ? (S.missionList || []).find((q) => q.id === v.assignedMissionId) : null;
-                    let what, t = null;
-                    if (m) {
-                        what = actName(m);
-                        t = nextTime(m);
-                    }
-                    else if (v.assignedMissionId != null)
-                        what = "On a mission";
-                    else if (NL.ldStatus && v.status && !/^(ready|deployed)$/i.test(v.status)) {
-                        what = /^travel+ing$/i.test(v.status) ? "Travelling" : cap1(String(v.status).replace(/_/g, " "));
-                        t = Math.max(ts(v.travelEndsAt) || 0, ts(v.recoveryEndsAt) || 0) || null;
-                    }
-                    else if (ts(v.travelEndsAt) > Date.now()) {
-                        what = "Travelling";
-                        t = ts(v.travelEndsAt);
-                    }
-                    else if (ts(v.recoveryEndsAt) > Date.now()) {
-                        what = "Recovering";
-                        t = ts(v.recoveryEndsAt);
-                    }
-                    else
-                        what = v.status && v.status !== "ready" ? cap1(String(v.status).replace(/_/g, " ")) : "Idle";
-                    return "<b>" + esc(v.callsign || "Command vessel") + "</b> <span class=\"nxs-dim\">\u00B7</span> " + esc(what) + (t && t > Date.now() ? " <span class=\"nxs-dim\">\u00B7</span> <span data-cd=\"" + t + "\"></span>" : "")
-                        + (function () { const h = m ? homeBy(m) : null; return h && h.t && h.t > Date.now() ? " <span class=\"nxs-dim\">\u00B7 home in</span> " + (h.est ? "<em class=\"nxs-est\" " + NL.tipA + "=\"Estimated time until the fleet is home\">" : "") + "<span data-cd=\"" + h.t + "\"></span>" + (h.est ? "</em>" : "") : ""; })();
                 }
                 let debOurAt = 0;
                 async function loadDebris() {
@@ -45228,9 +45193,7 @@ nxtSnap | 92_gl_task_data | retired
                         await ensureScanPos();
                     }
                     catch (e) { }
-                    if (S.root)
-                        paint();
-                    else if (S.survRoot && S.survRoot.isConnected)
+                    if (S.survRoot && S.survRoot.isConnected)
                         paintSurvey();
                 }
                 if (NL.onWrite)
@@ -45328,6 +45291,11 @@ nxtSnap | 92_gl_task_data | retired
                     S.stationMissions = d.missions.filter((m) => m.missionType === "collect_station" && m.targetStationId && INV_STATUSES.includes(m.status));
                     S.expMissions = d.missions.filter((m) => m.missionType === "expedition" && EXP_STATUSES.includes(m.status));
                     noteExpMissions();
+                    try {
+                        logMineEff();
+                        learnPhases();
+                    }
+                    catch (e) { }
                     if (!NL.stnFresh) {
                         for (const [id, at] of [...S.sLaunched])
                             if (Date.now() - at > 8000)
@@ -45339,91 +45307,6 @@ nxtSnap | 92_gl_task_data | retired
                     if (dm.length && NL.pveDebug)
                         lsSet("nxsDebrisDebug", dm.slice(0, 2));
                     updateBadge();
-                }
-                async function load() {
-                    if (S.loading)
-                        return;
-                    S.loading = true;
-                    S.status = "loading\u2026";
-                    paint();
-                    try {
-                        let planetsSaved = false;
-                        if (!S.planets.length) {
-                            const c = lsGet("nxsPlanetsLast", null);
-                            if (Array.isArray(c) && c.length) {
-                                S.planets = c;
-                                planetsSaved = true;
-                            }
-                        }
-                        const cm = lsGet("nxsMissionsLast", null);
-                        if (cm && !S.missionList) {
-                            try {
-                                applyMissions(Object.assign({ __cached: true }, cm));
-                            }
-                            catch (e) { }
-                        }
-                        paint();
-                        if (!S.camps.length) {
-                            const c = lsGet("nxsCampsLast", null);
-                            if (Array.isArray(c))
-                                S.camps = c;
-                        }
-                        if (!S.wormholes.length) {
-                            const c = lsGet("nxsWhLast", null);
-                            if (Array.isArray(c))
-                                S.wormholes = c;
-                        }
-                        if (!S.debris.length) {
-                            const c = lsGet("nxsDebrisLast", null);
-                            if (Array.isArray(c))
-                                S.debris = c;
-                        }
-                        if (!(S.reports || []).length) {
-                            const c = lsGet("nxsReportsLast", null);
-                            if (Array.isArray(c))
-                                S.reports = c;
-                        }
-                        if (!(S.scanReports || []).length)
-                            scanRepApply(scanRepSaved());
-                        paint();
-                        const names = ["missions", "planets", "map", "scans", "investigate", "wormholes", "camps", "debris", "probes", "leader", "cooldowns", "expeditions", "patrol", "planets"];
-                        let stepN = 0;
-                        const step = async (fn) => {
-                            S.loadLine = "Loading " + (++stepN) + "/" + names.length + ": " + names[stepN - 1];
-                            if (S.root)
-                                paint();
-                            try {
-                                await Promise.race([fn(), sleep(25000)]);
-                            }
-                            catch (e) {
-                                console.warn("[pve] load step", names[stepN - 1], e && e.message || e);
-                            }
-                            if (S.root)
-                                paint();
-                        };
-                        await step(loadMissions);
-                        if (!planetsSaved)
-                            await step(loadPlanets);
-                        if (!S.planets.length) {
-                            S.status = "planets unavailable";
-                            return;
-                        }
-                        for (const fn of [ensureMap, loadScans, loadReports, loadWormholes, loadCamps, loadDebris, loadProbes, loadLeader, loadCooldowns, loadExpAccess, loadExpReports, () => loadPatrol(true), ...(planetsSaved ? [loadPlanets] : [])])
-                            await step(fn);
-                        S.status = "";
-                        S.loadLine = "";
-                        prefetchMining();
-                        loadMineFields().then(() => { if (S.root)
-                            paintFleets(); });
-                    }
-                    catch (e) {
-                        S.status = "load error: " + (e && e.message || e);
-                    }
-                    finally {
-                        S.loading = false;
-                        S.loadLine = "";
-                        paint();
-                    }
                 }
                 function select() {
                     const c = S.cache;
@@ -45511,7 +45394,6 @@ nxtSnap | 92_gl_task_data | retired
                             + (can || !NL.tipsOn ? "" : " <span class=\"nxs-r nxs-why\">No patrol capacity free</span>") : "");
                 }
                 const clockOf = (t) => (NL.fl382 ? NL.clock(t) : new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
-                const slotsFoot = () => pveMove() ? "" : [patrolLine(), expLine()].filter(Boolean).map((l) => "<div>" + l + "</div>").join("");
                 const pvTbl = () => !!(NL.pvTbl && NL.table && typeof NL.table.mount === "function");
                 const nodeOf = (html) => { const sp = document.createElement("span"); sp.innerHTML = html || ""; return sp.childNodes.length === 1 && sp.firstChild.nodeType === 1 ? sp.firstChild : sp; };
                 const pvSort = (id, def) => { try {
@@ -45600,31 +45482,15 @@ nxtSnap | 92_gl_task_data | retired
                     + [["sys", "System"], ["from", "From"], ["probes", "Probes"], ["dist", "Distance"]].map(([k, t]) => "<th data-svsort=\"" + k + "\">" + t + "<span class=\"nl2-mt-ar\"></span></th>").join("")
                     + (NL.flSvScan ? "<th class=\"nl2-svs-h\">Wormhole</th><th class=\"nl2-svs-h\">Pirate</th>" : "") + "<th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></section>";
                 function paintSurvey() {
-                    const R = S.survRoot && S.survRoot.isConnected ? S.survRoot : S.root;
+                    const R = S.survRoot && S.survRoot.isConnected ? S.survRoot : null;
                     if (!R)
                         return;
                     const sel = select(), origins = sel.origins, scans = scanRows(), scanIds = new Set(scans.map((x) => x.sysId));
                     const rows = sel.rows.filter((r) => !scanIds.has(r.sy.id)), eligible = rows.length;
                     const info = R.querySelector(".nxs-surv .nxs-info"), capped = deadCapped();
-                    const txt = (scans.length ? scans.length + " from scans \u00B7 " : "") + (capped ? "Anomalies capped until reset (00:00 server time) \u00B7 " : "") + (S.status || (S.cache ? (origins.length ? "" : "no Probes available \u00B7 ") + eligible + " eligible within " + SURVEY_RANGE + " ly" + (S.survFilt ? " \u00B7 " + S.survFilt + " filtered out" : "") : "waiting\u2026"));
+                    const txt = (scans.length ? scans.length + " from scans \u00B7 " : "") + (capped ? "Anomalies capped until reset (00:00 server time) \u00B7 " : "") + ((S.cache ? (origins.length ? "" : "no Probes available \u00B7 ") + eligible + " eligible within " + SURVEY_RANGE + " ly" + (S.survFilt ? " \u00B7 " + S.survFilt + " filtered out" : "") : "waiting\u2026"));
                     if (info.textContent !== txt)
                         info.textContent = txt;
-                    if (S.root) {
-                        const sl = S.root.querySelector(".nxs-bc");
-                        const ss = slotsNow(), full = ss && ss.max != null && ss.used >= ss.max;
-                        const slTxt = "<div class=\"nxs-bl1" + (full ? " nxs-r" : "") + "\">" + (ss ? "Fleet Slots " + ss.used + (ss.max != null ? " / " + ss.max : "") : "Fleet Slots \u2026") + " <span class=\"nxs-inst nxs-bl-inst\">" + esc(INSTANCE) + "</span></div>";
-                        const xp = xpLine();
-                        const bHtml = slTxt + (xp ? "<div class=\"nxs-bl2\">" + xp + "</div>" : "");
-                        if (sl.__html !== bHtml) {
-                            sl.innerHTML = bHtml;
-                            sl.__html = bHtml;
-                            tickCountdowns();
-                        }
-                        S.root.style.setProperty("--nxs-bh", S.root.querySelector(".nxs-banner").offsetHeight + "px");
-                        const mb = S.root.querySelector(".nxs-minebar");
-                        if (mb)
-                            S.root.style.setProperty("--nxs-mh", (mb.offsetHeight + 10) + "px");
-                    }
                     R.querySelector(".nxs-surv").hidden = !rows.length && !S.survFilt && !scans.length;
                     setFilterBtn(R.querySelector(".nxs-surv"), "surv");
                     sv3Ctl(R);
@@ -45819,52 +45685,12 @@ nxtSnap | 92_gl_task_data | retired
                     short.sort(byExp);
                     return open.concat(short);
                 }
-                function paintInvest() {
-                    const sec = S.root.querySelector(".nxs-inv");
-                    const rows = invRows();
-                    sec.hidden = rows.length === 0 && !S.invFilt;
-                    if (sec.hidden)
-                        return;
-                    setFilterBtn(sec, "inv");
-                    const nOpen = rows.filter((x) => !x.mis).length;
-                    const cnt = sec.querySelector(".nxs-info");
-                    const ct = nOpen + " open" + (rows.length - nOpen ? " \u00B7 " + (rows.length - nOpen) + " under way" : "") + (S.invFilt ? " \u00B7 " + S.invFilt + " filtered out" : "");
-                    if (cnt.textContent !== ct)
-                        cnt.textContent = ct;
-                    const html = (!rows.length ? ("<tr><td colspan=\"7\" class=\"nxs-dim\">Nothing matches the filter.</td></tr>") : rows.map(({ r, mis, exp, short }) => {
-                        const near = nearestPlanet(num(r.systemX), num(r.systemY));
-                        const zc = ZONE_COLOR[r.securityZone] || "#94a3b8";
-                        let right;
-                        if (mis) {
-                            const out = mis.status === "outbound" || mis.status === "in_combat";
-                            const t = new Date(out ? mis.arrivesAt : mis.returnArrivesAt).getTime();
-                            right = "<span class=\"nxs-dim\">" + (out ? "En route" : "Returning") + (Number.isFinite(t) ? " \u00B7 <span data-cd=\"" + t + "\"></span>" : "") + "</span>";
-                        }
-                        else
-                            right = "<button type=\"button\" class=\"nxs-btn\" data-inv=\"" + r.id + "\"" + (short ? " " + NL.tipA + "=\"" + esc((defaultSource(r) || {}).name || "The planet") + " cannot fill the " + esc(r.securityZone) + " template\"" : "") + ">Investigate</button>";
-                        return "<tr" + (mis ? " class=\"nxs-under\"" : short ? " class=\"nxs-short\"" : "") + "><td><a class=\"nxs-sys\" href=\"/galaxy?system=" + r.systemId + "\" data-nav>" + esc(r.systemName || ("System #" + r.systemId)) + "</a></td>"
-                            + "<td><span class=\"nxs-dim\">\u2014</span></td>"
-                            + "<td style=\"color:" + zc + "\">" + esc(r.securityZone || "\u2014") + "</td>"
-                            + "<td>" + (mis || exp === Infinity ? "<span class=\"nxs-dim\">\u2014</span>" : "<span data-cdx data-cd=\"" + exp + "\"></span>") + "</td>"
-                            + "<td>" + (near ? planetLink(near.p) : "<span class=\"nxs-dim\">\u2014</span>") + "</td>"
-                            + "<td>" + (near ? near.dist.toFixed(1) + " ly" : "<span class=\"nxs-dim\">\u2014</span>") + "</td>"
-                            + "<td class=\"nxs-act\">" + right + "</td></tr>";
-                    }).join(""));
-                    const tb = sec.querySelector(".nxs-tbody");
-                    if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
-                        applyUnder(tb);
-                        tickCountdowns();
-                    }
-                }
                 const EXP_YEL_MS = 60 * 60000, EXP_RED_MS = 30 * 60000;
                 function tickCountdowns() {
-                    const roots = [S.root, S.stnRoot, S.ruinRoot, S.mineRoot].filter(Boolean);
+                    const roots = [S.stnRoot, S.ruinRoot, S.mineRoot].filter(Boolean);
                     if (!roots.length)
                         return;
                     const now = Date.now();
-                    let expired = false;
                     for (const el of [...roots.flatMap((r) => [...r.querySelectorAll("[data-cd]")]), ...(S.modal ? S.modal.querySelectorAll("[data-cd]") : [])]) {
                         const left = +el.getAttribute("data-cd") - now;
                         const t = left > 0 ? fmtCd(left) : "\u2014";
@@ -45877,13 +45703,6 @@ nxtSnap | 92_gl_task_data | retired
                             if (el.classList.contains("nxs-y") !== yel)
                                 el.classList.toggle("nxs-y", yel);
                         }
-                        if (left <= 0 && !el.closest(".nxs-under") && !el.closest(".nxs-flt") && !el.closest(".nxs-bc"))
-                            expired = true;
-                    }
-                    if (expired && S.root) {
-                        paintInvest();
-                        paintDebris();
-                        paintWormholes();
                     }
                 }
                 const FKEY = { inv: "nxsInvFilters", surv: "nxsSurvFilters", flt: "nxsFleetFilters", pc: "nxsCampFilters", wh: "nxsWhFilters" };
@@ -45914,38 +45733,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const ACT_NAMES = { collect_debris: "Debris", collect_station: "Station Loot", investigate: "Investigate", survey: "Survey", wormhole: "Wormhole", mine: "Mining", mining: "Mining", outpost_mining: "Mining", explore: "Explore", expedition: "Expedition", attack_pirates: "Pirate Camp", pirate_camp: "Pirate Camp", collect_moon: "Moon Loot", moon_collect: "Moon Loot", collect_moon_loot: "Moon Loot", moon_loot: "Moon Loot" };
                 const actName = (m) => m.missionType === "collect" ? (m.targetFieldId != null ? "Outpost Collect" : "Collect") : ACT_NAMES[m.missionType] || String(m.missionType || "?").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-                const STATUS_NAMES = { outbound: "En route", returning: "Returning", collecting: "Collecting", in_combat: "In combat", raiding: "Raiding", mining: "Mining", exploring: "Exploring", surveying: "Surveying", stationed: "Stationed", inside_wormhole: "In wormhole" };
                 const usesSlot = (m) => !!(NL.slots && NL.slots.holds && NL.slots.holds(m));
-                function nextTime(m) {
-                    const ts = (v) => { const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : null; };
-                    if (m.status === "outbound" || m.status === "in_combat")
-                        return ts(m.arrivesAt);
-                    if (m.status === "returning")
-                        return ts(m.returnArrivesAt);
-                    return ts(m.returnDepartsAt) || ts(m.returnArrivesAt) || ts(m.arrivesAt);
-                }
-                function fleetRows() {
-                    const f = gFilter("flt"), all = (S.missionList || []).filter(usesSlot);
-                    let nFilt = 0;
-                    const rows = [];
-                    for (const m of all) {
-                        if (gCount("flt")) {
-                            if ((f.act || []).length && !f.act.includes(actName(m))) {
-                                nFilt++;
-                                continue;
-                            }
-                            if ((f.planet || []).length && !f.planet.includes(m.sourcePlanetName || "")) {
-                                nFilt++;
-                                continue;
-                            }
-                        }
-                        const ph = phaseOf(m);
-                        rows.push({ m, t: ph.t, est: ph.est, home: homeBy(m) });
-                    }
-                    rows.sort((a, b) => (a.home.t == null) - (b.home.t == null) || a.home.t - b.home.t || (a.t == null) - (b.t == null) || a.t - b.t || a.m.id - b.m.id);
-                    return { rows, nFilt, total: all.length };
-                }
-                const ACT_COL = { Wormhole: ["#2563eb", "#fff"], "Pirate Camp": ["#e0572b", "#fff"], Mining: ["#d99a12", "#1c1403"], Debris: ["#a8581f", "#fff"], "Station Loot": ["#25a05a", "#fff"], "Moon Loot": ["#9acd32", "#14200a"], "Outpost Collect": ["#d6409f", "#fff"], Investigate: ["#8a5cf0", "#fff"], Survey: ["#44546a", "#e8eef8", "inset 0 0 0 1px #8ea2bd"], Expedition: ["#22c3dd", "#04181c"], Explore: ["#1e3a5f", "#cfe3ff", "inset 0 0 0 1px #5b8fd1"], Deliver: ["#0f766e", "#fff"], _: ["#4b5563", "#fff"] };
                 const RES_ABBR = { ore: ["ORE", "Ore"], gas: ["GAS", "Gas"], plasma: ["PLS", "Plasma"], ice: ["ICE", "Cryo-Ice"], quantum: ["QD", "Quantum Dust"], dark: ["DM", "Dark Matter"] };
                 const MINE_BASE = { miner: { ore: 40, plasma: 15 }, gas_collector: { gas: 15, quantum: 3 }, ice_drill: { ice: 20, dark: 3 } };
                 const EXC_RATE = { ore: 40, gas: 13, plasma: 24, ice: 8 };
@@ -46124,18 +45912,6 @@ nxtSnap | 92_gl_task_data | retired
                     const a = ((lsGet(WORK_KEY, {}) || {})[an] || []).slice().sort((x, y) => x - y);
                     return a.length ? a[Math.floor(a.length / 2)] : (SEED_WORK[an] != null ? SEED_WORK[an] : null);
                 }
-                function phaseOf(m) {
-                    const mt = NL.mineTimes && NL.mineTimes(m);
-                    if (mt && mt.phase)
-                        return { t: mt.phase, est: false };
-                    if (m.missionType === "mine" && m.status === "mining")
-                        return { t: mineEnd(m), est: true };
-                    if (m.status === "inside_wormhole") {
-                        const r = (S.whRuns || []).find((x) => x.missionId === m.id && x.status === "inside");
-                        return { t: r ? tsOf(r.nextEncounterAt) : null, est: false };
-                    }
-                    return { t: nextTime(m), est: false };
-                }
                 function returnDur(m) {
                     const tt = num(m.travelTime);
                     if (tt > 0)
@@ -46196,10 +45972,6 @@ nxtSnap | 92_gl_task_data | retired
                     return mk(wk != null && arr != null ? arr + wk : null);
                 }
                 NL.pveHomeBy = homeBy;
-                function whPill(cls) {
-                    const c = String(cls || "").toUpperCase(), n = parseInt(c.replace(/\D/g, ""), 10);
-                    return "<span class=\"nxs-wpill nxs-wc" + (Number.isFinite(n) ? Math.min(Math.max(n, 1), 4) : 0) + "\">" + esc(c || "?") + "</span>";
-                }
                 function detailOf(m, an) {
                     try {
                         if (an === "Mining" || an === "Outpost Collect") {
@@ -46263,238 +46035,6 @@ nxtSnap | 92_gl_task_data | retired
                     const cid = m.raidParams && m.raidParams.campId != null ? +m.raidParams.campId : null;
                     return (cid != null && campInfo(cid)) || S.camps.find((x) => x.systemId === m.targetSystemId) || null;
                 }
-                function targetCell(m, an) {
-                    const sid = m.targetSystemId, sysHref = sid != null ? "/galaxy?system=" + sid : null;
-                    const link = (href, text) => href ? "<a class=\"nxs-sys\" href=\"" + href + "\" data-nav>" + esc(text) + "</a>" : esc(text);
-                    const rep = m.raidParams && m.raidParams.reportId != null ? S.reports.find((q) => q.id === +m.raidParams.reportId) : null;
-                    const stn = m.targetStationId ? S.stations.find((q) => q.id === +m.targetStationId) : null;
-                    const sysName = m.targetSystemName || (stn && stn.systemName) || (rep && rep.systemName) || "";
-                    let spec = "", specHref = sysHref;
-                    if ((an === "Mining" || an === "Outpost Collect") && m.targetPlanetName)
-                        spec = m.targetPlanetName;
-                    const sysPart = sysName ? link(sysHref, sysName) : "";
-                    if (!spec && !sysPart && m.targetSectorId != null)
-                        return "Sector " + esc(m.targetSectorId);
-                    if (!spec)
-                        return sysPart || esc(m.targetPlanetName || "\u2014");
-                    if (sysName && spec.toLowerCase().indexOf(sysName.toLowerCase()) === 0)
-                        return link(specHref, spec);
-                    return (sysPart ? sysPart + " \u00B7 " : "") + link(specHref, spec);
-                }
-                const isStationedDef = (m) => (m.missionType === "defend_station" || m.missionType === "defend_rift") && m.status === "stationed";
-                const canRecall = (m) => {
-                    if ((m.missionType === "defend_station" || m.missionType === "defend_rift") && m.status === "stationed")
-                        return false;
-                    if (["outbound", "mining", "surveying", "exploring", "stationed", "collecting"].includes(m.status))
-                        return true;
-                    return m.missionType === "collect_debris" && m.status === "in_combat" && !!(m.raidParams && m.raidParams.stagedSalvageWait);
-                };
-                const CAPTURE_CODES = ["LAST_STATION_CAPTURE_FLEET", "STATION_CAPTURE_MINIMUM_CP"];
-                async function postRecall(path, body) {
-                    let r = await fetch(path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
-                    let d = await r.json().catch(() => null);
-                    if (r.status === 409 && d && CAPTURE_CODES.includes(d.code) && NL.fl180 && NL.captureConfirm && await NL.captureConfirm(d)) {
-                        r = await fetch(path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...body, confirmEndStationCapture: true }) });
-                        d = await r.json().catch(() => null);
-                    }
-                    if (r.status === 409 && d && CAPTURE_CODES.includes(d.code)) {
-                        toast("Not recalled: " + (d.code === "LAST_STATION_CAPTURE_FLEET" ? "this is the last fleet capturing the station" : "the fleets left would be under the " + (d.minimumCommandPoints ? fmt(d.minimumCommandPoints) + " " : "") + "command points a capture needs") + ", so it would end the capture.", true);
-                        return null;
-                    }
-                    if (!r.ok)
-                        throw Object.assign(new Error((d && (d.error || d.message)) || ("HTTP " + r.status)), { status: r.status, data: d });
-                    return d;
-                }
-                async function doRecall(id) {
-                    (S.recalled = S.recalled || new Set()).add(id);
-                    if (S.root)
-                        paintFleets();
-                    try {
-                        const d = await postRecall("/api/fleet/missions/" + id + "/recall", {});
-                        if (d === null) {
-                            S.recalled.delete(id);
-                            if (S.root)
-                                paintFleets();
-                            return;
-                        }
-                        toast("Fleet recalled.");
-                        const m = (S.missionList || []).find((x) => x.id === id);
-                        if (m)
-                            m.status = "returning";
-                        if (S.root)
-                            paintFleets();
-                        await loadMissions();
-                        if (S.root)
-                            paint();
-                    }
-                    catch (err) {
-                        S.recalled.delete(id);
-                        toast("Recall failed: " + (err && err.message || err), true);
-                        if (S.root)
-                            paintFleets();
-                    }
-                }
-                function recallClick(id) {
-                    const a = S.recallArm;
-                    if (S.skipRecall || (a && a.id === id && Date.now() - a.at < 5000)) {
-                        S.recallArm = null;
-                        doRecall(id);
-                        return;
-                    }
-                    S.recallArm = { id, at: Date.now() };
-                    paintFleets();
-                    setTimeout(() => { if (S.recallArm && Date.now() - S.recallArm.at >= 5000) {
-                        S.recallArm = null;
-                        if (S.root)
-                            paintFleets();
-                    } }, 5100);
-                }
-                function openDefSelect(id) {
-                    const m = (S.missionList || []).find((x) => x.id === id);
-                    if (!m)
-                        return;
-                    closeModal();
-                    const ships = (Array.isArray(m.fleetComposition) ? m.fleetComposition : []).map((x) => ({ id: x.shipDefId, name: x.shipName || (x.shipKey && keyNm(x.shipKey)) || (x.shipDefId != null ? shipNm("#" + x.shipDefId) : "?"), max: num(x.quantity) + num(x.damagedQuantity) })).filter((x) => x.id != null && x.max > 0);
-                    const want = {};
-                    let lead = false;
-                    const ov = document.createElement("div");
-                    ov.className = "nxs-overlay";
-                    ov.innerHTML = "<div class=\"nxs-modal nxs-dsel\" role=\"dialog\" aria-modal=\"true\"><div class=\"nxs-mh\"><strong>Select Ships \u00B7 " + esc(m.targetStationName || m.targetSystemName || "Station") + "</strong><button type=\"button\" class=\"nxs-x\" data-close aria-label=\"Close\">\u00D7</button></div><div class=\"nxs-mb\">"
-                        + "<div class=\"nxs-grid nxs-grid2\"><span class=\"nxs-dim\">Fleet Slots</span><span class=\"nxs-fs\">" + slotsHtml() + "</span></div>"
-                        + "<div class=\"nxs-dsrows\">" + ships.map((x) => "<div class=\"nxs-hrow\"><span>" + esc(x.name) + "</span><span class=\"nxs-lc\"><input type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" class=\"nxs-in\" data-ds=\"" + x.id + "\" value=\"0\"><span class=\"nxs-of\">of " + fmt(x.max) + "</span></span><button type=\"button\" class=\"nxs-btn\" data-dsall=\"" + x.id + "\">All</button></div>").join("") + "</div>"
-                        + (m.leadershipVessel ? "<label class=\"nxs-chk\"><input type=\"checkbox\" data-dslead> Include " + esc(m.leadershipVessel.callsign || "leader") + "</label>" : "")
-                        + "<div class=\"nxs-dsnote nxs-r\"></div>"
-                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nxs-btn\" data-close>Cancel</button><button type=\"button\" class=\"nxs-btn nxs-recall\" data-dsgo>Send Home</button></div></div></div>";
-                    const note = ov.querySelector(".nxs-dsnote");
-                    const total = () => Object.values(want).reduce((a, v) => a + v, 0);
-                    const check = () => {
-                        const all = ships.reduce((a, x) => a + x.max, 0), sl = slotsNow(), why = [];
-                        if (sl && sl.max != null && sl.used >= sl.max)
-                            why.push("No free fleet slot: the recalled ships fly home as a new fleet.");
-                        if (all && total() >= all && (!m.leadershipVessel || lead))
-                            why.push("That is every ship: use Recall All.");
-                        note.textContent = why.join(" ");
-                    };
-                    const setQ = (inp, v) => { const x = ships.find((y) => String(y.id) === inp.dataset.ds); const q = Math.max(0, Math.min(x ? x.max : 0, Math.floor(num(v)))); want[inp.dataset.ds] = q; inp.value = String(q); check(); };
-                    ov.addEventListener("input", (e) => { if (e.target.hasAttribute("data-ds"))
-                        setQ(e.target, String(e.target.value).replace(/\D/g, "")); });
-                    ov.addEventListener("change", (e) => { if (e.target.hasAttribute("data-dslead")) {
-                        lead = e.target.checked;
-                        check();
-                    } });
-                    ov.addEventListener("click", async (e) => {
-                        if (e.target === ov || e.target.hasAttribute("data-close")) {
-                            closeModal();
-                            return;
-                        }
-                        const a = e.target.getAttribute("data-dsall");
-                        if (a) {
-                            const inp = ov.querySelector("[data-ds=\"" + a + "\"]"), x = ships.find((y) => String(y.id) === a);
-                            if (inp && x)
-                                setQ(inp, x.max);
-                            return;
-                        }
-                        if (!e.target.hasAttribute("data-dsgo"))
-                            return;
-                        const list = Object.entries(want).filter(([, q]) => q > 0).map(([k, q]) => ({ shipDefId: Number(k), quantity: q }));
-                        if (!list.length && !lead) {
-                            toast("Pick at least one ship.", true);
-                            return;
-                        }
-                        e.target.disabled = true;
-                        try {
-                            const d = await postRecall("/api/fleet/missions/" + id + "/partial-recall", { ships: list, recallLeadershipVessel: !!lead });
-                            if (d === null) {
-                                e.target.disabled = false;
-                                return;
-                            }
-                            toast("Ships recalled.");
-                            closeModal();
-                            await loadMissions();
-                            if (S.root)
-                                paint();
-                        }
-                        catch (err) {
-                            e.target.disabled = false;
-                            toast("Recall failed: " + (err && err.message || err), true);
-                        }
-                    });
-                    document.body.appendChild(ov);
-                    S.modal = ov;
-                    check();
-                }
-                function cargoLines(m) {
-                    if (!/deliver|transfer|supply|donat|send|logistic/i.test(String(m.missionType || "")) && !/^(Deliver|Transfer|Supply)/i.test(actName(m)))
-                        return "";
-                    const c = pjs(m.cargo, null);
-                    if (!c || typeof c !== "object")
-                        return "";
-                    const out = [];
-                    for (const src of [c.carried, c.resources, c.delivered, c.requested, c.requestedCargo, c]) {
-                        if (!src || typeof src !== "object")
-                            continue;
-                        if (Array.isArray(src)) {
-                            for (const x of src) {
-                                const k = x && (x.resource || x.key || x.type), q = num(x && (x.quantity != null ? x.quantity : x.amount));
-                                if (k && q > 0)
-                                    out.push([k, q]);
-                            }
-                        }
-                        else
-                            for (const r of RES)
-                                if (num(src[r.key]) > 0)
-                                    out.push([r.key, num(src[r.key])]);
-                        if (out.length)
-                            break;
-                    }
-                    return out.map(([k, q]) => fmt(q) + " " + ((RES.find((r) => r.key === k) || {}).name || String(k).replace(/_/g, " "))).join("\n");
-                }
-                function paintFleets() {
-                    const sec = S.root.querySelector(".nxs-flt");
-                    try {
-                        logMineEff();
-                        learnPhases();
-                    }
-                    catch (e) { }
-                    const { rows, nFilt } = fleetRows();
-                    sec.hidden = false;
-                    setFilterBtn(sec, "flt");
-                    const info = sec.querySelector(".nxs-info");
-                    const txt = nFilt ? nFilt + " filtered out" : "";
-                    if (info.textContent !== txt)
-                        info.textContent = txt;
-                    const html = rows.length ? rows.map(({ m, t, est, home }) => {
-                        const ships = (Array.isArray(m.fleetComposition) ? m.fleetComposition : []).filter((x) => num(x.quantity) > 0).sort((a, b) => num(b.quantity) - num(a.quantity)).map((x) => fmt(x.quantity) + " " + (x.shipName || (x.shipKey && keyNm(x.shipKey)) || (x.shipDefId != null ? shipNm("#" + x.shipDefId) : "?"))).join(", ");
-                        const cl = cargoLines(m), tip = "From " + (m.sourcePlanetName || "\u2014") + (ships ? "\n" + ships : "") + (cl ? "\nCarrying:\n" + cl : "");
-                        const an = actName(m), ac = ACT_COL[an] || ACT_COL._;
-                        const cd = (v, e, why) => v != null ? (e ? "<em class=\"nxs-est\" " + NL.tipA + "=\"" + esc(why) + "\">" : "") + "<span data-cd=\"" + v + "\"></span>" + (e ? "</em>" : "") : "<span class=\"nxs-dim\"" + (e ? " " + NL.tipA + "=\"Not enough data to estimate\"" : "") + ">\u2014</span>";
-                        const armed = S.recallArm && S.recallArm.id === m.id && Date.now() - S.recallArm.at < 5000;
-                        const rc = isStationedDef(m) ? (S.recalled && S.recalled.has(m.id) ? "" : "<span class=\"nxs-rcs\"><button type=\"button\" class=\"nxs-btn\" data-dsel=\"" + m.id + "\">Select Ships</button>"
-                            + "<button type=\"button\" class=\"nxs-btn nxs-recall" + (armed ? " nxs-warnbtn" : "") + "\" data-recall=\"" + m.id + "\">" + (armed ? "Confirm" : "Recall All") + "</button></span>")
-                            : canRecall(m) && !(S.recalled && S.recalled.has(m.id)) ? "<button type=\"button\" class=\"nxs-btn nxs-recall" + (armed ? " nxs-warnbtn" : "") + "\" data-recall=\"" + m.id + "\">" + (armed ? "Confirm" : "Recall") + "</button>" : "";
-                        return "<tr " + NL.tipA + "=\"" + esc(tip) + "\"><td><span class=\"nxs-apill\" style=\"background:" + ac[0] + ";color:" + ac[1] + (ac[2] ? ";box-shadow:" + ac[2] : "") + "\">" + esc(an) + "</span>" + (m.leadershipVessel ? " <span class=\"nxs-star\" " + NL.tipA + "=\"Leader attached\">\u2605</span>" : "") + "</td>"
-                            + "<td>" + detailOf(m, an) + "</td>"
-                            + "<td>" + targetCell(m, an) + "</td>"
-                            + "<td>" + esc(m.sourcePlanetName || "\u2014") + "</td>"
-                            + "<td>" + esc(STATUS_NAMES[m.status] || m.status) + "</td>"
-                            + "<td>" + cd(t, est, "Estimated end of this phase") + "</td>"
-                            + "<td>" + cd(home.t, home.est, "Estimated time until the fleet is home") + "</td>"
-                            + "<td class=\"nxs-act\">" + rc + "</td></tr>";
-                    }).join("") : "<tr><td colspan=\"8\" class=\"nxs-dim\">" + (nFilt ? "Nothing matches the filter." : "No fleet slots in use.") + "</td></tr>";
-                    const tb = sec.querySelector(".nxs-tbody");
-                    if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
-                        tickCountdowns();
-                    }
-                    const pf = sec.querySelector(".nxs-patfoot"), ph = slotsFoot();
-                    pf.hidden = !ph;
-                    if (pf.__html !== ph) {
-                        pf.innerHTML = ph;
-                        pf.__html = ph;
-                        tickCountdowns();
-                    }
-                }
                 function openSurveyRange() {
                     closeModal();
                     const ov = document.createElement("div");
@@ -46512,38 +46052,6 @@ nxtSnap | 92_gl_task_data | retired
                         SURVEY_RANGE = v;
                         lsSet(SURVEY_RANGE_KEY, v);
                         paint();
-                    });
-                    document.body.appendChild(ov);
-                    S.modal = ov;
-                }
-                function openWhHidden() {
-                    closeModal();
-                    const ov = document.createElement("div");
-                    ov.className = "nxs-overlay";
-                    const body = () => {
-                        const cur = whHiddenMap(), ws = S.wormholes.filter((w) => cur[w.id] != null);
-                        return (ws.length ? "<table class=\"nxs-table\"><tbody>" + ws.map((w) => "<tr><td>" + esc(w.systemName || "") + "</td><td>" + whPill(w.wormholeClass) + "</td><td>" + (esc(NL.whName(w.name)) || dashCell) + "</td><td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-whrestore=\"" + w.id + "\">Restore</button></td></tr>").join("") + "</tbody></table>"
-                            : "<p class=\"nxs-dim\">No hidden wormholes.</p>")
-                            + "<div class=\"nxs-mf\">" + (ws.length > 1 ? "<button type=\"button\" class=\"nxs-btn\" data-whrestore=\"all\">Restore all</button>" : "") + "<button type=\"button\" class=\"nxs-btn nxs-go\" data-close>Done</button></div>";
-                    };
-                    ov.innerHTML = "<div class=\"nxs-modal\" role=\"dialog\" aria-modal=\"true\"><div class=\"nxs-mh\"><strong>Hidden wormholes</strong><button type=\"button\" class=\"nxs-x\" data-close aria-label=\"Close\">\u00D7</button></div><div class=\"nxs-mb\">" + body() + "</div></div>";
-                    ov.addEventListener("click", (e) => {
-                        if (e.target === ov || e.target.hasAttribute("data-close")) {
-                            closeModal();
-                            return;
-                        }
-                        const r = e.target.getAttribute && e.target.getAttribute("data-whrestore");
-                        if (!r)
-                            return;
-                        const cur = whHiddenMap();
-                        if (r === "all")
-                            for (const k of Object.keys(cur))
-                                delete cur[k];
-                        else
-                            delete cur[r];
-                        lsSet(WHIDE_KEY, cur);
-                        paintWormholes();
-                        ov.querySelector(".nxs-mb").innerHTML = body();
                     });
                     document.body.appendChild(ov);
                     S.modal = ov;
@@ -46681,13 +46189,6 @@ nxtSnap | 92_gl_task_data | retired
                         return S.camps.some((x) => x.id === id);
                     return true;
                 }
-                function guardOpen(kind, id) {
-                    if (itemOpen(kind, id))
-                        return true;
-                    toast("This " + (OPEN_NAME[kind] || "item") + " has expired.", true);
-                    paint();
-                    return false;
-                }
                 const debGone = new Map();
                 async function checkGone(live) {
                     if (!live || !OPEN_LOAD[live[0]])
@@ -46709,19 +46210,11 @@ nxtSnap | 92_gl_task_data | retired
                     paint();
                     return true;
                 }
-                function onReturn() {
-                    if (document.hidden || !S.root || S.loading)
-                        return;
-                    S.tickBusy = Date.now();
-                    Promise.all([loadMissions(), loadReports(), loadDebris(), loadCamps(), loadWormholes(), loadScans()]).then(paint).catch(() => { }).finally(() => { S.tickBusy = 0; });
-                    loadStations(false, 10 * 60000);
-                }
-                document.addEventListener("visibilitychange", onReturn);
                 function toggleUnder(key) {
                     const m = lsGet(UNDER_KEY, {});
                     m[key] = !m[key];
                     lsSet(UNDER_KEY, m);
-                    const tb = (S.stnRoot && S.stnRoot.querySelector(".nxs-" + key + " .nxs-tbody")) || (S.root && S.root.querySelector(".nxs-" + key + " .nxs-tbody"));
+                    const tb = S.stnRoot && S.stnRoot.querySelector(".nxs-" + key + " .nxs-tbody");
                     if (tb) {
                         tb.innerHTML = tb.__html;
                         applyUnder(tb);
@@ -46729,7 +46222,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 }
                 function paintIdle() {
-                    const el = (S.mineRoot && S.mineRoot.querySelector(".nxs-mineidle")) || (S.root && S.root.querySelector(".nxs-mineidle"));
+                    const el = S.mineRoot && S.mineRoot.querySelector(".nxs-mineidle");
                     if (!el)
                         return;
                     const p = lastSrc("mine", mineSources());
@@ -46747,56 +46240,20 @@ nxtSnap | 92_gl_task_data | retired
                         el.__html = h;
                     }
                 }
-                function paintAges() {
-                    const src = { flt: "/api/fleet/missions", ruin: "/api/fleet/missions", pc: "t:" + CAMPS_OP, wh: "t:" + WH_OP, deb: "t:" + DEBRIS_OP, surv: "/api/fleet/survey-cooldowns", inv: "/api/fleet/survey-reports", pat: "/api/fleet/patrol/capacity", exp: "/api/fleet/expedition-reports", stn: "t:" + DETAIL_OP };
-                    for (const k of Object.keys(src)) {
-                        const sec = S.root.querySelector(".nxs-" + k), at = readAt[src[k]];
-                        if (!sec || sec.hidden)
-                            continue;
-                        let el = sec.querySelector(".nxs-age");
-                        if (!el) {
-                            const info = sec.querySelector(".nxs-head .nxs-info");
-                            if (!info)
-                                continue;
-                            el = document.createElement("span");
-                            el.className = "nxs-age nxs-dim";
-                            info.after(el);
-                        }
-                        const s = at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null;
-                        const t = s == null ? "" : s < 45 ? "updated just now" : s < 3600 ? "updated " + Math.round(s / 60) + "m ago" : "updated " + Math.round(s / 3600) + "h ago";
-                        const ld = k === "flt" && S.loadLine ? S.loadLine + " \u00B7 " : "";
-                        const tl = throttleLeft(), t2 = ld + t + (tl > 0 ? (t ? " \u00B7 " : "") + "rate limited, reads paused " + Math.ceil(tl / 60000) + "m" : "");
-                        if (el.textContent !== t2)
-                            el.textContent = t2;
-                    }
-                }
                 function paint() {
-                    if (!S.root) {
-                        if (S.stnRoot)
-                            paintStations();
-                        if (S.ruinRoot)
-                            paintRuins();
-                        if (S.mineRoot) {
-                            paintIdle();
-                            paintMineTab();
-                        }
-                        if (S.survRoot)
-                            paintSurvey();
-                        paintRows();
-                        if (NL._kick)
-                            NL._kick();
-                        return;
+                    if (S.stnRoot)
+                        paintStations();
+                    if (S.ruinRoot)
+                        paintRuins();
+                    if (S.mineRoot) {
+                        paintIdle();
+                        paintMineTab();
                     }
-                    paintIdle();
-                    paintSurvey();
-                    paintFleets();
-                    paintCamps();
-                    paintWormholes();
-                    paintRuins();
-                    paintInvest();
-                    paintDebris();
-                    paintStations();
-                    paintAges();
+                    if (S.survRoot)
+                        paintSurvey();
+                    paintRows();
+                    if (NL._kick)
+                        NL._kick();
                 }
                 function toast(text, err) {
                     const t = document.createElement("div");
@@ -46854,12 +46311,6 @@ nxtSnap | 92_gl_task_data | retired
                         x.click();
                     else
                         m.remove();
-                    if (S.root)
-                        paint();
-                }
-                function slotsHtml() {
-                    const sl = slotsNow();
-                    return sl ? "<span class=\"" + (sl.max != null && sl.used >= sl.max ? "nxs-r" : "") + "\">" + sl.used + (sl.max != null ? " / " + sl.max : "") + "</span>" : "<span class=\"nxs-dim\">\u2014</span>";
                 }
                 const tplStore = () => !!(NL.pveTplList && NL.tpls);
                 const tplSave = (t) => (tplStore() ? NL.tpls.save() : lsSet(TEMPLATE_KEY, t));
@@ -47493,8 +46944,7 @@ nxtSnap | 92_gl_task_data | retired
                                 return;
                             cfg.done(last.ctx, last.mission);
                             if (!cfg.keepOpen && cfg.live && OPEN_LOAD[cfg.live[0]])
-                                setTimeout(() => { U(() => OPEN_LOAD[cfg.live[0]]()).then(() => { if (S.root)
-                                    paint(); }).catch(() => { }); }, 1500);
+                                setTimeout(() => { U(() => OPEN_LOAD[cfg.live[0]]()).catch(() => { }); }, 1500);
                         },
                         ...(cfg.keepOpen ? { keepOpen: () => { let k = false; try {
                                 k = !!cfg.keepOpen(last && last.ctx, last && last.mission);
@@ -47515,8 +46965,6 @@ nxtSnap | 92_gl_task_data | retired
                     const r = await NL.fleet.open(o);
                     if (!INL && (S.modal === ph || (ov && S.modal === ov))) {
                         S.modal = null;
-                        if (S.root)
-                            paint();
                     }
                     return r;
                 }
@@ -47707,7 +47155,7 @@ nxtSnap | 92_gl_task_data | retired
                     S.xenoArch = lv("xenoarchaeology") > 0;
                     lsSet(RUIN_XENO_KEY, S.xenoArch);
                     if (S.xenoArch && (NL.fl420 || NL.fl421) && !S.xeno)
-                        loadXeno().then(() => { if (S.root || S.ruinRoot)
+                        loadXeno().then(() => { if (S.ruinRoot)
                             paintRuins(); }).catch(() => { });
                     updateBadge();
                 }
@@ -48530,8 +47978,6 @@ nxtSnap | 92_gl_task_data | retired
                                 S.expMissions = (S.expMissions || []).filter((y) => y.id !== m.id).concat([m]);
                                 expRecent.push({ id: m.id, at: Date.now() });
                                 paintRows();
-                                if (S.root)
-                                    paint();
                             }
                             setTimeout(() => { U(() => missAfter()).then(() => { paint(); if (NL.fl423) {
                                 paintRows();
@@ -48704,7 +48150,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (!st.done) {
                             st.done = Date.now();
                             lsSet(RUIN_KEY, st);
-                            if (S.root || S.ruinRoot)
+                            if (S.ruinRoot)
                                 paintRuins();
                         }
                         return false;
@@ -48715,7 +48161,7 @@ nxtSnap | 92_gl_task_data | retired
                         st.done = Date.now();
                         lsSet(RUIN_KEY, st);
                     }
-                    if (S.root || S.ruinRoot)
+                    if (S.ruinRoot)
                         paintRuins();
                     return true;
                 }
@@ -48853,7 +48299,7 @@ nxtSnap | 92_gl_task_data | retired
                     return { rows: rows.slice(S.ruinPage * RUIN_ROWS, S.ruinPage * RUIN_ROWS + RUIN_ROWS), total: rows.length, page: S.ruinPage, pages };
                 }
                 function paintRuins() {
-                    const sec = (S.ruinRoot && S.ruinRoot.querySelector(".nxs-ruin")) || (S.root && S.root.querySelector(".nxs-ruin"));
+                    const sec = S.ruinRoot && S.ruinRoot.querySelector(".nxs-ruin");
                     if (!sec)
                         return;
                     const { rows, total, page, pages } = ruinRows();
@@ -49153,7 +48599,7 @@ nxtSnap | 92_gl_task_data | retired
                         done: (x) => {
                             lsSet(DIG_SRC_KEY, x.src);
                             toast("Dig sent to " + (site.moonName || "the dig site") + " from " + x.srcName + " (" + cap1(L.mode) + ")");
-                            setTimeout(() => { U(() => Promise.all([loadXeno(), missAfter()])).then(() => { if (S.root || S.ruinRoot)
+                            setTimeout(() => { U(() => Promise.all([loadXeno(), missAfter()])).then(() => { if (S.ruinRoot)
                                 paintRuins(); }).catch(() => { }); }, 1500);
                         },
                     };
@@ -49318,16 +48764,11 @@ nxtSnap | 92_gl_task_data | retired
                             massV.textContent = m != null && ml ? fmt(m) + " / " + fmt(ml) + " (" + Math.round(m / ml * 100) + "%)" : ml ? "\u2014 / " + fmt(ml) : "\u2014";
                             massV.classList.toggle("nl2-bad", m != null && ml > 0 && m > ml);
                         }
-                        const lab = massV.previousElementSibling, ships = massV.parentElement && massV.parentElement.querySelector("[data-k=\"Ships\"]");
-                        if (ships && lab && ships.nextElementSibling !== lab) {
-                            ships.after(lab);
-                            lab.after(massV);
-                        }
                     };
                     const cfg = {
                         live: ["gen", b.id],
                         hangar: true,
-                        sumExtra: () => [["Mass", massV]],
+                        sumExtra: () => [["Mass", massV, { after: "Ships" }]],
                         title: "Attack \u00B7 " + label + (b.sectorName ? " (" + NL.sectorShort(b.sectorName, b.sectorId) + ")" : ""),
                         infoHtml: genInfo(b, "<span class=\"nxs-dim\">Stores</span><span class=\"nxs-dim\">" + storesTxt + "</span>"
                             + "<span class=\"nxs-dim\">Retreat</span><span>" + rtSel + " <span class=\"nxs-dim\">leaves after losing this share of its hull, empty-handed</span></span>"),
@@ -49430,11 +48871,6 @@ nxtSnap | 92_gl_task_data | retired
                             massV.textContent = m != null ? fmt(m) + " / " + fmt(l) + " (" + Math.round(m / l * 100) + "%)" : "\u2014 / " + fmt(l);
                             massV.classList.toggle("nl2-bad", m != null && m > l);
                         }
-                        const lab = massV.previousElementSibling, ships = massV.parentElement && massV.parentElement.querySelector("[data-k=\"Ships\"]");
-                        if (lab && ships && ships.nextElementSibling !== lab) {
-                            ships.after(lab);
-                            lab.after(massV);
-                        }
                     };
                     const hackPaint = () => { const o = cOv && cOv.querySelector("[data-cpath] option[value=\"hack\"]"); if (o)
                         o.textContent = hackLbl(lastEst); };
@@ -49449,7 +48885,7 @@ nxtSnap | 92_gl_task_data | retired
                         live: ["core", sg.id],
                         hangar: true,
                         leaderOn: true,
-                        sumExtra: () => [["Mass", massV]],
+                        sumExtra: () => [["Mass", massV, { after: "Ships" }]],
                         title: "Attack \u00B7 Genesis Core" + (sec ? " (" + sec + ")" : ""),
                         infoHtml: info,
                         onOpen: (ov) => {
@@ -49571,7 +49007,7 @@ nxtSnap | 92_gl_task_data | retired
                         const st = await ruinReadSystem({ id: m.sysId, x: m.x, y: m.y, name: m.sysName }, true), now = st.moons[m.id];
                         if (!now || (!NL.fl411 && now.owner != null && !myMoonIds().has(now.id)))
                             toast(m.name + " is no longer open (colonised); it is off the list.");
-                        if (S.root || S.ruinRoot)
+                        if (S.ruinRoot)
                             paintRuins();
                     }
                     catch (e) {
@@ -49684,17 +49120,6 @@ nxtSnap | 92_gl_task_data | retired
                         lsSet(WHIDE_KEY, m);
                     return m;
                 }
-                const underDist = (m) => (num(m && m.distance) > 0 ? "<span class=\"" + distCls(num(m.distance)) + "\">" + Math.round(num(m.distance)) + " ly</span>" : dashCell);
-                function underCell(m, run) {
-                    const out = m.status === "outbound" || m.status === "in_combat";
-                    let t = null;
-                    if (m.status === "inside_wormhole" && run && run.nextEncounterAt)
-                        t = new Date(run.nextEncounterAt).getTime();
-                    else
-                        t = nextTime(m);
-                    const label = m.status === "inside_wormhole" ? (run ? "Encounter " + num(run.currentEncounter) + "/" + num(run.totalEncounters) : "Inside") : out ? "En route" : (STATUS_NAMES[m.status] || m.status);
-                    return "<span class=\"nxs-dim\">" + esc(label) + (t != null ? " \u00B7 <span data-cd=\"" + t + "\"></span>" : "") + "</span>";
-                }
                 function campRows() {
                     const now = Date.now(), f = gFilter("pc"), open = [], respawn = [], under = [], seen = new Set();
                     for (const [id, l] of [...S.campLaunched])
@@ -49732,41 +49157,6 @@ nxtSnap | 92_gl_task_data | retired
                     open.sort((a, b) => (a.near ? a.near.dist : Infinity) - (b.near ? b.near.dist : Infinity) || a.c.id - b.c.id);
                     respawn.sort((a, b) => a.rs - b.rs);
                     return { rows: open.length ? open.concat(respawn) : [], nFilt, nOpen: open.length, nResp: respawn.length };
-                }
-                function paintCamps() {
-                    const sec = S.root.querySelector(".nxs-pc");
-                    const { rows, nFilt, nOpen, nResp } = campRows();
-                    sec.hidden = nOpen === 0 && nFilt === 0;
-                    if (sec.hidden)
-                        return;
-                    setFilterBtn(sec, "pc");
-                    const info = sec.querySelector(".nxs-info");
-                    const txt = nOpen + " open" + (nResp ? " \u00B7 " + nResp + " respawning" : "") + (nFilt ? " \u00B7 " + nFilt + " filtered out" : "");
-                    if (info.textContent !== txt)
-                        info.textContent = txt;
-                    const html = rows.length ? rows.map(({ c, near, rs, mis }) => {
-                        if (mis) {
-                            const sp = S.planets.find((q) => q.id === +mis.sourcePlanetId);
-                            return "<tr class=\"nxs-under\"><td>" + sysLinkHtml(mis.targetSystemId != null ? mis.targetSystemId : c && c.systemId, mis.targetSystemName || (c && c.systemName)) + "</td>"
-                                + "<td>" + (c && c.tier ? esc(cap1(c.tier)) : dashCell) + "</td><td>" + (c ? esc(c.name || "") : dashCell) + "</td><td>" + (c && c.lootTier ? esc(cap1(c.lootTier)) : dashCell) + "</td><td>" + dashCell + "</td>"
-                                + "<td>" + (sp ? planetLink(sp) : esc(mis.sourcePlanetName || "\u2014")) + "</td><td>" + underDist(mis) + "</td><td class=\"nxs-act\">" + underCell(mis) + "</td></tr>";
-                        }
-                        const respawning = !!(c.destroyedAt && rs > Date.now());
-                        return "<tr" + (respawning ? " class=\"nxs-short\"" : "") + "><td>" + sysLinkHtml(c.systemId, c.systemName) + "</td>"
-                            + "<td>" + esc(cap1(c.tier)) + "</td><td>" + esc(c.name || "Pirate camp") + "</td>"
-                            + "<td>" + esc(cap1(c.lootTier)) + "</td>"
-                            + "<td>" + (respawning ? "<span class=\"nxs-dim\">respawns <span data-cd=\"" + rs + "\"></span></span>" : num(c.currentHpPercent) + "%") + "</td>"
-                            + "<td>" + (near ? planetLink(near.p) : dashCell) + "</td>"
-                            + "<td>" + (near ? "<span class=\"" + distCls(near.dist) + "\">" + Math.round(near.dist) + " ly</span>" : dashCell) + "</td>"
-                            + "<td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-pc=\"" + c.id + "\"" + (respawning || !near ? " disabled" : "") + ">Attack</button></td></tr>";
-                    }).join("") : "<tr><td colspan=\"9\" class=\"nxs-dim\">Nothing matches the filter.</td></tr>";
-                    const tb = sec.querySelector(".nxs-tbody");
-                    if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
-                        applyUnder(tb);
-                        tickCountdowns();
-                    }
                 }
                 function wormholeRows() {
                     const now = Date.now(), f = gFilter("wh"), open = [], under = [], seen = new Set(), taken = new Set();
@@ -49833,47 +49223,6 @@ nxtSnap | 92_gl_task_data | retired
                     open.sort((a, b) => a.exp - b.exp || a.w.id - b.w.id);
                     return { rows: decide.concat(open), nFilt, nHid, nOpen: open.length };
                 }
-                function paintWormholes() {
-                    const sec = S.root.querySelector(".nxs-wh");
-                    const { rows, nFilt, nHid, nOpen } = wormholeRows();
-                    sec.hidden = rows.length === 0 && nFilt === 0 && nHid === 0;
-                    if (sec.hidden)
-                        return;
-                    setFilterBtn(sec, "wh");
-                    const info = sec.querySelector(".nxs-info");
-                    const txt = nOpen + " open" + (rows.length - nOpen ? " \u00B7 " + (rows.length - nOpen) + " under way" : "") + (nFilt ? " \u00B7 " + nFilt + " filtered out" : "") + (nHid ? " \u00B7 " + nHid + " hidden" : "");
-                    if (info.textContent !== txt)
-                        info.textContent = txt;
-                    const hb = sec.querySelector("[data-whhidden]");
-                    hb.hidden = !nHid;
-                    hb.textContent = "Hidden (" + nHid + ")";
-                    const html = rows.length ? rows.map(({ w, near, exp, m, run }) => {
-                        if (m) {
-                            const sp = S.planets.find((q) => q.id === +m.sourcePlanetId), ud = underDist(m);
-                            const lim = w ? num(w.massLimit) : 0;
-                            return "<tr class=\"nxs-under\"><td>" + sysLinkHtml(w ? w.systemId : m.targetSystemId, w ? w.systemName : m.targetSystemName) + "</td>"
-                                + "<td>" + (w ? whPill(w.wormholeClass) : dashCell) + "</td><td>" + (w && NL.whName(w.name) ? esc(NL.whName(w.name)) : dashCell) + "</td>"
-                                + "<td>" + (lim ? "<span class=\"nxs-dim\" " + NL.tipA + "=\"as last seen, before the fleet entered\">" + fmt(num(w.massUsed)) + " / " + fmt(lim) + "</span>" : dashCell) + "</td><td>" + dashCell + "</td>"
-                                + "<td>" + (sp ? planetLink(sp) : esc(m.sourcePlanetName || "\u2014")) + "</td><td>" + ud + "</td><td class=\"nxs-hidecell\"></td><td class=\"nxs-act\">" + underCell(m, run) + "</td></tr>";
-                        }
-                        const used = num(w.massUsed), lim = num(w.massLimit), pct = lim ? Math.round(used / lim * 100) : 0, full = lim > 0 && used >= lim;
-                        return "<tr><td>" + sysLinkHtml(w.systemId, w.systemName) + "</td>"
-                            + "<td>" + whPill(w.wormholeClass) + "</td><td>" + (esc(NL.whName(w.name)) || dashCell) + "</td>"
-                            + "<td><span class=\"" + (pct >= 90 ? "nxs-y" : "") + "\">" + fmt(used) + " / " + fmt(lim) + "</span> <span class=\"nxs-dim\">" + pct + "%</span></td>"
-                            + "<td>" + (exp === Infinity ? dashCell : "<span data-cdx data-cd=\"" + exp + "\"></span>") + "</td>"
-                            + "<td>" + (near ? planetLink(near.p) : dashCell) + "</td>"
-                            + "<td>" + (near ? "<span class=\"" + distCls(near.dist) + "\">" + Math.round(near.dist) + " ly</span>" : dashCell) + "</td>"
-                            + "<td class=\"nxs-hidecell\"><input type=\"checkbox\" data-whhide=\"" + w.id + "\" aria-label=\"Hide this wormhole\"></td>"
-                            + "<td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-wh=\"" + w.id + "\"" + (full || !near ? " disabled" : "") + ">" + (full ? "Full" : "Launch") + "</button></td></tr>";
-                    }).join("") : "<tr><td colspan=\"8\" class=\"nxs-dim\">Nothing matches the filter.</td></tr>";
-                    const tb = sec.querySelector(".nxs-tbody");
-                    if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
-                        applyUnder(tb);
-                        tickCountdowns();
-                    }
-                }
                 function hiddenMap() {
                     const m = lsGet(DHIDE_KEY, {});
                     const now = Date.now();
@@ -49887,31 +49236,10 @@ nxtSnap | 92_gl_task_data | retired
                         lsSet(DHIDE_KEY, m);
                     return m;
                 }
-                function dFilters() {
-                    const f = lsGet(DFILTER_KEY, {}) || {};
-                    return { res: Array.isArray(f.res) ? f.res : [], planet: Array.isArray(f.planet) ? f.planet : [], dist: Array.isArray(f.dist) ? f.dist : [] };
-                }
-                const dFilterCount = (f) => (f.res.length ? 1 : 0) + (f.planet.length ? 1 : 0) + (f.dist.length ? 1 : 0);
                 const bucketOf = (d) => { const i = DIST_BUCKETS.findIndex((b) => d <= b[1]); return i < 0 ? DIST_BUCKETS.length - 1 : i; };
                 const pileTotal = (p) => RES.reduce((a, r) => a + num(p[r.key]), 0);
                 const distCls = (d) => (d <= NEAR_GREEN() ? "nxs-g" : d < NEAR_YELLOW() ? (NL.fl724 ? "" : "nxs-y") : NL.fl724 ? "nxs-y" : "nxs-r");
-                function pileNear(p) { return nearestPlanet(num(p.systemX), num(p.systemY), S.planets.filter((q) => !p.requiresDeadPlanetOrigin || (originOf(q) || {}).zone === "dead")); }
-                function dPasses(p, near, f) {
-                    if (f.res.length && !f.res.some((k) => num(p[k]) > 0))
-                        return false;
-                    if (f.planet.length && !(near && f.planet.includes(near.p.name)))
-                        return false;
-                    if (f.dist.length && !(near && f.dist.includes(bucketOf(near.dist))))
-                        return false;
-                    return true;
-                }
-                function missionForPile(p) {
-                    return S.debrisMissions.find((m) => (m.raidParams && +m.raidParams.debrisId === p.id) || +m.debrisId === p.id || (m.targetSystemId != null && +m.targetSystemId === p.systemId))
-                        || (S.debrisLaunched.get(p.id) || {}).mission || null;
-                }
-                const battleLeft = (p) => (S.reports || []).some((r) => r.systemId === p.systemId && r.uncollectedLoot && Object.keys(r.uncollectedLoot).length && (!r.salvageExpiresAt || new Date(r.salvageExpiresAt).getTime() > Date.now()));
-                const isPrio = (p) => (p && p.locationType ? 1 : 0);
-                const DEB_BIG = 100000, DEB_CARRY_KEY = "nxsDebCarry";
+                const DEB_CARRY_KEY = "nxsDebCarry";
                 const guardsOf = (r) => ((r.combatLog && r.combatLog.remainingPirateFleet) || []).filter((x) => num(x.quantity) > 0);
                 const sysOfId = (id) => ((S.cache && S.cache.systems) || []).find((x) => x.id === id) || null;
                 const sysNameOf = (r) => r.systemName || (sysOfId(r.systemId) || {}).name || ("System #" + r.systemId);
@@ -49923,135 +49251,10 @@ nxtSnap | 92_gl_task_data | retired
                     return (S.reports || []).filter((r) => r.uncollectedLoot && Object.values(r.uncollectedLoot).some((v) => num(v) > 0) && r.salvageExpiresAt && new Date(r.salvageExpiresAt).getTime() > now
                         && !S.salvLaunched.has(r.id) && !(S.missionList || []).some((m) => /salvage|clear/.test(String(m.missionType || "")) && m.raidParams && +m.raidParams.reportId === r.id && !["completed", "cancelled", "failed"].includes(m.status)));
                 }
-                function salNear(r) {
-                    const s = sysOfId(r.systemId), x = num(r.systemX != null ? r.systemX : s && s.x), y = num(r.systemY != null ? r.systemY : s && s.y);
-                    return s || r.systemX != null ? nearestPlanet(x, y, S.planets.filter((q) => r.securityZone !== "dead" || (originOf(q) || {}).zone === "dead")) : null;
-                }
                 const lootText = (l) => RES.filter((x) => num(l[x.key]) > 0).map((x) => x.name + " " + fmt(l[x.key])).join(" \u00B7 ") || "\u2014";
-                function debrisRows() {
-                    const now = Date.now(), hid = hiddenMap(), f = dFilters();
-                    for (const [id, l] of [...S.debrisLaunched])
-                        if (now - l.at > 90000 || S.debrisMissions.some((m) => (m.raidParams && +m.raidParams.debrisId === id) || +m.targetSystemId === l.systemId))
-                            S.debrisLaunched.delete(id);
-                    const open = [], under = [], seen = new Set();
-                    let nHid = 0, nFilt = 0;
-                    for (const p of S.debris) {
-                        const exp = p.expiresAt ? new Date(p.expiresAt).getTime() : Infinity;
-                        const mis = missionForPile(p);
-                        if (mis)
-                            seen.add(mis);
-                        if (exp <= now)
-                            continue;
-                        let more = null;
-                        if (mis) {
-                            const tot = pileTotal(p), carried = (lsGet(DEB_CARRY_KEY, {}) || {})[p.id];
-                            if (carried != null && carried < tot)
-                                more = "Send another fleet";
-                            else if (tot > DEB_BIG)
-                                more = "Collect";
-                            else
-                                continue;
-                        }
-                        if (hid[p.id]) {
-                            nHid++;
-                            continue;
-                        }
-                        const near = pileNear(p);
-                        if (dFilterCount(f) && !dPasses(p, near, f)) {
-                            nFilt++;
-                            continue;
-                        }
-                        open.push({ p, near, exp, more });
-                    }
-                    for (const r of salvageReports()) {
-                        const exp = new Date(r.salvageExpiresAt).getTime();
-                        if (hid["s" + r.id]) {
-                            nHid++;
-                            continue;
-                        }
-                        const near = salNear(r);
-                        if (dFilterCount(f) && !(near && (!f.planet.length || f.planet.includes(near.p.name)) && (!f.dist.length || f.dist.includes(bucketOf(near.dist))) && (!f.res.length || f.res.some((k) => num(r.uncollectedLoot[k]) > 0)))) {
-                            nFilt++;
-                            continue;
-                        }
-                        open.push({ sal: r, near, exp });
-                    }
-                    open.sort((a, b) => (isPrio(b.p) - isPrio(a.p)) || a.exp - b.exp || (a.p || a.sal).id - (b.p || b.sal).id);
-                    under.sort((a, b) => new Date(a.mis.arrivesAt || 0) - new Date(b.mis.arrivesAt || 0));
-                    return { rows: open.concat(under), nHid, nFilt, nOpen: open.length };
-                }
                 function resText(p) {
                     const parts = RES.filter((r) => num(p[r.key]) > 0).map((r) => r.name + " " + fmt(p[r.key]));
                     return parts.length ? parts.join(" \u00B7 ") : "\u2014";
-                }
-                function paintDebris() {
-                    const sec = S.root.querySelector(".nxs-deb");
-                    const { rows, nHid, nFilt, nOpen } = debrisRows();
-                    sec.hidden = rows.length === 0 && nFilt === 0 && nHid === 0;
-                    if (sec.hidden)
-                        return;
-                    const info = sec.querySelector(".nxs-info");
-                    const txt = nOpen + " shown" + (rows.length - nOpen ? " \u00B7 " + (rows.length - nOpen) + " under way" : "") + (nFilt ? " \u00B7 " + nFilt + " filtered out" : "") + (nHid ? " \u00B7 " + nHid + " hidden" : "");
-                    if (info.textContent !== txt)
-                        info.textContent = txt;
-                    const fb = sec.querySelector(".nxs-filter"), fc = dFilterCount(dFilters());
-                    const fbTxt = fc ? "Filter (" + fc + ")" : "Filter";
-                    if (fb.textContent !== fbTxt)
-                        fb.textContent = fbTxt;
-                    fb.classList.toggle("nxs-on", fc > 0);
-                    setClearBtn(sec, fc);
-                    const html = rows.length ? rows.map(({ p, near, mis, exp, more, sal }) => {
-                        if (sal) {
-                            const gs = guardsOf(sal), nm = gs.map((x) => num(x.quantity) + "x " + (x.name || x.key)).join(", ");
-                            return "<tr><td>" + sysLinkHtml(sal.systemId, sysNameOf(sal)) + " <span class=\"nxs-y\" " + NL.tipA + "=\"Freight left after an anomaly battle here\">Battle</span></td>"
-                                + "<td>" + esc(lootText(sal.uncollectedLoot)) + "</td>"
-                                + "<td><span data-cdx data-cd=\"" + exp + "\"></span></td>"
-                                + "<td>" + (near ? planetLink(near.p) : "<span class=\"nxs-dim\">\u2014</span>") + "</td><td>" + (near ? "<span class=\"" + distCls(near.dist) + "\">" + Math.round(near.dist) + " ly</span>" : "<span class=\"nxs-dim\">\u2014</span>") + "</td>"
-                                + "<td class=\"nxs-hidecell\"><input type=\"checkbox\" data-hide=\"s" + sal.id + "\" aria-label=\"Hide this freight\"></td>"
-                                + "<td class=\"nxs-act\">" + (gs.length ? "<span class=\"nxs-r nxs-guard\" " + NL.tipA + "=\"Clear the pirates before sending freighters\">Guarded: " + esc(nm) + "</span> <button type=\"button\" class=\"nxs-btn nxs-go\" data-clearguards=\"" + sal.id + "\"" + (near ? "" : " disabled") + ">Clear Pirates</button> <button type=\"button\" class=\"nxs-btn\" disabled " + NL.tipA + "=\"Pirates are still guarding this freight\">Collect</button>"
-                                : "<button type=\"button\" class=\"nxs-btn\" data-salvage=\"" + sal.id + "\"" + (near ? "" : " disabled") + ">Collect</button>") + "</td></tr>";
-                        }
-                        const m = mis;
-                        const sysId = p ? p.systemId : m.targetSystemId;
-                        const sysName = p ? p.systemName : (m.targetSystemName || ("System #" + sysId));
-                        const loc = (sysId != null ? "<a class=\"nxs-sys\" href=\"/galaxy?system=" + sysId + "\" data-nav>" + esc(sysName) + "</a>" : esc(sysName))
-                            + (p && !m && battleLeft(p) ? " <span class=\"nxs-y\" " + NL.tipA + "=\"Freight left after an anomaly battle here\">Battle</span>" : "")
-                            + (p && isPrio(p) && !m ? " <span class=\"nxs-star\" " + NL.tipA + "=\"Visible to other players (" + esc(String(p.locationType).replace(/_/g, " ")) + "): collect first\">*</span>" : "");
-                        let planetCell, distCell;
-                        if (m) {
-                            const sp = S.planets.find((q) => q.id === +m.sourcePlanetId);
-                            planetCell = sp ? planetLink(sp) : esc(m.sourcePlanetName || "\u2014");
-                            distCell = "<span class=\"nxs-dim\">\u2014</span>";
-                        }
-                        else {
-                            planetCell = near ? planetLink(near.p) : "<span class=\"nxs-dim\">\u2014</span>";
-                            distCell = near ? "<span class=\"" + distCls(near.dist) + "\">" + Math.round(near.dist) + " ly</span>" : "<span class=\"nxs-dim\">\u2014</span>";
-                        }
-                        let right, hideCell;
-                        if (m) {
-                            const out = m.status === "outbound" || m.status === "in_combat";
-                            const t = new Date(out ? m.arrivesAt : m.returnArrivesAt).getTime();
-                            right = "<span class=\"nxs-dim\">" + (out ? "En route" : "Returning") + (Number.isFinite(t) ? " \u00B7 <span data-cd=\"" + t + "\"></span>" : "") + "</span>";
-                            hideCell = "";
-                        }
-                        else {
-                            const guarded = p.guardedByPirates || (p.remainingPirates || []).length;
-                            right = (guarded ? "<span class=\"nxs-r nxs-guard\">Guarded</span> " : "") + "<button type=\"button\" class=\"nxs-btn\" data-collect=\"" + p.id + "\"" + (guarded || !near ? " disabled" : "") + (more ? " " + NL.tipA + "=\"A fleet is already on its way\"" : "") + ">" + (more || "Collect") + "</button>";
-                            hideCell = "<input type=\"checkbox\" data-hide=\"" + p.id + "\" aria-label=\"Hide this pile\">";
-                        }
-                        return "<tr" + (m ? " class=\"nxs-under\"" : "") + "><td>" + loc + "</td>"
-                            + "<td>" + (p ? esc(resText(p)) : "<span class=\"nxs-dim\">\u2014</span>") + "</td>"
-                            + "<td>" + (m || exp === Infinity ? "<span class=\"nxs-dim\">\u2014</span>" : "<span data-cdx data-cd=\"" + exp + "\"></span>") + "</td>"
-                            + "<td>" + planetCell + "</td><td>" + distCell + "</td>"
-                            + "<td class=\"nxs-hidecell\">" + hideCell + "</td><td class=\"nxs-act\">" + right + "</td></tr>";
-                    }).join("") : "<tr><td colspan=\"7\" class=\"nxs-dim\">Nothing matches the filter.</td></tr>";
-                    const tb = sec.querySelector(".nxs-tbody");
-                    if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
-                        applyUnder(tb);
-                        tickCountdowns();
-                    }
                 }
                 async function readStation(id) {
                     let d = null;
@@ -50295,41 +49498,8 @@ nxtSnap | 92_gl_task_data | retired
                     return { rows, total, under, nSup, nBusy, nFilt, nRt, hidRows };
                 }
                 function updateBadge() {
-                    const sl = link && link.querySelector(".nxs-slots"), fs = slotsNow();
-                    if (sl) {
-                        const st = fs ? " " + fs.used + (fs.max != null ? "/" + fs.max : "") : "";
-                        if (sl.textContent !== st)
-                            sl.textContent = st;
-                    }
-                    if (pveMove()) {
+                    if (pveMove())
                         moveBadges();
-                        try {
-                            const e0 = link && link.querySelector(".nxs-attn");
-                            if (e0 && e0.textContent)
-                                e0.textContent = "";
-                        }
-                        catch (e) { }
-                        return;
-                    }
-                    const el = link && link.querySelector(".nxs-attn");
-                    if (!el)
-                        return;
-                    const o = { sup: stnSupMap() };
-                    let n = 0;
-                    for (const x of S.stations) {
-                        const { why, row } = stnRowTest(x, o);
-                        if (why || stnNoWd(row.st))
-                            continue;
-                        if (row.top && row.top.p >= WARN_PCT())
-                            n++;
-                    }
-                    const ef = Math.max(0, expFree()), pf = patCanLaunch() ? Math.max(0, patFree()) : 0, xi = xpIdle() ? 1 : 0;
-                    const total = n + ef + pf + xi;
-                    const t = total > 0 ? String(total) : "";
-                    if (el.textContent !== t)
-                        el.textContent = t;
-                    const tip = [[n, n === 1 ? "Station" : "Stations"], [ef, ef === 1 ? "Expedition slot free" : "Expedition slots free"], [pf, pf === 1 ? "Patrol capacity free" : "Patrol capacity free"], [xi, "Leader idle (XP)"]].filter((x) => x[0] > 0).map((x) => (x[1] === "Leader idle (XP)" ? "1 " : x[0] + " ") + x[1]).join("\n");
-                    NL.tip(el, tip);
                 }
                 function stnRouteBtn(x, src) {
                     const nwSt = stationOf(x.id);
@@ -50586,16 +49756,12 @@ nxtSnap | 92_gl_task_data | retired
                     S.modal = ov;
                 }
                 function monitor() {
-                    if (document.hidden || S.active || S.stnRoot || !document.querySelector(".sidebar-nav") || S.sLoading)
+                    if (document.hidden || S.stnRoot || !document.querySelector(".sidebar-nav") || S.sLoading)
                         return;
                     loadStations(false, 30 * 60000);
                 }
                 let whSig = null;
                 async function whWatch() {
-                    if (S.loading) {
-                        setTimeout(whWatch, 5000);
-                        return;
-                    }
                     let next = 60000;
                     try {
                         if (!document.hidden && document.querySelector(".sidebar-nav")) {
@@ -50608,27 +49774,15 @@ nxtSnap | 92_gl_task_data | retired
                                 updateBadge();
                                 if (changed)
                                     await Promise.all([loadMissions(), loadLeader()]);
-                                if (S.root) {
-                                    if (changed)
-                                        paint();
-                                    else {
-                                        paintWormholes();
-                                        paintSurvey();
-                                    }
-                                }
-                                else if (!changed) {
+                                if (!changed) {
                                     if (!S.expAccess)
                                         await loadExpAccess();
                                     await Promise.all([loadMissions(), loadPatrol(false)]);
                                 }
-                                if (!S.root) {
-                                    await loadWhList();
-                                    updateBadge();
-                                }
-                                if (!S.root) {
-                                    await loadCampList();
-                                    updateBadge();
-                                }
+                                await loadWhList();
+                                updateBadge();
+                                await loadCampList();
+                                updateBadge();
                             }
                         }
                         if ((S.whRuns || []).some((r) => r.status === "inside" || r.status === "retreating"))
@@ -50641,52 +49795,6 @@ nxtSnap | 92_gl_task_data | retired
                 setTimeout(ruinWatch, 9000);
                 setTimeout(monitor, MONITOR_FIRST);
                 setInterval(monitor, MONITOR_EVERY);
-                function openDebrisFilter() {
-                    closeModal();
-                    const ov = document.createElement("div");
-                    ov.className = "nxs-overlay";
-                    const planets = [...new Set(S.planets.map((p) => p.name))].sort();
-                    const grp = (title, inner) => "<div class=\"nxs-fg\"><div class=\"nxs-ft\">" + title + "</div><div class=\"nxs-fo\">" + inner + "</div></div>";
-                    function build() {
-                        const f = dFilters();
-                        return grp("Resource", RES.map((r) => "<label><input type=\"checkbox\" data-f=\"res\" data-v=\"" + r.key + "\"" + (f.res.includes(r.key) ? " checked" : "") + "> " + esc(r.name) + "</label>").join(""))
-                            + grp("Nearest Planet", planets.map((n) => "<label><input type=\"checkbox\" data-f=\"planet\" data-v=\"" + esc(n) + "\"" + (f.planet.includes(n) ? " checked" : "") + "> " + esc(n) + "</label>").join("") || "<span class=\"nxs-dim\">planets not loaded yet</span>")
-                            + grp("Distance (ly)", DIST_BUCKETS.map((b, i) => "<label><input type=\"checkbox\" data-f=\"dist\" data-v=\"" + i + "\"" + (f.dist.includes(i) ? " checked" : "") + "> " + b[2] + "</label>").join(""));
-                    }
-                    ov.innerHTML = "<div class=\"nxs-modal\" role=\"dialog\" aria-modal=\"true\"><div class=\"nxs-mh\"><strong>Filter debris</strong><button type=\"button\" class=\"nxs-x\" data-close aria-label=\"Close\">\u00D7</button></div>"
-                        + "<div class=\"nxs-mb\"><div class=\"nxs-fgrid\">" + build() + "</div>"
-                        + "<p class=\"nxs-dim nxs-fnote\">Nothing ticked in a group means no filter on it. Groups combine (all must match); within a group any tick matches. Resource matches piles holding any ticked resource. Distance ranges are above the lower number up to and including the upper one.</p>"
-                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nxs-btn\" data-clear>Clear all</button><button type=\"button\" class=\"nxs-btn nxs-go\" data-close>Done</button></div></div></div>";
-                    ov.addEventListener("click", (e) => {
-                        if (e.target === ov || e.target.hasAttribute("data-close")) {
-                            closeModal();
-                            return;
-                        }
-                        if (e.target.hasAttribute("data-clear")) {
-                            lsSet(DFILTER_KEY, {});
-                            ov.querySelector(".nxs-fgrid").innerHTML = build();
-                            paint();
-                        }
-                    });
-                    ov.addEventListener("change", (e) => {
-                        const k = e.target.getAttribute && e.target.getAttribute("data-f");
-                        if (!k)
-                            return;
-                        const f = dFilters();
-                        const v = e.target.getAttribute("data-v");
-                        const val = k === "dist" ? +v : v;
-                        const set = new Set(f[k]);
-                        if (e.target.checked)
-                            set.add(val);
-                        else
-                            set.delete(val);
-                        f[k] = [...set];
-                        lsSet(DFILTER_KEY, f);
-                        paint();
-                    });
-                    document.body.appendChild(ov);
-                    S.modal = ov;
-                }
                 async function estimateCollect(planetId, target, bc, sh, fleet, leader, hw) {
                     const ships = [];
                     if (sh > 0 && fleet.sh.id != null)
@@ -51009,7 +50117,6 @@ nxtSnap | 92_gl_task_data | retired
                         },
                     });
                 }
-                let timer = null, cdTimer = null;
                 function rootChange(e) {
                     if (e.target.hasAttribute && e.target.hasAttribute("data-survrng")) {
                         const v = +e.target.value;
@@ -51050,22 +50157,6 @@ nxtSnap | 92_gl_task_data | retired
                         paintStations();
                         return;
                     }
-                    const whh = e.target.getAttribute && e.target.getAttribute("data-whhide");
-                    if (whh) {
-                        const w = S.wormholes.find((x) => String(x.id) === whh), m = whHiddenMap();
-                        m[whh] = w && w.expiresAt ? new Date(w.expiresAt).getTime() : Date.now() + 604800000;
-                        lsSet(WHIDE_KEY, m);
-                        paintWormholes();
-                        return;
-                    }
-                    const hid = e.target.getAttribute && e.target.getAttribute("data-hide");
-                    if (!hid)
-                        return;
-                    const pile = S.debris.find((x) => x.id === +hid), rep = hid.charAt(0) === "s" ? (S.reports || []).find((x) => x.id === +hid.slice(1)) : null;
-                    const m = hiddenMap();
-                    m[hid] = pile && pile.expiresAt ? new Date(pile.expiresAt).getTime() : rep && rep.salvageExpiresAt ? new Date(rep.salvageExpiresAt).getTime() : Date.now() + 86400000;
-                    lsSet(DHIDE_KEY, m);
-                    paintDebris();
                 }
                 function rootClick(e) {
                     const pa = e.target.closest ? e.target.closest("a[data-planet]") : null;
@@ -51091,15 +50182,6 @@ nxtSnap | 92_gl_task_data | retired
                             location.href = path;
                         return;
                     }
-                    if (e.target.matches && e.target.matches("[data-skiprecall]")) {
-                        S.skipRecall = e.target.checked;
-                        S.recallArm = null;
-                        const lb = e.target.closest("label");
-                        if (lb)
-                            lb.classList.toggle("nxs-on", S.skipRecall);
-                        paintFleets();
-                        return;
-                    }
                     const rsh = NL.flRuins2 && e.target.closest ? e.target.closest(".nl2-ru3 [data-rusort]") : null;
                     if (rsh) {
                         const k = rsh.getAttribute("data-rusort"), so = lsGet(RU3_SORT, null) || { k: "dist", d: 1 };
@@ -51111,16 +50193,6 @@ nxtSnap | 92_gl_task_data | retired
                     const b = e.target.closest ? e.target.closest("button") : null;
                     if (!b)
                         return;
-                    const rcid = b.getAttribute("data-recall");
-                    if (rcid) {
-                        recallClick(+rcid);
-                        return;
-                    }
-                    const dsid = b.getAttribute("data-dsel");
-                    if (dsid) {
-                        openDefSelect(+dsid);
-                        return;
-                    }
                     if (b.hasAttribute("data-explaunch")) {
                         if (!b.disabled)
                             openExpPicker();
@@ -51150,10 +50222,6 @@ nxtSnap | 92_gl_task_data | retired
                         openSurveyRange();
                         return;
                     }
-                    if (b.hasAttribute("data-whhidden")) {
-                        openWhHidden();
-                        return;
-                    }
                     const rf = b.getAttribute("data-refresh");
                     if (rf) {
                         refreshTable(rf, b);
@@ -51171,15 +50239,6 @@ nxtSnap | 92_gl_task_data | retired
                     const scid = b.getAttribute("data-scollect");
                     if (scid && !b.disabled) {
                         openStationCollect(+scid, stnOne() ? { oneClick: true } : null);
-                        return;
-                    }
-                    if (b.classList.contains("nxs-filter")) {
-                        openDebrisFilter();
-                        return;
-                    }
-                    const mnid = b.getAttribute("data-mine");
-                    if (mnid) {
-                        U(() => openBelts(mnid));
                         return;
                     }
                     const rpg = b.getAttribute("data-ruinpg");
@@ -51200,36 +50259,6 @@ nxtSnap | 92_gl_task_data | retired
                         openRuins(+ruid, ruOne() ? { oneClick: true } : null);
                         return;
                     }
-                    const pcid = b.getAttribute("data-pc");
-                    if (pcid && !b.disabled) {
-                        if (guardOpen("camp", +pcid))
-                            openCamp(+pcid);
-                        return;
-                    }
-                    const whid = b.getAttribute("data-wh");
-                    if (whid && !b.disabled) {
-                        if (guardOpen("wh", +whid))
-                            openWormhole(+whid);
-                        return;
-                    }
-                    const cgid = b.getAttribute("data-clearguards");
-                    if (cgid && !b.disabled) {
-                        if (guardOpen("sal", +cgid))
-                            openClearGuards(+cgid);
-                        return;
-                    }
-                    const svid = b.getAttribute("data-salvage");
-                    if (svid && !b.disabled) {
-                        if (guardOpen("sal", +svid))
-                            openSalvage(+svid);
-                        return;
-                    }
-                    const cid = b.getAttribute("data-collect");
-                    if (cid && !b.disabled) {
-                        if (guardOpen("deb", +cid))
-                            openCollect(+cid);
-                        return;
-                    }
                     const sid = b.getAttribute("data-survey");
                     if (sid) {
                         launch(+sid);
@@ -51240,12 +50269,8 @@ nxtSnap | 92_gl_task_data | retired
                         scanSurvey(+ssid);
                         return;
                     }
-                    const iid = b.getAttribute("data-inv");
-                    if (iid && guardOpen("inv", +iid))
-                        openInvestigate(+iid);
                 }
-                const SURV_HTML = ""
-                    + "<section class=\"nxs-wrap nxs-surv\" hidden><div class=\"nxs-head\"><strong>Survey</strong><span class=\"nxs-info\"></span>"
+                +"<section class=\"nxs-wrap nxs-surv\" hidden><div class=\"nxs-head\"><strong>Survey</strong><span class=\"nxs-info\"></span>"
                     + "<span class=\"nxs-hbtns\"><button type=\"button\" class=\"nxs-btn\" data-survrange " + NL.tipA + "=\"How far from your planets the Survey table looks\">Range</button><button type=\"button\" class=\"nxs-btn nxs-gfilter\" data-gfilter=\"surv\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"surv\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"surv\" " + NL.tipA + "=\"Reload cooldowns, missions and probes\">Refresh</button></span></div>"
                     + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>From</th><th>Probes</th><th>Distance</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>";
                 const RUIN_HTML = "<section class=\"nxs-wrap nxs-ruin\" hidden><div class=\"nxs-head\"><strong>Survey Ruins</strong><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\"><span class=\"nxs-ruinpg\"><button type=\"button\" class=\"nxs-btn\" data-ruinpg=\"-1\" data-nl2-tip=\"Previous 10 moons\" aria-label=\"Previous 10 moons\">\u2039</button><span class=\"nxs-ruinpgt nxs-dim\"></span><button type=\"button\" class=\"nxs-btn\" data-ruinpg=\"1\" data-nl2-tip=\"Next 10 moons\" aria-label=\"Next 10 moons\">\u203A</button></span><span class=\"nxs-dim\">From</span><select class=\"nxs-sel\" data-ruinsrc data-nl2-tip=\"Distances are measured from this planet\"></select><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"ruin\" data-nl2-tip=\"Reload research, missions and leader\">Refresh</button></span></div>"
@@ -51260,71 +50285,7 @@ nxtSnap | 92_gl_task_data | retired
                     + "<table class=\"nxs-table nl2-ru3-table\"><colgroup><col class=\"nl2-ru3-c1\"><col class=\"nl2-ru3-c2\"><col class=\"nl2-ru3-c3\"><col class=\"nl2-ru3-c4\"></colgroup>"
                     + "<thead><tr>" + ru3Th("name", "Moon") + ru3Th("sys", "System") + ru3Th("dist", "Distance") + "<th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></section>";
                 const STN_BTNS = ("<label class=\"nxs-chk\" " + NL.tipA + "=\"Collect launches the fleet without the dialog; the dialog still opens when something needs a look\"><input type=\"checkbox\" data-stnone> One click mode</label>") + "<button type=\"button\" class=\"nxs-btn nxs-sfilter\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"stn\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"stn\" " + NL.tipA + "=\"Re-read every station and clear suppressed ones\">Refresh</button>";
-                const STN_HTML = "<section class=\"nxs-wrap nxs-stn\" hidden><div class=\"nxs-head\"><strong>Stations</strong><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\">" + STN_BTNS + "</span></div>"
-                    + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>Name</th><th>Resource</th><th>Capacity</th><th>Nearest Planet</th><th>Bulks Available</th><th>Distance</th><th class=\"nxs-hidecell\">Suppress</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>";
-                function mount(host) {
-                    const root = document.createElement("div");
-                    root.className = "nxs-page";
-                    root.innerHTML =
-                        "<div class=\"nxs-banner\"><div class=\"nxs-bc\"></div></div>"
-                            + "<div class=\"nxs-cols\"><div class=\"nxs-left\">"
-                            + "<div class=\"nxs-minebar\">" + MINE_RES.map((r) => "<button type=\"button\" class=\"nxs-btn\" data-mine=\"" + r.key + "\">" + r.label + "</button>").join("") + "<div class=\"nxs-mineidle\"></div></div>"
-                            + "<section class=\"nxs-wrap nxs-flt\" hidden><div class=\"nxs-head\"><strong>Fleet Slots In Use</strong><span class=\"nxs-info\"></span><label class=\"nxs-chk nxs-skip\" " + NL.tipA + "=\"Recall with a single click, no confirmation, until you untick it or reload\"><input type=\"checkbox\" data-skiprecall> One-click recall</label><span class=\"nxs-hbtns\"><button type=\"button\" class=\"nxs-btn nxs-gfilter\" data-gfilter=\"flt\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"flt\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"flt\" " + NL.tipA + "=\"Reload missions\">Refresh</button></span></div>"
-                            + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>Activity</th><th>Detail</th><th>Target</th><th>From</th><th>Status</th><th>Phase time</th><th>Home by</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div><div class=\"nxs-patfoot nxs-dim\" hidden></div></section></div><div class=\"nxs-right\">"
-                            + "<section class=\"nxs-wrap nxs-pc\" hidden><div class=\"nxs-head\"><strong>Pirate Camps</strong><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\"><button type=\"button\" class=\"nxs-btn nxs-gfilter\" data-gfilter=\"pc\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"pc\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"pc\" " + NL.tipA + "=\"Reload camps, reports and leader\">Refresh</button></span></div>"
-                            + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>Type</th><th>Camp</th><th>Loot</th><th>HP</th><th>Nearest Planet</th><th>Distance</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>"
-                            + "<section class=\"nxs-wrap nxs-wh\" hidden><div class=\"nxs-head\"><strong>Wormholes</strong><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\"><button type=\"button\" class=\"nxs-btn\" data-whhidden " + NL.tipA + "=\"Wormholes you hid\" hidden>Hidden (0)</button><button type=\"button\" class=\"nxs-btn nxs-gfilter\" data-gfilter=\"wh\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"wh\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"wh\" " + NL.tipA + "=\"Reload wormholes, runs and leader\">Refresh</button></span></div>"
-                            + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>Class</th><th>Wormhole</th><th>CP Used</th><th>Expires</th><th>Nearest Planet</th><th>Distance</th><th class=\"nxs-hidecell\">Hide</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>"
-                            + "<section class=\"nxs-wrap nxs-inv\" hidden><div class=\"nxs-head\"><strong>Investigate</strong><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\"><button type=\"button\" class=\"nxs-btn nxs-gfilter\" data-gfilter=\"inv\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"inv\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"inv\" " + NL.tipA + "=\"Reload surveys, missions and leader\">Refresh</button></span></div>"
-                            + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>Location</th><th>Scan</th><th>Zone</th><th>Expires</th><th>Nearest Planet</th><th>Distance</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>"
-                            + "<section class=\"nxs-wrap nxs-deb\" hidden><div class=\"nxs-head\"><strong>Debris</strong><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\"><button type=\"button\" class=\"nxs-btn nxs-filter\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"deb\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"deb\" " + NL.tipA + "=\"Reload piles and un-hide hidden ones\">Refresh</button></span></div>"
-                            + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>Resources</th><th>Expires</th><th>Nearest Planet</th><th>Distance</th><th class=\"nxs-hidecell\">Hide</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>"
-                            + SURV_HTML
-                            + STN_HTML
-                            + RUIN_HTML + "</div></div>";
-                    if (pveMove()) {
-                        const sx = root.querySelector(".nxs-stn");
-                        if (sx)
-                            sx.remove();
-                    }
-                    const hue = { NF2: 268 }[INSTANCE] != null ? 268 : [...INSTANCE].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-                    root.querySelector(".nxs-banner").style.cssText = "background:hsl(" + hue + ",42%,15%);border-color:hsla(" + hue + ",55%,52%,.6)";
-                    root.addEventListener("change", rootChange);
-                    root.addEventListener("click", rootClick);
-                    S.root = root;
-                    S.active = true;
-                    host.insertBefore(root, host.firstChild);
-                    paint();
-                    restoreReadings();
-                    paintStations();
-                    load().then(() => loadStations(false));
-                    clearInterval(timer);
-                    clearInterval(cdTimer);
-                    timer = setInterval(() => {
-                        if (!S.root) {
-                            clearInterval(timer);
-                            return;
-                        }
-                        if (document.hidden)
-                            return;
-                        if (S.tickBusy && Date.now() - S.tickBusy < 120000)
-                            return;
-                        S.tickBusy = Date.now();
-                        S.tickN++;
-                        Promise.all([loadCooldowns(), loadMissions(), loadReports(), loadLeader(), loadDebris(), loadCamps(), loadWormholes(), loadMineFields(), S.tickN % 2 ? null : loadProbes(), S.tickN % 2 ? null : loadExpReports(), loadPatrol(!(S.tickN % 2)), S.tickN % 2 ? null : loadScans()]).then(paint).finally(() => { S.tickBusy = 0; });
-                    }, REFRESH_MS);
-                    cdTimer = setInterval(tickCountdowns, 1000);
-                }
-                function unmount() {
-                    S.active = false;
-                    closeModal();
-                    if (S.root) {
-                        S.root.remove();
-                        S.root = null;
-                    }
-                    clearInterval(timer);
-                    clearInterval(cdTimer);
-                }
+                +"<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>Name</th><th>Resource</th><th>Capacity</th><th>Nearest Planet</th><th>Bulks Available</th><th>Distance</th><th class=\"nxs-hidecell\">Suppress</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>";
                 function planetLink(p) {
                     if (NL.planetLink)
                         return "<a class=\"nl2-plink\" href=\"/overview\" data-nl2-planet=\"" + esc(p.name) + "\">" + esc(p.name) + "</a>";
@@ -51373,78 +50334,8 @@ nxtSnap | 92_gl_task_data | retired
                         location.href = "/overview";
                 }
                 function routerPush(path) { return !!(NL.routerPush && NL.routerPush(path)); }
-                const onView = () => location.pathname === PAGE && location.hash === HASH;
-                const SHARED_SEL = ".sidebar-section[data-nx-custom], .sidebar-section[data-nxl]";
-                let ownSection = null, link = null;
-                function makeLink() {
-                    const a = document.createElement("a");
-                    a.className = "sidebar-link";
-                    a.href = PAGE + HASH;
-                    a.dataset.nxs = "1";
-                    a.innerHTML = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"sidebar-link-icon\" aria-hidden=\"true\">"
-                        + "<circle cx=\"12\" cy=\"12\" r=\"9\"></circle><circle cx=\"12\" cy=\"12\" r=\"4\"></circle><path d=\"M12 3v3M12 18v3M3 12h3M18 12h3\"></path></svg>"
-                        + "<span class=\"sidebar-link-label\">PVE<span class=\"nxs-slots\"></span></span><span class=\"sidebar-badge amber nxs-attn\"></span>";
-                    a.addEventListener("click", (e) => {
-                        if (e.button || e.ctrlKey || e.metaKey || e.shiftKey)
-                            return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (!routerPush(PAGE + HASH))
-                            location.href = PAGE + HASH;
-                    });
-                    return a;
-                }
-                function ensureSidebar() {
-                    const nav = document.querySelector(".sidebar-nav");
-                    if (!nav)
-                        return;
-                    if (!link)
-                        link = makeLink();
-                    if (pveMove()) {
-                        const fl = nav.querySelector(".sidebar-section[data-nl2-menu=\"main\"] > .nl2-mirror[data-nl2-path=\"/fleet\"]");
-                        if (fl) {
-                            let at = fl;
-                            while (at.nextElementSibling && at.nextElementSibling.classList.contains("nl2-own"))
-                                at = at.nextElementSibling;
-                            if (at.nextElementSibling !== link)
-                                at.after(link);
-                            if (ownSection) {
-                                ownSection.remove();
-                                ownSection = null;
-                            }
-                            link.classList.toggle("active", onView());
-                            return;
-                        }
-                    }
-                    const shared = nav.querySelector(SHARED_SEL);
-                    if (shared && shared !== ownSection) {
-                        if (link.parentElement !== shared)
-                            shared.appendChild(link);
-                        const sl = shared.querySelector(".sidebar-section-label");
-                        if (sl && sl.textContent !== "Dashboards")
-                            sl.textContent = "Dashboards";
-                        if (ownSection) {
-                            ownSection.remove();
-                            ownSection = null;
-                        }
-                    }
-                    else {
-                        if (!ownSection || !ownSection.isConnected) {
-                            ownSection = document.createElement("div");
-                            ownSection.className = "sidebar-section";
-                            ownSection.dataset.nxCustom = "1";
-                            const label = document.createElement("div");
-                            label.className = "sidebar-section-label";
-                            label.textContent = "Dashboards";
-                            ownSection.append(label, link);
-                        }
-                        if (ownSection.parentElement !== nav || nav.lastElementChild !== ownSection)
-                            nav.appendChild(ownSection);
-                    }
-                    link.classList.toggle("active", onView());
-                }
                 function pveMove() { return !!(NL.pveMoveOn && NL.pveMoveOn()); }
-                function stnSec() { return (S.stnRoot && S.stnRoot.querySelector(".nxs-stn")) || (S.root && S.root.querySelector(".nxs-stn")) || null; }
+                function stnSec() { return (S.stnRoot && S.stnRoot.querySelector(".nxs-stn")) || null; }
                 function stnBadgeRows() {
                     const o = { sup: stnSupMap(), f: sFilters() }, out = [];
                     for (const x of S.stations) {
@@ -52060,7 +50951,7 @@ nxtSnap | 92_gl_task_data | retired
                 let idleReadAt = 0;
                 function mineIdleRead() {
                     idleReadAt = Date.now();
-                    return U(loadProbes).catch(() => { }).then(() => { if (S.mineRoot || S.root)
+                    return U(loadProbes).catch(() => { }).then(() => { if (S.mineRoot)
                         paintIdle(); });
                 }
                 document.addEventListener("visibilitychange", () => {
@@ -52393,18 +51284,13 @@ nxtSnap | 92_gl_task_data | retired
                     },
                     sub(fn) { (S.pveSubs = S.pveSubs || []).push(fn); },
                     whRefresh(fresh) {
-                        if (S.loading)
-                            return Promise.resolve();
                         return (fresh ? U(() => loadWhList()) : loadWhList()).then(() => { try {
                             updateBadge();
                         }
-                        catch (e) { } if (S.root)
-                            paintWormholes(); });
+                        catch (e) { } });
                     },
                     campList: () => (NL.fl212 ? S.camps.slice() : []),
                     campRefresh() {
-                        if (S.loading)
-                            return Promise.resolve();
                         return loadCampList().then(() => { try {
                             updateBadge();
                         }
@@ -52423,33 +51309,6 @@ nxtSnap | 92_gl_task_data | retired
                     },
                 };
                 Object.assign(NL.pve, NL.stn9.pveApi);
-                function tick() {
-                    if (!PVE_UI()) {
-                        if (link && link.isConnected)
-                            link.remove();
-                        if (ownSection) {
-                            ownSection.remove();
-                            ownSection = null;
-                        }
-                        if (S.active)
-                            unmount();
-                        document.body.classList.remove("nxs-view");
-                        return;
-                    }
-                    ensureSidebar();
-                    document.body.classList.toggle("nxs-view", onView());
-                    if (onView()) {
-                        const host = document.querySelector(HOST_SEL);
-                        if (!host)
-                            return;
-                        if (!S.root || !S.root.isConnected)
-                            mount(host);
-                        else if (S.root.parentNode === host && host.firstChild !== S.root)
-                            host.insertBefore(S.root, host.firstChild);
-                    }
-                    else if (S.active)
-                        unmount();
-                }
                 const MINE_RES = [
                     { key: "ore", label: "Ore", type: "ore", miner: "miner" },
                     { key: "gas", label: "Gas", type: "gas", miner: "gas_collector" },
@@ -52517,7 +51376,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 }
                 const MINE_SHIPS = ["miner", "gas_collector", "ice_drill", "excavator", "probe", "spy_probe"];
-                const FIELDS_OP = "fields", MINE_OP = "mine", FIELD_TTL = 60000, MINE_RANGE_KEY = "nxsMineRange", MINE_LIMIT = 10, MINE_SECS = 600;
+                const FIELDS_OP = "fields", MINE_OP = "mine", FIELD_TTL = 60000, MINE_RANGE_KEY = "nxsMineRange", MINE_SECS = 600;
                 async function loadFieldIndex() {
                     if (S.fieldIdx && Date.now() - S.fieldIdx.at < FIELD_TTL)
                         return S.fieldIdx.systems;
@@ -52569,11 +51428,6 @@ nxtSnap | 92_gl_task_data | retired
                             out.add(+m.targetFieldId);
                     return out;
                 }
-                async function prefetchMining() { try {
-                    await loadFieldIndex();
-                    await loadMyOutposts();
-                }
-                catch (e) { } }
                 async function loadMineFields() {
                     if (!(S.missionList || []).some((m) => m.missionType === "mine" && (m.status === "mining" || m.status === "outbound")))
                         return;
@@ -52647,115 +51501,6 @@ nxtSnap | 92_gl_task_data | retired
                     m[kind] = +id;
                     lsSet(LASTSRC_KEY, m);
                 } };
-                async function openBelts(resKey) {
-                    closeModal();
-                    const R = MINE_RES.find((r) => r.key === resKey);
-                    if (!R)
-                        return;
-                    if (!S.cache) {
-                        try {
-                            await ensureMap();
-                        }
-                        catch (e) { }
-                    }
-                    const srcs = mineSources();
-                    if (!srcs.length) {
-                        toast("No Dead Space planet to mine from.", true);
-                        return;
-                    }
-                    const st = { src: lastSrc("mine", srcs).id, range: num(lsGet(MINE_RANGE_KEY, 50)) || 50, full: !!lsGet("nxsMineFull", false), systems: null, belts: [] };
-                    let outp = outpBelts(S.outpSet ? S.outpSet.set : null);
-                    const ov = document.createElement("div");
-                    ov.className = "nxs-overlay";
-                    ov.innerHTML = "<div class=\"nxs-modal\" role=\"dialog\" aria-modal=\"true\"><div class=\"nxs-mh\"><strong>" + esc(R.label) + " belts \u00B7 Dead Space</strong>"
-                        + "<button type=\"button\" class=\"nxs-x\" data-close aria-label=\"Close\">\u00D7</button></div><div class=\"nxs-mb\">"
-                        + "<div class=\"nxs-grid\"><span class=\"nxs-dim\">Send From</span><span><select class=\"nxs-sel\" data-bsrc>" + NL.pickList(srcs).map((p) => "<option value=\"" + p.id + "\"" + (p.id === st.src ? " selected" : "") + ">" + esc(p.name) + "</option>").join("") + "</select></span>"
-                        + "<span class=\"nxs-dim\">Range</span><span class=\"nxs-lc\"><input type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" class=\"nxs-in\" data-brange value=\"" + st.range + "\"> <span class=\"nxs-of\">ly</span></span>"
-                        + "<span class=\"nxs-dim\">Show</span><span><label class=\"nxs-chk\"><input type=\"checkbox\" data-bfull" + (st.full ? " checked" : "") + "> Only 100% belts <span class=\"nxs-dim\">(untouched)</span></label></span></div>"
-                        + "<table class=\"nxs-ships nxs-beltt\"><thead><tr><th>Belt</th><th>Distance</th><th>Richness</th><th>Remaining</th><th>% Remaining</th><th></th></tr></thead><tbody class=\"nxs-beltbody\"><tr><td colspan=\"6\" class=\"nxs-dim\">Loading belts\u2026</td></tr></tbody></table>"
-                        + "<p class=\"nxs-msg nxs-dim\"></p><div class=\"nxs-mf\"><button type=\"button\" class=\"nxs-btn nxs-go\" data-close>Close</button></div></div></div>";
-                    document.body.appendChild(ov);
-                    S.modal = ov;
-                    const body = ov.querySelector(".nxs-beltbody"), msg = ov.querySelector(".nxs-msg");
-                    function render() {
-                        if (!st.systems) {
-                            return;
-                        }
-                        const p = S.planets.find((x) => x.id === st.src), belts = [];
-                        const busy = new Set((S.missionList || []).filter((m) => m.missionType === "mine" && m.targetFieldId != null && m.status !== "returning").map((m) => +m.targetFieldId));
-                        if (S.mineSent)
-                            for (const fid of S.mineSent.keys())
-                                busy.add(fid);
-                        mineRefusedAdd(busy);
-                        for (const s of st.systems) {
-                            if (s.fieldType !== R.type || s.securityZone !== "dead" || !Array.isArray(s.fields))
-                                continue;
-                            const d = nearestPlanet(num(s.systemX), num(s.systemY), [p]);
-                            if (!d || d.dist > st.range)
-                                continue;
-                            for (const f of s.fields)
-                                if (num(f.remaining) > 0 && !busy.has(+f.id) && !outp.has(+f.id) && !f.hasOutpost && f.outpostId == null && !(st.full && num(f.remaining) < num(f.capacity)))
-                                    belts.push({ f, s, dist: d.dist });
-                        }
-                        belts.sort((a, b) => a.dist - b.dist || num(b.f.remaining) - num(a.f.remaining));
-                        st.belts = belts.slice(0, MINE_LIMIT);
-                        body.innerHTML = st.belts.length ? st.belts.map((b, i) => {
-                            return "<tr><td>" + esc(b.f.name) + "</td><td><span class=\"" + distCls(b.dist) + "\">" + b.dist.toFixed(1) + " ly</span></td><td>" + richPill(b.f.richness) + "</td>"
-                                + "<td>" + fmt(b.f.remaining) + "</td><td>" + (num(b.f.capacity) ? (num(b.f.remaining) / num(b.f.capacity) * 100).toFixed(2) + "%" : "\u2014") + "</td><td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-belt=\"" + i + "\">Mine</button></td></tr>";
-                        }).join("") : "<tr><td colspan=\"6\" class=\"nxs-dim\">No Dead Space " + esc(R.label) + " belts within " + st.range + " ly of " + esc((p || {}).name || "this planet") + ".</td></tr>";
-                        const more = belts.length - st.belts.length;
-                        msg.textContent = (more > 0 ? "Showing the closest " + MINE_LIMIT + " of " + belts.length + ". " : "") + "Remaining as of " + (NL.fl382 ? NL.clock(S.fieldIdx.at) : new Date(S.fieldIdx.at).toLocaleTimeString()) + ".";
-                    }
-                    ov.addEventListener("click", (e) => {
-                        if (e.target === ov || (e.target.hasAttribute && e.target.hasAttribute("data-close"))) {
-                            closeModal();
-                            return;
-                        }
-                        const b = e.target.closest && e.target.closest("[data-belt]");
-                        if (b) {
-                            const belt = st.belts[+b.getAttribute("data-belt")];
-                            if (belt)
-                                openMining(R, belt, st.src);
-                        }
-                    });
-                    ov.addEventListener("change", (e) => { if (e.target.hasAttribute("data-bsrc")) {
-                        st.src = +e.target.value;
-                        setLastSrc("mine", st.src);
-                        render();
-                    }
-                    else if (e.target.hasAttribute("data-bfull")) {
-                        st.full = e.target.checked;
-                        lsSet("nxsMineFull", st.full);
-                        render();
-                    } });
-                    let rt = null;
-                    ov.addEventListener("input", (e) => {
-                        if (!e.target.hasAttribute("data-brange"))
-                            return;
-                        const v = Math.max(1, Math.floor(num(e.target.value)));
-                        st.range = v;
-                        lsSet(MINE_RANGE_KEY, v);
-                        clearTimeout(rt);
-                        rt = setTimeout(render, 150);
-                    });
-                    if (S.fieldIdx) {
-                        st.systems = S.fieldIdx.systems;
-                        render();
-                    }
-                    U(loadMissions).then(() => { if (S.modal === ov && st.systems)
-                        render(); });
-                    const [sys, op] = await Promise.all([U(loadFieldIndex), U(loadMyOutposts)]);
-                    if (!S.modal || S.modal !== ov)
-                        return;
-                    if (op)
-                        outp = op;
-                    st.systems = sys || st.systems;
-                    if (!st.systems) {
-                        body.innerHTML = "<tr><td colspan=\"6\" class=\"nxs-r\">Could not load the belts.</td></tr>";
-                        return;
-                    }
-                    render();
-                }
                 const mineSlotFail = (err) => !!(NL.mineSlotKeep && err && (/slot/i.test(String(err.message || "") + " " + String(err.code || "") + " " + String((err.body && (err.body.error || err.body.message)) || ""))));
                 async function openMining2(R, belt, defaultSrcId, opts) {
                     closeModal();
@@ -53115,14 +51860,12 @@ nxtSnap | 92_gl_task_data | retired
                                 for (const x of st.ships)
                                     if (st.act[x.key] > 0)
                                         have[x.key] = Math.max(0, num(have[x.key]) - st.act[x.key]);
-                                if (S.root || S.mineRoot)
+                                if (S.mineRoot)
                                     paintIdle();
                             }
                             if (opts && opts.oneClick)
                                 S.mtShips = null;
-                            setTimeout(() => { U(() => Promise.all([loadMissions(), loadProbes()])).then(() => { if (S.root)
-                                paint();
-                            else if (S.mineRoot) {
+                            setTimeout(() => { U(() => Promise.all([loadMissions(), loadProbes()])).then(() => { if (S.mineRoot) {
                                 paintIdle();
                                 paintMineTab();
                             } }); }, 1200);
@@ -53132,8 +51875,6 @@ nxtSnap | 92_gl_task_data | retired
                     const r = await NL.fleet.open(o);
                     if (S.modal === ph || (ov && S.modal === ov)) {
                         S.modal = null;
-                        if (S.root)
-                            paint();
                     }
                     return r;
                 }
@@ -53142,21 +51883,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const style = document.createElement("style");
                 style.textContent = `
-    .nxs-page{max-width:1900px;margin:4px auto}
-    .nxs-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px;align-items:start}
-    .nxs-cols.nxs-solo{grid-template-columns:minmax(0,1fr)}
-    .nxs-banner{position:sticky;top:0;z-index:6}
-    .nxs-flt .nxs-scroll{max-height:none;overflow:visible}
-    .nxs-left{position:sticky;top:var(--nxs-bh,0px);max-height:calc(100vh - var(--nxs-bh,0px) - 8px);overflow-y:auto;overscroll-behavior:contain}
-    .nxs-flt .nxs-table th{top:var(--nxs-mh,46px)}
-    .nxs-left .nxs-wrap,.nxs-right .nxs-wrap{margin-bottom:14px}
-    .nxs-bl-inst{vertical-align:middle;margin-left:10px;font-size:11px;font-weight:600;color:#e4d9ff;border-color:rgba(190,160,255,.6)}
-    @media (max-width:1100px){.nxs-cols{grid-template-columns:minmax(0,1fr)}.nxs-left{position:static;max-height:none;overflow:visible}.nxs-flt .nxs-table th{top:var(--nxs-bh,0px)}}
-    .nxs-flt .nxs-info{flex:0 1 auto}      
-    .nxs-flt .nxs-skip{margin-left:auto}.nxs-flt .nxs-hbtns{margin-left:8px}
-    .nxs-flt .nxs-table{table-layout:fixed}
-    .nxs-flt .nxs-table td{overflow:hidden;text-overflow:ellipsis}
-    .nxs-flt .nxs-table th:nth-child(1){width:18%}.nxs-flt .nxs-table th:nth-child(2){width:15%}.nxs-flt .nxs-table th:nth-child(3){width:14%}.nxs-flt .nxs-table th:nth-child(4){width:8%}.nxs-flt .nxs-table th:nth-child(5){width:11%}.nxs-flt .nxs-table th:nth-child(6){width:10%}.nxs-flt .nxs-table th:nth-child(7){width:10%}.nxs-flt .nxs-table th:nth-child(8){width:14%}
     .nxs-wrap[hidden]{display:none}
     .nxs-wrap{margin:0 0 14px;background:var(--bg-card,rgba(8,16,32,.94));border:1px solid rgba(56,189,248,.22);border-radius:8px;padding:12px 16px 14px;color:var(--text-primary,#f1f6ff);font-size:13px}
     .nxs-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
@@ -53164,17 +51890,11 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-hbtns{display:inline-flex;gap:4px;white-space:nowrap;margin-left:auto}       
     .nxs-inst{font-size:11px;letter-spacing:.5px;color:#7fd4ff;border:1px solid rgba(56,189,248,.35);border-radius:4px;padding:0 6px}
     .nxs-info{color:#7890a5;font-size:11px;flex:1 1 200px}
-    .nxs-banner{margin:0 0 12px;padding:10px 16px;border:1px solid rgba(82,115,140,.45);border-radius:8px;background:var(--bg-card,rgba(8,16,32,.94));text-align:center;color:#cfe9ff;letter-spacing:.4px}
-    .nxs-bl1{font-size:14px;font-weight:700;line-height:1.2}       
-    .nxs-bl2{margin-top:4px;font-size:14px;font-weight:600}
 
     .nxs-rf{margin-left:auto}
     .nxs-ships{max-width:340px;overflow:hidden;text-overflow:ellipsis}
-    .nxs-flt .nxs-table td:last-child{text-align:right}
-    .nxs-flt .nxs-table td:first-child,.nxs-flt .nxs-table td:last-child{overflow:visible;text-overflow:clip;white-space:nowrap}
     .nxs-recall{white-space:nowrap}
     .nxs-rcs{display:inline-flex;flex-direction:column;align-items:center;gap:4px;white-space:nowrap}.nxs-rcs .nxs-btn{box-sizing:border-box;width:84px;margin:0;padding:2px 8px;font-size:11px;display:inline-flex;align-items:center;justify-content:center;text-align:center}.nxs-dsel .nxs-hrow{display:flex;align-items:center;gap:10px;margin:4px 0}.nxs-dsel .nxs-hrow>span:first-child{flex:0 0 33%}.nxs-dsnote{min-height:1.2em;margin:6px 0}
-    .nxs-flt .nxs-table td.nxs-ships{white-space:normal;overflow:visible;line-height:18px;padding-top:4px;padding-bottom:4px}
     .nxs-hidecell{text-align:center!important}
     .nxs-star{color:#e5c07b;font-weight:700;cursor:help}
     .nxs-wpill{display:inline-block;min-width:26px;padding:1px 9px;border-radius:999px;border:1px solid transparent;font-weight:700;font-size:.92em;text-align:center;line-height:1.35}
@@ -53192,8 +51912,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-capped td{opacity:.45}
     .nxs-xdig{margin:4px 0 6px;font-size:12px}.nl2-fleet-row:has(> .nl2-fleet-d [data-prt][data-off]),.nl2-fleet-row:has([data-prt][data-off]){display:none!important}.nl2-pro{margin:8px 0 10px;padding:10px 12px;border:1px solid rgba(255,255,255,.12);border-radius:6px;background:rgba(255,255,255,.03);font-size:13px}.nl2-pro-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--nl2-head);margin-bottom:8px;font-weight:600}.nl2-pro-r{display:grid;grid-template-columns:120px 1fr 110px;align-items:center;gap:10px;margin:6px 0}.nl2-pro-top{align-items:start}.nl2-pro-r2{grid-template-columns:120px 1fr;align-items:start}.nl2-pro-k{color:var(--nl2-dim)}.nl2-pro-v{text-align:right;color:var(--nl2-text)}.nl2-pro-bar{height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}.nl2-pro-bar i{display:block;height:100%}.nl2-pro-ok{background:var(--nl2-ok)}.nl2-pro-amber{background:var(--nl2-amber)}.nl2-pro-bad{background:var(--nl2-bad)}.nl2-pro-info{background:var(--nl2-info)}.nl2-pro-dw{grid-column:2 / 4}.nl2-pro-d{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:6px}.nl2-pro-dc{border:1px solid rgba(255,255,255,.10);border-radius:4px;padding:5px 6px;text-align:center;font-size:12px}.nl2-pro-dc b{display:block;color:var(--nl2-text);font-weight:600}.nl2-pro-dc.nl2-pro-sel{border-color:var(--nl2-info)}.nl2-pro-okt{color:var(--nl2-ok)}.nl2-pro-ambert{color:var(--nl2-amber)}.nl2-pro-badt{color:var(--nl2-bad)}.nl2-pro-plaint{color:var(--nl2-text)}.nl2-pro-hint{color:var(--nl2-dim);font-size:12px;margin-top:4px}.nl2-pro-esc{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--nl2-dim);border-radius:4px;background:rgba(255,255,255,.03);font-size:13px}.nl2-pro-esc-amber{border-left-color:var(--nl2-amber)}.nl2-pro-esc-amber b{color:var(--nl2-amber)}.nl2-pro-esc-bad{border-left-color:var(--nl2-bad)}.nl2-pro-esc-bad b{color:var(--nl2-bad)}.nl2-fleet-above .nl2-pro{border:0;padding:0;background:none;margin:0 0 10px}.nl2-fleet-above .nl2-pro-esc{margin:0}@media (max-width:520px){.nl2-pro-r{grid-template-columns:90px 1fr 80px}.nl2-pro-r2{grid-template-columns:90px 1fr}}.nl2-mt2-rr{display:inline-flex;align-items:center;gap:6px}.nl2-mt2-r{width:64px;text-align:right}.nl2-mt2-tpl{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.nxs-gcore{margin-left:8px}
     .nxs-xpick{display:flex;gap:6px;flex-wrap:wrap}.nxs-xpick .nxs-btn{height:26px;line-height:24px;padding:0 12px;font-size:12px}.nxs-xpick .nxs-btn.nxs-on{background:rgba(34,195,221,.4);border-color:#22c3dd;color:#fff}
-    .nxs-minebar{position:sticky;top:0;z-index:4;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#0c2033;border:1px solid #2f4d66;border-radius:8px}
-    .nxs-minebar .nxs-btn{flex:1 1 30%}
     .nxs-ruinpg{display:inline-flex;align-items:center;gap:6px;margin-right:10px}.nxs-ruinpg .nxs-btn{min-width:26px;font-size:15px;line-height:1}.nxs-ruinpgt{min-width:92px;text-align:center;white-space:nowrap}
     .nxs-mineidle{flex:1 1 100%;text-align:center;font-size:12px;color:#e6f2ff}
     .nxs-beltt td,.nxs-beltt th{white-space:nowrap}
@@ -53202,14 +51920,11 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-beltt td:nth-child(3),.nxs-beltt th:nth-child(3){text-align:center}
     .nxs-apill{display:inline-flex;align-items:center;box-sizing:border-box;height:20px;padding:1.5px 10px 0;border-radius:999px;font-weight:600;font-size:11.5px;line-height:1;white-space:nowrap;vertical-align:middle}
     .nxs-mtag{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;color:#9aa7bd;margin-left:6px;cursor:help;vertical-align:middle}
-    .nxs-flt .nxs-table td:nth-child(2),.nxs-flt .nxs-table td:nth-child(2) *{font:inherit;letter-spacing:normal;color:inherit;margin-left:0;vertical-align:baseline}      
     .nxs-eta,.nxs-est{font-style:italic}
     .nxs-btn.nxs-cont{background:#1f8a4c;border-color:#35c27a;color:#eafff2}.nxs-btn.nxs-cont:hover{background:#27a15a}
     .nxs-btn.nxs-retr{background:#a82f3a;border-color:#e06c75;color:#fff0f1}.nxs-btn.nxs-retr:hover{background:#c23a46}.nxs-btn.nxs-retr.nxs-warnbtn{background:#d11f31;border-color:#ff8c96;box-shadow:0 0 0 2px rgba(255,90,105,.35)}
     .nxs-of.nxs-r{font-weight:600}
-    .nxs-flt .nxs-table{font-size:12px}.nxs-flt .nxs-table th,.nxs-flt .nxs-table td{padding-left:5px;padding-right:5px}
     .nxs-recall{padding:2px 8px;font-size:11px}
-    .nxs-skip{margin-left:8px;font-size:11px;color:#9fb2c4;white-space:nowrap}.nxs-skip.nxs-on{color:#ffb3b9;font-weight:600}
     .nxs-sp{display:inline-flex;flex-direction:column;margin-left:3px}
     .nxs-stp{all:unset;cursor:pointer;font-size:8px;line-height:11px;height:11px;width:18px;text-align:center;color:#a9c4dc;background:#12304a;border:1px solid #52738c;user-select:none}
     .nxs-stp:first-child{border-radius:4px 4px 0 0;border-bottom:0}.nxs-stp:last-child{border-radius:0 0 4px 4px}
@@ -53219,7 +51934,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-dtxt{flex:1 1 320px;min-width:0}.nxs-dbtn{flex:0 0 auto;white-space:nowrap}
     .nxs-age{font-size:11px;margin-left:8px;white-space:nowrap}
     .nxs-xdis{margin-left:6px;padding:0 6px;line-height:16px;font-size:14px;cursor:pointer;border:1px solid rgba(255,255,255,.25);border-radius:4px;background:transparent;color:inherit}.nxs-xdis:hover{background:rgba(255,255,255,.12)}
-    .nxs-patfoot{padding:5px 8px;font-size:12px;border-top:1px solid rgba(255,255,255,.08)}
     .nxs-act .nxs-cont,.nxs-act .nxs-btn.nxs-retr{margin:1px 0}
     .nxs-bdec{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px}
     .nxs-bdec{background:rgba(245,158,11,.12);border-radius:5px;padding:2px 6px;margin-top:3px}
@@ -53239,11 +51953,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-btn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.3);color:#cfe9ff;border-radius:4px;padding:0 8px;height:18px;line-height:16px;font:inherit;font-size:11px;cursor:pointer;vertical-align:middle}
     .nxs-btn:hover:not(:disabled){background:rgba(56,189,248,.22)}
     .nxs-dim{color:#7890a5}.nxs-g{color:#5ee08a}.nxs-y{color:#e5c07b}.nxs-r{color:#e06c75}
-    
-    body.nxs-view .game-content > :not(.nxs-page){display:none!important}
-    body.nxs-view .sidebar-link.active:not([data-nxs]){background:transparent!important;box-shadow:none!important;border-color:transparent!important;color:rgb(217,230,247)!important;font-weight:500!important}
-    body.nxs-view .sidebar-link.active:not([data-nxs])::before{display:none!important}
-    body.nxs-view .sidebar-link.active:not([data-nxs]) .sidebar-link-icon{color:rgb(192,204,224)!important}
     .nxs-scroll{max-height:${VISIBLE_ROWS * ROW_H + 30}px;overflow-y:auto;overflow-x:auto}
     .nxs-table th{position:sticky;top:0;z-index:2;background:#0c1830}
     .nxs-table td{height:${ROW_H}px;box-sizing:border-box}
@@ -53293,11 +52002,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-toast-err{border-color:rgba(224,108,117,.6);color:#e06c75}
   `;
                 document.head.appendChild(style);
-                NL.onNav(tick);
-                let tickQ = 0;
-                NL.watch(HOST_SEL, () => { if (!tickQ)
-                    tickQ = setTimeout(() => { tickQ = 0; tick(); }, 100); });
-                tick();
             })();
         }
     }
@@ -53763,75 +52467,6 @@ nxtSnap | 92_gl_task_data | retired
                 pveApi
             };
         }
-    }
-    {
-        if (!NL.pveRetired)
-            NL.feature({
-                id: "gl-pve-fold",
-                set: "Global",
-                name: "PVE sections collapse",
-                desc: "GL-156: every PVE dashboard section collapses from its heading (count shown, remembered), with Expand all / Collapse all.",
-                init() {
-                    const st = NL.store("pve-fold.");
-                    NL.css("gl-pve-fold", `
-      .nxs-page .nxs-wrap[data-nl2-pf="folded"] > :not(.nxs-head){display:none!important}
-      .nxs-page .nxs-wrap[data-nl2-pf="folded"] > .nxs-head{margin-bottom:0}
-      .nxs-page .nxs-wrap > .nxs-head[data-nl2-pf-head]{cursor:pointer;user-select:none}
-      .nl2-pf-arr{display:inline-block;width:14px;color:#9fc3ff;font-size:14px;margin-right:-6px}
-      .nl2-pf-n{color:#9fc3ff;font-weight:600;font-size:15px;margin-left:-6px;white-space:nowrap}
-      .nl2-pf-all{display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px}
-      .nl2-pf-all button{height:26px;padding:0 10px;border-radius:4px;border:1px solid rgb(35,60,81);background:rgba(12,24,44,.96);color:#d8e9f4;
-        cursor:pointer;font:600 13px Rajdhani,"Exo 2",sans-serif}
-      .nl2-pf-all button:hover{border-color:rgba(56,189,248,.6)}
-    `);
-                    const keyOf = (sec) => [...sec.classList].find((c) => /^nxs-/.test(c) && c !== "nxs-wrap") || "x";
-                    const set = (sec, folded) => {
-                        sec.setAttribute("data-nl2-pf", folded ? "folded" : "open");
-                        const a = sec.querySelector(":scope > .nxs-head > .nl2-pf-arr"), t = folded ? "\u25B8" : "\u25BE";
-                        if (a && a.textContent !== t)
-                            a.textContent = t;
-                        const h = sec.querySelector(":scope > .nxs-head");
-                        if (h)
-                            h.setAttribute("aria-expanded", String(!folded));
-                    };
-                    const toggle = (sec, folded) => { set(sec, folded); st.set(keyOf(sec), folded); };
-                    const count = (sec) => {
-                        if (sec.classList.contains("nxs-flt")) {
-                            const g = NL.slots && NL.slots.get ? NL.slots.get() : null;
-                            return g ? g.used + " / " + (g.max != null ? g.max : "?") : "";
-                        }
-                        const rows = [...sec.querySelectorAll("tbody tr")].filter((tr) => !tr.hidden && !(tr.children.length === 1 && tr.children[0].hasAttribute("colspan")));
-                        return String(rows.length);
-                    };
-                    NL.watch(".nxs-page .nxs-wrap > .nxs-head", (head) => {
-                        const sec = head.parentElement, strong = head.querySelector(":scope > strong");
-                        if (!strong)
-                            return;
-                        if (!head.hasAttribute("data-nl2-pf-head")) {
-                            head.setAttribute("data-nl2-pf-head", "");
-                            head.insertBefore(NL.h("span", { class: "nl2-pf-arr", "aria-hidden": "true" }), strong);
-                            strong.after(NL.h("span", { class: "nl2-pf-n" }));
-                            head.addEventListener("click", (e) => {
-                                if (e.target.closest("button, input, select, label, a, .nxs-hbtns, .nxs-btn"))
-                                    return;
-                                toggle(sec, sec.getAttribute("data-nl2-pf") !== "folded");
-                            });
-                            set(sec, !!st.get(keyOf(sec), false));
-                        }
-                        const n = head.querySelector(":scope > .nl2-pf-n"), c = count(sec), t = c ? "(" + c + ")" : "";
-                        if (n && n.textContent !== t)
-                            n.textContent = t;
-                    });
-                    NL.watch(".nxs-page > .nxs-cols", (cols) => {
-                        if (cols.previousElementSibling && cols.previousElementSibling.classList.contains("nl2-pf-all"))
-                            return;
-                        const all = (folded) => () => { for (const s of cols.querySelectorAll(".nxs-wrap"))
-                            if (s.querySelector(":scope > .nxs-head[data-nl2-pf-head]"))
-                                toggle(s, folded); };
-                        cols.before(NL.h("div", { class: "nl2-pf-all" }, NL.h("button", { type: "button", onclick: all(false) }, "Expand all"), NL.h("button", { type: "button", onclick: all(true) }, "Collapse all")));
-                    });
-                },
-            });
     }
     {
         (NL._tdParts = NL._tdParts || {}).moons = function (T) {
@@ -57797,21 +56432,35 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                     return; secUpAt = Date.now(); toggleSec(d); });
                 let vRaf = 0;
                 const vHt = (b, r) => (b.hts && b.hts.get(String(r.key))) || b.hAvg || 40;
-                const vSum = (b, rows, a, z) => { let y = 0; for (let k = a; k < z; k++)
-                    y += vHt(b, rows[k]); return y; };
+                const vPre = (b, rows) => {
+                    const c = b.vpc;
+                    if (c && c.rows === rows && c.ver === (b.hver || 0))
+                        return c.pre;
+                    const pre = new Float64Array(rows.length + 1);
+                    for (let k = 0; k < rows.length; k++)
+                        pre[k + 1] = pre[k] + vHt(b, rows[k]);
+                    b.vpc = { rows, ver: b.hver || 0, pre };
+                    return pre;
+                };
+                const vSum = (b, rows, a, z) => { const pre = vPre(b, rows); return pre[z] - pre[a]; };
+                const vFirst = (pre, n, ok) => { let lo = 0, hi = n; while (lo < hi) {
+                    const m = (lo + hi) >> 1;
+                    if (ok(m))
+                        hi = m;
+                    else
+                        lo = m + 1;
+                } return lo; };
                 const vWin = (b, rows) => {
                     const n = rows.length, top = b.tb.isConnected ? b.tb.getBoundingClientRect().top + (b.head && !b.inHead ? b.head.offsetHeight : 0) + (b.bar && !b.bar.hidden ? b.bar.offsetHeight : 0) : 0, vh = window.innerHeight || 900;
-                    let y = 0, i = 0;
-                    while (i < n && y + vHt(b, rows[i]) <= -top) {
-                        y += vHt(b, rows[i]);
-                        i++;
-                    }
-                    let j = i;
-                    while (j < n && y < vh - top) {
-                        y += vHt(b, rows[j]);
-                        j++;
-                    }
+                    const pre = vPre(b, rows), i = vFirst(pre, n, (k) => pre[k + 1] > -top), j = Math.max(i, vFirst(pre, n, (k) => pre[k] >= vh - top));
                     return [Math.max(0, i - VBUF), Math.min(n, j + VBUF)];
+                };
+                const vWinOf = (b, rows) => { const w = b.vnext && b.vnext.rows === rows ? b.vnext.w : vWin(b, rows); b.vnext = null; return w; };
+                const vMoved = (b) => {
+                    const w = vWin(b, b.vrows), moved = Math.abs(w[0] - b.vwin[0]) > VBUF / 2 || Math.abs(w[1] - b.vwin[1]) > VBUF / 2;
+                    if (moved)
+                        b.vnext = { rows: b.vrows, w };
+                    return moved;
                 };
                 const vScroll = () => {
                     if (vRaf || !wrap.isConnected)
@@ -57821,10 +56470,9 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                         if (held || !last)
                             return;
                         for (const b of bodies.values()) {
-                            if (!b.vrows || !b.vopen)
+                            if (!b.vrows || !b.vopen || !b.vwin)
                                 continue;
-                            const [i0, i1] = vWin(b, b.vrows);
-                            if (Math.abs(i0 - +b.vwin.split(":")[0]) > VBUF / 2 || Math.abs(i1 - +b.vwin.split(":")[1]) > VBUF / 2)
+                            if (vMoved(b))
                                 return render0(last, lastOpts);
                         }
                     });
@@ -57975,8 +56623,8 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                         b.vopen = open;
                         let i0 = 0, i1 = !open && rows.length > VMAX ? 0 : rows.length;
                         if (virt) {
-                            [i0, i1] = vWin(b, rows);
-                            b.vwin = i0 + ":" + i1;
+                            [i0, i1] = vWinOf(b, rows);
+                            b.vwin = [i0, i1];
                             if (!b.vtop) {
                                 b.vtop = H("tr", { class: "nl2-t-vsp" }, H("td", { colspan: String(nCells) }));
                                 b.vbot = H("tr", { class: "nl2-t-vsp" }, H("td", { colspan: String(nCells) }));
@@ -58052,6 +56700,8 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                                 for (let ri = i0; ri < i1; ri++) {
                                     const k = String(rows[ri].key), tr = b.rows.get(k), h = tr ? tr.getBoundingClientRect().height : 0;
                                     if (h > 0) {
+                                        if (b.hts.get(k) !== h)
+                                            b.hver = (b.hver || 0) + 1;
                                         b.hts.set(k, h);
                                         got++;
                                     }
@@ -58066,7 +56716,11 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                                     let t = 0;
                                     for (const v of b.hts.values())
                                         t += v;
-                                    b.hAvg = t / b.hts.size;
+                                    const avg = t / b.hts.size;
+                                    if (avg !== b.hAvg) {
+                                        b.hAvg = avg;
+                                        b.hver = (b.hver || 0) + 1;
+                                    }
                                     const h1 = vSum(b, rows, i1, rows.length) + "px";
                                     if (b.vbot.style.height !== h1)
                                         b.vbot.style.height = h1;

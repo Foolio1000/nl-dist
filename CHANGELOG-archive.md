@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.238 · Dec 13, 2026
+
+**🚀 Fleet**
+- Genesis Reports now colours each "RSS lost / dmg" value: gold from 2.5% and red from 5%, so heavy losses stand out (FL-771)
+
 ## v0.5.237 · Dec 13, 2026
 
 **🚀 Fleet**
