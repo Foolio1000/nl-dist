@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.235 · Dec 13, 2026
+
+**🚀 Fleet**
+- Genesis Active rows now move on when their time comes, for example from En route to Your decision, or an expired Core signal leaving Active, without waiting for new game data (FL-707)
+- Genesis "RSS lost" and the counter pill fill in as soon as ship costs load, instead of showing "—" for the whole visit (FL-708)
+- The Salvage Patrol readout no longer stays dimmed when you make the same fleet change twice (FL-709)
+- A Mine launch only hides an asteroid belt when the game says the field is gone, not on any other error (FL-713)
+- Tidier code notes in the Genesis tab (FL-714)
+
 ## v0.5.234 · Dec 13, 2026
 
 **🔬 Research**

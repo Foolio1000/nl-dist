@@ -2,6 +2,35 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.255 · Dec 18, 2026
+
+**🔬 Research**
+- An artifact on its way shows "Delivering" with the time left, and the hover gives where it's going and when it arrives, instead of "Inactive" (RE-087)
+
+**🚀 Fleet**
+- The Deliver dialog opens with the chosen ship at the top and the rest folded below (FL-799)
+- Genesis Core results name every reason the game gives for how a run ended (FL-581)
+- Fleet > Active Refresh uses the shared game store (FL-733)
+- Wormholes and mining times read PVE's saved data through one shared path (FL-798)
+- Old report-reading paths and stale time comments were removed (FL-797, FL-732)
+- Market page checks were added to the live contract probe (FL-738)
+
+**🛡️ Stations and Shipyard**
+- Station Defense's old table path was removed, and its notes were brought up to date (GL-532, GL-530, GL-606)
+- Gather Fleets uses the shared speed list (SH-053)
+
+**🎖️ Command Center**
+- The Command Core badge re-reads after your latest perk or leader change, so a spent perk no longer lingers (GL-618)
+- The old crew layouts and their switches were removed (GL-573)
+- Crew marks tell our own reads apart by the reply itself, not a one-second window (GL-575)
+
+**🌐 Global**
+- Map positions start the shared map read when there is no saved copy yet (GL-443)
+- The last data on/off switches were retired (GL-568)
+- Three Genesis quiet switches became one, with the same behaviour (GL-450)
+- One shared text-escape helper replaces eleven copies (GL-560)
+- Build checks: more badge count tests (GL-528, GL-548), and landing now refuses a patch that would drop another test (GL-621)
+
 ## v0.5.254 · Dec 18, 2026
 
 **🏗️ Buildings**
@@ -218,12 +247,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🏛️ Command Center**
 - Empire is now called Command Center throughout the script: its settings section, option names and descriptions. Your settings section stays open or closed as before (EM-064)
-
-## v0.5.235 · Dec 13, 2026
-
-**🚀 Fleet**
-- Genesis Active rows now move on when their time comes, for example from En route to Your decision, or an expired Core signal leaving Active, without waiting for new game data (FL-707)
-- Genesis "RSS lost" and the counter pill fill in as soon as ship costs load, instead of showing "—" for the whole visit (FL-708)
-- The Salvage Patrol readout no longer stays dimmed when you make the same fleet change twice (FL-709)
-- A Mine launch only hides an asteroid belt when the game says the field is gone, not on any other error (FL-713)
-- Tidier code notes in the Genesis tab (FL-714)
