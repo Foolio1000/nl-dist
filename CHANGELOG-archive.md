@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.236 · Dec 13, 2026
+
+**🏛️ Command Center**
+- Empire is now called Command Center throughout the script: its settings section, option names and descriptions. Your settings section stays open or closed as before (EM-064)
+
 ## v0.5.235 · Dec 13, 2026
 
 **🚀 Fleet**
