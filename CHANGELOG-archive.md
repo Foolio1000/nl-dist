@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.234 · Dec 13, 2026
+
+**🔬 Research**
+- Artifact row details on Research > Artifacts are cleaner. The flavor text is gone, and Cost (in full numbers) and Transcend each get their own line, with any part you're short of in gold. The buttons now run Activate, Transfer, Discard, then Transcend: Transfer is blue, Transcend is purple, and a button the game disables is greyed out with the game's reason on hover (RE-074)
+
 ## v0.5.233 · Dec 12, 2026
 
 **🚀 Fleet**

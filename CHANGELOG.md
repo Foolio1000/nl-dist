@@ -2,6 +2,33 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.254 · Dec 18, 2026
+
+**🏗️ Buildings**
+- Where each one-per-empire building is built is now remembered per server, so it goes to the right section no matter which planets were read this session (BU-087)
+- Diplomatic Embassy counts as one per empire and shows "Already built on <planet>" (BU-086)
+- The cheapest-energy pick now happens with the table layout, which removes a second pass (BU-082)
+- Unused rate code was removed from Buildings, Research, Wormholes and Moons (BU-080)
+
+**🔬 Research**
+- The Ask for help bar does less work on every repaint (RE-079)
+- A stray dot was removed from the Ask for help setting's description (RE-080)
+- The Deliver column works out each row's copies once instead of several times (RE-082)
+
+**🚀 Fleet**
+- Report lists and Debris read game data through the shared data layer (FL-744, FL-745)
+- Recall and phalanx show the leader's short name (FL-783)
+- Unused Stations tab code was removed (FL-789)
+- Fleet Slots recognises the leader's vessel the way the game reports it now (GL-517)
+
+**🌐 Global**
+- Nearest-planet picks in Supply, Transfer, the fleet dialog and task data work again with the single saved map (GL-620)
+- The old map and ranks switches and six unused saved keys are gone (GL-610)
+- A Defend or Reinforce send the game refuses now says clearly that nothing launched (GL-531)
+- Badge actions are no longer counted twice (GL-377)
+- One shared time limit for game calls (GL-346)
+- Build checks: badge entries (GL-547), feature storage rules (GL-566) and a Data model sign-off check on every patch (GL-567)
+
 ## v0.5.253 · Dec 18, 2026
 
 **🚀 Fleet**
@@ -200,8 +227,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - The Salvage Patrol readout no longer stays dimmed when you make the same fleet change twice (FL-709)
 - A Mine launch only hides an asteroid belt when the game says the field is gone, not on any other error (FL-713)
 - Tidier code notes in the Genesis tab (FL-714)
-
-## v0.5.234 · Dec 13, 2026
-
-**🔬 Research**
-- Artifact row details on Research > Artifacts are cleaner. The flavor text is gone, and Cost (in full numbers) and Transcend each get their own line, with any part you're short of in gold. The buttons now run Activate, Transfer, Discard, then Transcend: Transfer is blue, Transcend is purple, and a button the game disables is greyed out with the game's reason on hover (RE-074)

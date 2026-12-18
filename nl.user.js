@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.253
+// @version      0.5.254
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.253", features: [] };
+    const NL = window.__nl2 = { version: "0.5.254", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -456,12 +456,12 @@ nl2.gl-dst.done | 17_gl_dst | own
 nl2.gl-rank7d.* | 19_gl_rank7d | own
 nl2.gl-leader.keep | 19_gl_leader | own
 nl2.gl-crew-one.keep | 19_gl_crew | own
-nl2.gl-defense2.map | 18_gl_defense2 | copy | clear cap=350000
-nl2.gl-offense2.map | 18_gl_offense2 | copy | clear cap=350000
+nl2.gl-defense2.map | 18_gl_defense2 | retired
+nl2.gl-offense2.map | 18_gl_offense2 | retired
 nl2:moondock | 10_global | own
 nl2.zone.planet | 06_transport | copy | clear
 nl2.zones.* | 63_fl_spy_launch | own
-nl2.zones.map | 63_fl_spy_launch | copy | clear cap=500000
+nl2.zones.map | 63_fl_spy_launch | retired
 nl2.map | 07_map | copy | clear cap=600000
 nl2.ga-table.* | 63_fl_spy_launch | own
 nl2.ga-table.sysinfo2 | 63_fl_spy_launch | copy | clear cap=1500000
@@ -470,9 +470,9 @@ nl2.ga-enemies.* | 88_ga_enemies | own
 nl2.colonies.* | 69_fl_targets | own
 nl2.colonies.ci | 69_fl_targets | copy | clear cap=1000000
 nl2.fl-targets.* | 69_fl_targets | own
-nl2.fl-targets.ranks | 69_fl_targets | copy | clear
+nl2.fl-targets.ranks | 69_fl_targets | retired
 nl2.fl-targets.ci | 69_fl_targets | retired
-nl2.fl-spy-launch.ranks | 63_fl_spy_launch | copy | clear
+nl2.fl-spy-launch.ranks | 63_fl_spy_launch | retired
 nl2.ranks | 07_ranks | copy | clear cap=200000
 nl2.fl-spy-launch.ci | 63_fl_spy_launch | retired
 nl2.fl-reports.bfleet | 61_fl_reports | copy | clear
@@ -487,6 +487,7 @@ nl2-fleet-src:* | 05_fleet | own
 nl2.bu-roi.* | 30_buildings | own
 nl2.bu-storage.* | 30_buildings | own
 nl2.bu-storage.snap | 30_buildings | copy
+nl2.bu.onePer.* | 34_bu_table | copy | clear cap=1000
 nl2.re-compare.* | 40_research | own
 nl2.sh-gather.* | 52_sh_gather | own
 nl2.sh-facility.* | 54_sh_facility | own
@@ -526,7 +527,7 @@ nl2.mtSort | 90_pve | own
 nl2.ru.one | 90_pve | own
 nl2.ruSort | 90_pve | own
 nl2.svSort | 90_pve | own
-nxsMapCache | 90_pve | copy | cap=300000
+nxsMapCache | 90_pve | retired
 nxsMissionsLast | 90_pve | copy
 nxsPlanetsLast | 90_pve | copy
 nxsReportsLast | 90_pve | copy
@@ -3382,6 +3383,24 @@ nxtSnap | 92_gl_task_data | retired
             return Object.assign(new Error(msg), { status, code: b && b.code != null ? b.code : undefined, body: b || null });
         };
         const plainLogged = new Set(), plainRefused = new Set();
+        const guard = (o) => {
+            let ac = null, to = 0, timedOut = false, signal = o.signal;
+            if (o.timeout) {
+                ac = new AbortController();
+                to = setTimeout(() => { timedOut = true; ac.abort(); }, o.timeout);
+                signal = ac.signal;
+                if (o.signal) {
+                    if (o.signal.aborted)
+                        ac.abort();
+                    else
+                        o.signal.addEventListener("abort", () => ac.abort(), { once: true });
+                }
+            }
+            return { signal, end: () => { if (to)
+                    clearTimeout(to); to = 0; }, why: () => (o.signal && o.signal.aborted && !timedOut ? "abort" : timedOut ? "timeout" : "error") };
+        };
+        const timeoutErr = (o) => Object.assign(new Error("timeout after " + o.timeout + " ms"), { timeout: true });
+        NL._netGuard = guard;
         const plainCall = async (route, sp, method, payload, o, pause, what) => {
             const pr = typeof route === "string" ? route : sp.plain;
             if (!pr)
@@ -3412,18 +3431,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 return Object.assign(new Error(msg), status ? { status } : {});
             };
-            let ac = null, to = 0, signal = o.signal, timedOut = false;
-            if (o.timeout) {
-                ac = new AbortController();
-                to = setTimeout(() => { timedOut = true; ac.abort(); }, o.timeout);
-                signal = ac.signal;
-                if (o.signal) {
-                    if (o.signal.aborted)
-                        ac.abort();
-                    else
-                        o.signal.addEventListener("abort", () => ac.abort(), { once: true });
-                }
-            }
+            const g = guard(o), signal = g.signal;
             const t0 = Date.now();
             let r;
             try {
@@ -3434,15 +3442,15 @@ nxtSnap | 92_gl_task_data | retired
             catch (e) {
                 if (o.log)
                     o.log(what, Date.now() - t0, "timeout");
-                if (o.signal && o.signal.aborted && !timedOut)
+                const why = g.why();
+                if (why === "abort")
                     throw e;
-                if (timedOut)
-                    throw fail("timeout after " + o.timeout + " ms");
+                if (why === "timeout")
+                    throw Object.assign(fail(timeoutErr(o).message), { timeout: true });
                 throw fail(e && e.message ? e.message : "network error");
             }
             finally {
-                if (to)
-                    clearTimeout(to);
+                g.end();
             }
             if (o.log)
                 o.log(what, Date.now() - t0, r.status);
@@ -3482,18 +3490,7 @@ nxtSnap | 92_gl_task_data | retired
                 if (!op)
                     throw new Error("bad op index");
                 const base = "/api/transport/r/" + c.id + "/" + op, enc = c.codec.encode(payload);
-                let ac = null, to = 0, signal = o.signal;
-                if (o.timeout) {
-                    ac = new AbortController();
-                    to = setTimeout(() => ac.abort(), o.timeout);
-                    signal = ac.signal;
-                    if (o.signal) {
-                        if (o.signal.aborted)
-                            ac.abort();
-                        else
-                            o.signal.addEventListener("abort", () => ac.abort(), { once: true });
-                    }
-                }
+                const g = guard(o), signal = g.signal;
                 const t0 = Date.now();
                 let r;
                 try {
@@ -3504,11 +3501,10 @@ nxtSnap | 92_gl_task_data | retired
                 catch (e) {
                     if (o.log)
                         o.log(what, Date.now() - t0, "timeout");
-                    throw e;
+                    throw g.why() === "timeout" ? timeoutErr(o) : e;
                 }
                 finally {
-                    if (to)
-                        clearTimeout(to);
+                    g.end();
                 }
                 if (o.log)
                     o.log(what, Date.now() - t0, r.status);
@@ -3945,12 +3941,10 @@ nxtSnap | 92_gl_task_data | retired
             return memo[k];
         };
     })();
-    NL.oneMap = true;
     NL.map = (function () {
         const KEY = "nl2.map", FRESH = 24 * 3600000, RETRY = 10 * 60000;
         const OLD = ["nl2.zones.map", "nl2.gl-defense2.map", "nl2.gl-offense2.map", "nxsMapCache"];
         const Z = { dead: "d", open: "o", sentinel: "s", rift: "r" }, ZB = { d: "dead", o: "open", s: "sentinel", r: "rift" };
-        const on = () => NL.oneMap !== false;
         let cur, view = null, ids = null, names = null, flying = null, failed = 0, asked = 0;
         const fin = (v) => (v != null && Number.isFinite(+v) ? +v : null);
         const slim = (d) => {
@@ -4032,8 +4026,6 @@ nxtSnap | 92_gl_task_data | retired
         }
         catch (e) { } };
         const held = () => {
-            if (!on())
-                return null;
             const c = load();
             if (!c)
                 return null;
@@ -4090,7 +4082,7 @@ nxtSnap | 92_gl_task_data | retired
             }
         })());
         const need = (o) => {
-            if (!on() || !NL.transportCall)
+            if (!NL.transportCall)
                 return Promise.resolve(null);
             const c = load(), maxAge = o && o.maxAge != null ? o.maxAge : FRESH;
             if (c && Date.now() - c.at < maxAge)
@@ -4099,16 +4091,8 @@ nxtSnap | 92_gl_task_data | retired
                 return Promise.resolve(out(false));
             return read();
         };
-        if (on()) {
-            if (load())
-                sweep();
-            else
-                setTimeout(() => { let old = false; try {
-                    old = OLD.some((k) => localStorage.getItem(k) != null);
-                }
-                catch (e) { } if (old && on() && !load())
-                    need(); }, 5000);
-        }
+        load();
+        sweep();
         if (Array.isArray(NL.storeEvictable) && !NL.storeEvictable.includes(KEY))
             NL.storeEvictable.push(KEY);
         return {
@@ -4116,10 +4100,10 @@ nxtSnap | 92_gl_task_data | retired
             held,
             byId: (id) => (id != null && index() ? ids.get(String(id)) || null : null),
             byName: (n) => (n && index() ? names.get(String(n)) || null : null),
-            at: () => { const c = on() ? load() : null; return c ? c.at : 0; },
+            xy: (id) => { const s = id != null && index() ? ids.get(String(id)) : null; return s && Number.isFinite(s.x) && Number.isFinite(s.y) ? { x: s.x, y: s.y } : null; },
+            at: () => { const c = load(); return c ? c.at : 0; },
             _asked: () => asked,
-            _reset: () => { cur = undefined; view = ids = names = null; flying = null; failed = 0; if (on() && load())
-                sweep(); },
+            _reset: () => { cur = undefined; view = ids = names = null; flying = null; failed = 0; load(); sweep(); },
         };
     })();
     NL.phalanx = (() => {
@@ -4195,10 +4179,8 @@ nxtSnap | 92_gl_task_data | retired
         }
         return { targets, search, scan, share, fleets, time, list };
     })();
-    NL.oneRanks = true;
     NL.ranks = (function () {
         const KEY = "nl2.ranks", OLD = ["nl2.fl-targets.ranks", "nl2.fl-spy-launch.ranks"], HOUR = 3600000, MAXP = 20;
-        const on = () => NL.oneRanks !== false;
         let cur, ver = 0, cache = null, saveT = 0, lastRead = 0;
         const subs = [], fly = new Map();
         const nn = (v) => (v === undefined ? null : v);
@@ -4211,14 +4193,10 @@ nxtSnap | 92_gl_task_data | retired
         catch (e) { } };
         const save = () => { saveT = 0; if (cur)
             NL.storeSet(KEY, JSON.stringify(cur)); };
-        const changed = (now) => {
+        const changed = () => {
             ver++;
             cache = null;
-            if (now) {
-                clearTimeout(saveT);
-                save();
-            }
-            else if (!saveT)
+            if (!saveT)
                 saveT = setTimeout(save, 3000);
             for (const fn of subs) {
                 try {
@@ -4232,11 +4210,11 @@ nxtSnap | 92_gl_task_data | retired
         const load = () => {
             if (cur !== undefined)
                 return cur;
-            cur = { total: null, slots: {} };
+            cur = { slots: {} };
             try {
                 const v = JSON.parse(localStorage.getItem(KEY) || "null");
                 if (v && v.slots && typeof v.slots === "object")
-                    cur = { total: v.total == null ? null : v.total, slots: v.slots };
+                    cur = { slots: v.slots };
                 else {
                     const o = JSON.parse(localStorage.getItem(OLD[0]) || "null");
                     if (o && Array.isArray(o.list) && o.list.length) {
@@ -4266,7 +4244,7 @@ nxtSnap | 92_gl_task_data | retired
             return (cache = { list, rank: new Map(list.map((e) => [String(e.userId), Number(e.rank) || 0])) });
         };
         const take = (path, d) => {
-            if (!on() || !d || !Array.isArray(d.leaderboard))
+            if (!d || !Array.isArray(d.leaderboard))
                 return;
             const q = String(path).split("?")[1] || "", arg = (k) => (q.match(new RegExp("(?:^|&)" + k + "=([^&]*)")) || [])[1];
             if (arg("category") !== "overall" || arg("limit") !== "100")
@@ -4276,13 +4254,11 @@ nxtSnap | 92_gl_task_data | retired
                 return;
             const c = load(), more = !!(d.pagination && d.pagination.hasMore) && d.leaderboard.length > 0;
             c.slots[off] = { at: Date.now(), more, r: d.leaderboard.filter((e) => e && e.userId != null).map(row) };
-            if (d.pagination && d.pagination.total != null)
-                c.total = Number(d.pagination.total);
             if (!more)
                 for (const k of Object.keys(c.slots))
                     if (Number(k) > off)
                         delete c.slots[k];
-            changed(false);
+            changed();
         };
         const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
         const page = (off, gap, ctx) => {
@@ -4313,11 +4289,10 @@ nxtSnap | 92_gl_task_data | retired
             fly.set(off, p);
             return p;
         };
-        const at = () => { if (!on())
-            return 0; const o = offs(); return o.length ? Math.min(...o.map((k) => cur.slots[k].at || 0)) : 0; };
+        const at = () => { const o = offs(); return o.length ? Math.min(...o.map((k) => cur.slots[k].at || 0)) : 0; };
         const need = async (o) => {
             o = o || {};
-            if (!on() || !NL.data || !NL.data.need)
+            if (!NL.data || !NL.data.need)
                 return null;
             const maxAge = o.maxAge != null ? o.maxAge : HOUR, gap = o.gap != null ? o.gap : 5000, maxPages = o.maxPages || MAXP;
             let complete = false, reads = 0;
@@ -4353,11 +4328,8 @@ nxtSnap | 92_gl_task_data | retired
             }
             return { list: build().list, complete, at: at() };
         };
-        if (on()) {
-            load();
-            if (offs().length)
-                sweep();
-        }
+        load();
+        sweep();
         if (Array.isArray(NL.storeEvictable) && !NL.storeEvictable.includes(KEY))
             NL.storeEvictable.push(KEY);
         if (typeof NL.onData === "function")
@@ -4365,17 +4337,13 @@ nxtSnap | 92_gl_task_data | retired
         return {
             need,
             at,
-            list: () => (on() ? build().list : []),
-            rankOf: (id) => (on() && id != null ? build().rank.get(String(id)) || 0 : 0),
+            list: () => build().list,
+            rankOf: (id) => (id != null ? build().rank.get(String(id)) || 0 : 0),
             ver: () => ver,
             on: (fn) => { if (typeof fn === "function")
                 subs.push(fn); },
             _flush: () => { clearTimeout(saveT); save(); },
-            _reset: () => { clearTimeout(saveT); saveT = 0; cur = undefined; cache = null; fly.clear(); lastRead = 0; if (on()) {
-                load();
-                if (offs().length)
-                    sweep();
-            } },
+            _reset: () => { clearTimeout(saveT); saveT = 0; cur = undefined; cache = null; fly.clear(); lastRead = 0; load(); sweep(); },
         };
     })();
     NL.fleetTabScope = true;
@@ -7053,7 +7021,7 @@ nxtSnap | 92_gl_task_data | retired
         }
         const SLOT_LD = /^\/api\/leadership(\?|$)/;
         let slLd = null, slLdAt = 0, slLdOver = null, slLdTimer = 0, slLdAsked = null;
-        const slHasLeader = (m) => !!m && m.leader != null && m.leader !== false && m.leader !== 0 && m.leader !== "";
+        const slHasLeader = (m) => !!m && !!(m.leadershipVessel || (m.leader != null && m.leader !== false && m.leader !== 0 && m.leader !== ""));
         function slLdSnap(d, at) {
             if (!d || typeof d !== "object" || !("vessel" in d || "enabled" in d))
                 return;
@@ -7100,7 +7068,7 @@ nxtSnap | 92_gl_task_data | retired
             const v = slLd.vessel;
             if (!v || typeof v !== "object")
                 return slLd;
-            const nv = slLdOver ? { ...v, status: "deployed", assignedMissionId: slLdOver.missionId } : { ...v };
+            const nv = slLdOver ? { ...v, status: "attached", assignedMissionId: slLdOver.missionId } : { ...v };
             let until = 0;
             const now = Date.now();
             for (const k of Object.keys(v))
@@ -7859,13 +7827,7 @@ nxtSnap | 92_gl_task_data | retired
                 supPlanets = l.map((p) => ({ id: Number(p.id), name: cleanName(p.name || ""), systemId: p.systemId }));
         }
         function supXY(systemId) {
-            try {
-                const c = JSON.parse(localStorage.getItem("nxsMapCache") || "null"), o = c && c.origins && c.origins[systemId];
-                return o && Number.isFinite(+o.x) && Number.isFinite(+o.y) ? { x: +o.x, y: +o.y } : null;
-            }
-            catch (e) {
-                return null;
-            }
+            return NL.map ? NL.map.xy(systemId) : null;
         }
         function supPlanetOf(name) {
             const n = cleanName(name), m = G.moons.find((x) => x.name === n), pn = m && m.planet ? m.planet : n;
@@ -9280,14 +9242,15 @@ nxtSnap | 92_gl_task_data | retired
         (function () {
             const subs = [], recent = new Map();
             let hooked = false;
+            const tid = (d) => (d.target && d.target.id != null ? String(d.target.id) : null);
             const fire = (s, d) => {
-                const k = s.id + "|" + (d.mission || "") + "|" + (d.target && d.target.id != null ? d.target.id : "");
-                const now = Date.now(), last = recent.get(k);
-                if (last && now - last.t < 1500 && last.from !== d.from) {
+                const k = s.id + "|" + (d.mission || "");
+                const now = Date.now(), last = recent.get(k), t = tid(d);
+                if (last && now - last.t < 1500 && last.from !== d.from && (last.tid == null || t == null || last.tid === t)) {
                     recent.delete(k);
                     return;
                 }
-                recent.set(k, { t: now, from: d.from });
+                recent.set(k, { t: now, from: d.from, tid: t });
                 try {
                     s.fn(d);
                 }
@@ -11167,7 +11130,7 @@ nxtSnap | 92_gl_task_data | retired
             const n0 = (v) => (Number.isFinite(+v) ? +v : 0);
             const fmt = (n) => NL.fmt(n);
             const BATTLE_MS = 45 * 60000, IDLE_MS = 45 * 60000, KEEP_MS = 20 * 3600000, RES_KEEP_MS = 12 * 3600000, STALE_MS = 10 * 60000, LIVE_MS = 15000;
-            const OV_FRESH = 60000, EST_FRESH = 10 * 60000, MAP_FRESH = 24 * 3600000;
+            const OV_FRESH = 60000, EST_FRESH = 10 * 60000;
             const keyOf = (sh) => String((sh && (sh.name || sh.key || sh.type)) || "").toLowerCase().replace(/_/g, " ").trim();
             const spsOf = (sh) => (NL.scoutModel ? NL.scoutModel.of(sh) : 0);
             const ownVal = (sh) => (keyOf(sh) === "scout" ? 1 : spsOf(sh));
@@ -11198,9 +11161,6 @@ nxtSnap | 92_gl_task_data | retired
             let ov = null, ovAt = 0, alarms = [], missions = null, planets = [], status = "", reading = false;
             let open = false, tick = 0, live = 0;
             const est = S.get("est2", {}) || {};
-            const oneMap = () => NL.oneMap !== false && !!NL.map;
-            const shared = () => oneMap() && NL.map.at() > 0;
-            let map = S.get("map", null);
             const busyEst = new Set();
             const kept = S.get("kept", {}) || {};
             const gone = S.get("gone", {}) || {};
@@ -11608,12 +11568,8 @@ nxtSnap | 92_gl_task_data | retired
             const myName = () => { const r = NL.cache.latest(/^\/api\/rankings\/me$/); const d = r && r.data; return String((d && (d.username || (d.me && d.me.username) || (d.player && d.player.username))) || ""); };
             const battlePlanet = () => { const id = n0(S.get("bp", 0)); return planets.find((p) => p.id === id) || planets[0] || null; };
             const sysXY = (name) => {
-                if (shared()) {
-                    const s = NL.map.byName(name);
-                    return s && s.x != null && s.y != null ? { x: s.x, y: s.y } : null;
-                }
-                const v = map && map.sys && map.sys[name];
-                return v ? { x: v[0], y: v[1] } : null;
+                const s = NL.map ? NL.map.byName(name) : null;
+                return s && s.x != null && s.y != null ? { x: s.x, y: s.y } : null;
             };
             const HW_PATH = /^\/api\/research(\?|$)/;
             const hwFrom = (d) => {
@@ -12031,37 +11987,12 @@ nxtSnap | 92_gl_task_data | retired
             }
             async function loadMap() {
                 const need = planets.map((p) => p.sys).filter(Boolean);
-                if (oneMap()) {
-                    if (!need.length)
-                        return;
-                    const was = NL.map.at();
-                    await NL.map.need();
-                    if (NL.map.at() !== was)
-                        paintSoon();
+                if (!need.length || !NL.map)
                     return;
-                }
-                if (map && map.zone && Date.now() - map.at < MAP_FRESH && need.every((n) => map.sys[n]))
-                    return;
-                if (!NL.transportGet || !need.length)
-                    return;
-                try {
-                    const m = await NL.transportGet("GET /galaxy/map", null, {});
-                    const sys = {}, zone = {};
-                    for (const x of (m && m.systems) || []) {
-                        if (x && need.includes(x.name) && Number.isFinite(+x.x))
-                            sys[x.name] = [+x.x, +x.y];
-                        if (x && x.name && x.securityZone)
-                            zone[x.name] = String(x.securityZone);
-                    }
-                    if (Object.keys(sys).length || Object.keys(zone).length) {
-                        map = { at: Date.now(), sys, zone };
-                        S.set("map", map);
-                        paintSoon();
-                    }
-                }
-                catch (e) {
-                    ctx.log("galaxy map", e && e.message);
-                }
+                const was = NL.map.at();
+                await NL.map.need();
+                if (NL.map.at() !== was)
+                    paintSoon();
             }
             let scoutDef = S.get("scoutDef", 4);
             NL.onData(/^\/api\/planets\/\d+\/fleet$/, (p, d) => { const s = ((d && d.fleet) || []).find((x) => x && x.definition && x.definition.key === "scout"); if (s) {
@@ -12204,7 +12135,7 @@ nxtSnap | 92_gl_task_data | retired
             const cmpV = (a, b) => (Array.isArray(a) ? (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1] || a[2] - b[2]) : a < b ? -1 : a > b ? 1 : 0);
             const COLS = [["name", "Station", 96], ["sys", "System", 82], ["att", OFF ? "Defenders" : "Attackers", 84], ["def", OFF ? "Attackers" : "Defenders", 84], ["dist", "Distance", 56, 1], ["need", "Scouts needed", 92, 1], ["ph", "Last phalanx", 72, 1], ["battle", "Battle in", 72, 1], ["time", OFF ? "Reinforce time" : "Scout reinforce time", 80, 1], ["delta", "Delta", 64, 1], ["status", "Status", 84], ["", "", 222], ["hide", "", 30]];
             const ZONE = { D: "Dead space", O: "Open space", S: "Sentinel space", R: "Rift" };
-            const zoneOf = (sys) => { const z = shared() ? (NL.map.byName(sys) || {}).securityZone : map && map.zone && map.zone[sys]; return z ? (/dead/i.test(z) ? "D" : /sentinel/i.test(z) ? "S" : /open/i.test(z) ? "O" : /rift/i.test(z) ? "R" : "") : ""; };
+            const zoneOf = (sys) => { const z = ((NL.map && NL.map.byName(sys)) || {}).securityZone; return z ? (/dead/i.test(z) ? "D" : /sentinel/i.test(z) ? "S" : /open/i.test(z) ? "O" : /rift/i.test(z) ? "R" : "") : ""; };
             const dash = (cls, tip) => NL.h("td", { class: (cls ? cls + " " : "") + "nl2-d2-dash", "data-nl2-tip": tip || null }, "\u2014");
             const NC = COLS.length;
             function link(text, href, cls) {
@@ -12366,7 +12297,7 @@ nxtSnap | 92_gl_task_data | retired
                 const pz = pausedUntil();
                 hdrRows = rows;
                 head();
-                const sig = JSON.stringify([sorts, thr, shut, opened, hidOpen, mult, S.get("bp", 0), planets.length, status, reading, ovAt, alarms.length, (missions || []).length, Object.keys(est).length, shared() ? NL.map.at() : !!map, popFor, Math.floor(pz / 1000), rows.map((r) => [r.id, r.cat, r.sec, r.hid, r.battle, r.fleets.map((f) => [f.state, f.n, f.at, f.late]), r.phAt, r.estSec, r.need, r.needM, r.dist, r.status, r.tooLate, r.since, r.held, r.myAny.length, r.myStationed.length, Math.floor(r.left / 60000)])]);
+                const sig = JSON.stringify([sorts, thr, shut, opened, hidOpen, mult, S.get("bp", 0), planets.length, status, reading, ovAt, alarms.length, (missions || []).length, Object.keys(est).length, NL.map ? NL.map.at() : 0, popFor, Math.floor(pz / 1000), rows.map((r) => [r.id, r.cat, r.sec, r.hid, r.battle, r.fleets.map((f) => [f.state, f.n, f.at, f.late]), r.phAt, r.estSec, r.need, r.needM, r.dist, r.status, r.tooLate, r.since, r.held, r.myAny.length, r.myStationed.length, Math.floor(r.left / 60000)])]);
                 if (box && box.dataset.k === sig && nav.nextElementSibling === box)
                     return;
                 if (!box)
@@ -12988,6 +12919,10 @@ nxtSnap | 92_gl_task_data | retired
                         const ships = st.ships.filter((x) => x.qty > 0).map((x) => ({ shipDefId: Number(x.key), quantity: x.qty }));
                         const body = { useHighway: !!st.highway, sourcePlanetId: Number(st.sourceId), missionType: MT, ships, ...(st.leader ? { attachLeader: true } : {}) };
                         const res = await user(() => NL.postJson("/api/stations/" + r.id + "/send", body, userNet()));
+                        if (res.status === 403) {
+                            console.warn("[NL] Station Operations: the game refused POST /api/stations/:id/send with 403 (GL-531)", res.data);
+                            return { ok: false, message: ((res.data && (res.data.error || res.data.message)) || "The game refused the launch (HTTP 403).") + " Nothing was launched. The game may have changed how this send works: please tell Station Operations (GL-531), and use the game\u2019s own " + ACT + " button for now." };
+                        }
                         if (!res.ok)
                             return { ok: false, message: (res.data && (res.data.error || res.data.message)) || "The game refused the launch (HTTP " + res.status + ")." };
                         const md = res.data || {}, mid = n0((md.mission && md.mission.id) || md.missionId || md.id);
@@ -15383,22 +15318,9 @@ nxtSnap | 92_gl_task_data | retired
                 busy = true;
                 const list = [];
                 try {
-                    const one = NL.oneRanks !== false && NL.ranks ? await NL.ranks.need({ all: true, maxAge: 120000, gap: 5000, ctx }) : null;
+                    const one = NL.ranks ? await NL.ranks.need({ all: true, maxAge: 120000, gap: 5000, ctx }) : null;
                     if (one && one.complete)
                         list.push(...one.list);
-                    for (let off = 0, k = 0; k < 20 && !(NL.oneRanks !== false && NL.ranks); off += 100, k++) {
-                        if (k)
-                            await new Promise((r) => setTimeout(r, 5000));
-                        const path = "/api/rankings/players?category=overall&limit=100&offset=" + off, c = NL.cache.latest(new RegExp("^" + path.replace(/[?]/g, "\\?") + "$"));
-                        const d = c && Date.now() - c.at < 120000 ? c.data : await NL.getJson(path, ctx);
-                        if (!d || !Array.isArray(d.leaderboard)) {
-                            list.length = 0;
-                            break;
-                        }
-                        list.push(...d.leaderboard);
-                        if (!(d.pagination && d.pagination.hasMore) || !d.leaderboard.length)
-                            break;
-                    }
                     if (list.length && utc(Date.now()) === key)
                         save(key, NL.rank7dSnap(list, calcAt, Date.now()));
                 }
@@ -17014,7 +16936,6 @@ nxtSnap | 92_gl_task_data | retired
             };
             if (NL.onRssWeights)
                 NL.onRssWeights(fire);
-            async function ensureRates() { }
             const OPT = { "bu-roi.greenDays": 20, "bu-roi.redDays": 30 };
             const optLabel = { "bu-roi.greenDays": "ROI green below (days)", "bu-roi.redDays": "ROI red from (days)" };
             Object.keys(OPT).forEach((key) => { if (NL.option)
@@ -17047,7 +16968,7 @@ nxtSnap | 92_gl_task_data | retired
             const ageTxt = () => {
                 return rssW() ? "RSS weights for this server" : "no RSS weights yet";
             };
-            return { worth, weight, roiSeconds, roiClass, ageTxt, ensureRates, hasRates: () => !!rssW(), onChange: (fn) => subs.push(fn) };
+            return { worth, weight, roiSeconds, roiClass, ageTxt, hasRates: () => !!rssW(), onChange: (fn) => subs.push(fn) };
         })();
         NL.buStorage = (() => {
             const store = NL.store("bu-storage."), subs = [];
@@ -17146,7 +17067,7 @@ nxtSnap | 92_gl_task_data | retired
             desc: "Break-even time (days and hours) on Resources upgrade cards and a last ROI column in each building's level table.",
             init(ctx) {
                 NL.css("bu-roi", ".buildings-page[data-nl2-bt] .nl2-roi-l{display:none}.nl2-roi{display:block;margin:0 0 4px;padding:0 10px;font-size:inherit/*BU-044*/;font-weight:700;color:#7fd6a0}.nl2-roi.nl2-y,td.nl2-roi-c.nl2-y{color:#e6c34a}.nl2-roi.nl2-r,td.nl2-roi-c.nl2-r{color:#e06c6c}.nl2-roi.nl2-na{color:#8a96a6;font-weight:400}th.nl2-roi-h,td.nl2-roi-c{color:#7fd6a0;text-align:right;white-space:nowrap}td.nl2-roi-c.nl2-dim{opacity:.5;color:#8a96a6}");
-                const { ensureRates, roiClass, roiSeconds, ageTxt, hasRates } = NL.buRoi;
+                const { roiClass, roiSeconds, ageTxt, hasRates } = NL.buRoi;
                 NL.buRoi.onChange(() => decorateAll());
                 const onScreen = () => {
                     if (!NL.gl196) {
@@ -17496,12 +17417,8 @@ nxtSnap | 92_gl_task_data | retired
                 NL.watch("table", (t) => { if (/\/buildings\/[a-z_]+/.test(NL.route() || ""))
                     decorateTable(t); });
                 NL.onData(/^\/api\/planets\/\d+$/, () => decorateAll());
-                NL.onRoute((p) => { if (/^\/buildings/.test(p)) {
-                    ensureRates();
-                    decorateAll();
-                } });
-                if (/^\/buildings/.test(NL.route() || ""))
-                    ensureRates();
+                NL.onRoute((p) => { if (/^\/buildings/.test(p))
+                    decorateAll(); });
             },
         });
     }
@@ -18055,19 +17972,63 @@ nxtSnap | 92_gl_task_data | retired
                     detCache.set(key, { sig, node });
                     return node;
                 }
-                const ONE_PER = ["molecular_assembler", "dyson_sphere", "quantum_nexus"];
+                const ONE_PER = ["molecular_assembler", "dyson_sphere", "quantum_nexus", "diplomatic_embassy"];
+                const OP_KEY = "nl2.bu.onePer." + (NL.instance || "x");
+                if (Array.isArray(NL.storeEvictable) && !NL.storeEvictable.includes(OP_KEY))
+                    NL.storeEvictable.push(OP_KEY);
+                let opRec = null;
+                const opGet = () => { if (!opRec) {
+                    try {
+                        opRec = JSON.parse(localStorage.getItem(OP_KEY) || "{}") || {};
+                    }
+                    catch (e) {
+                        opRec = {};
+                    }
+                } return opRec; };
+                const opPut = (next) => { const s = JSON.stringify(next); if (s === JSON.stringify(opGet()))
+                    return; opRec = next; NL.storeSet(OP_KEY, s); NL._kick(); };
+                const opSeen = (path, d) => {
+                    const pid = +String(path).split("/").pop(), list = d && d.buildings;
+                    if (!Array.isArray(list) || !(pid > 0))
+                        return;
+                    const next = Object.assign({}, opGet());
+                    list.forEach((b) => {
+                        const k = b && b.definition && b.definition.key;
+                        if (!ONE_PER.includes(k))
+                            return;
+                        if (b.level > 0 || b.isUpgrading)
+                            next[k] = { pid, planet: (d.planet && d.planet.name) || "", name: b.definition.name };
+                        else if (next[k] && next[k].pid === pid)
+                            delete next[k];
+                    });
+                    opPut(next);
+                };
+                const opList = (d) => {
+                    const l = Array.isArray(d) ? d : d && (d.planets || d.items || d.data);
+                    if (!Array.isArray(l) || !l.length)
+                        return;
+                    const ids = new Set(l.map((p) => +(p && p.id)));
+                    const next = Object.assign({}, opGet());
+                    Object.keys(next).forEach((k) => { if (!ids.has(+next[k].pid))
+                        delete next[k]; });
+                    opPut(next);
+                };
+                if (NL.cache && NL.cache.all) {
+                    NL.cache.all(/^\/api\/planets\/\d+$/).forEach((v) => opSeen(v.path, v.data));
+                    const pl = NL.cache.all(/^\/api\/planets$/)[0];
+                    if (pl)
+                        opList(pl.data);
+                }
+                if (NL.onData) {
+                    NL.onData(/^\/api\/planets\/\d+$/, (path, d) => opSeen(path, d));
+                    NL.onData(/^\/api\/planets$/, (path, d) => opList(d));
+                }
                 function builtElsewhere(name) {
                     const here = NL.herePlanetId ? NL.herePlanetId() : null;
-                    if (here == null || !NL.cache)
+                    if (here == null)
                         return null;
-                    for (const v of NL.cache.all(/^\/api\/planets\/\d+$/)) {
-                        if (+v.path.split("/").pop() === +here)
-                            continue;
-                        const d = v.data || {}, b = (d.buildings || []).find((x) => x && x.definition && x.definition.name === name && ONE_PER.includes(x.definition.key));
-                        if (b && (b.level > 0 || b.isUpgrading))
-                            return (d.planet && d.planet.name) || "another planet";
-                    }
-                    return null;
+                    const r = opGet(), k = Object.keys(r).find((x) => r[x] && r[x].name === name);
+                    return k && +r[k].pid !== +here ? r[k].planet || "another planet" : null;
                 }
                 const pill = (t, cls, tip) => { const p = NL.h("span", { class: "nl2-t-pill" + (cls ? " " + cls : "") }, t); if (tip && NL.tip)
                     NL.tip(p, tip); return p; };
@@ -18087,9 +18048,9 @@ nxtSnap | 92_gl_task_data | retired
                         return { t, cls: "", tip: g, place: "una" };
                     }
                     {
-                        const ew = builtElsewhere(txt(card.querySelector("h4.building-name")));
+                        const nm = txt(card.querySelector("h4.building-name")), ew = builtElsewhere(nm);
                         if (ew)
-                            return { t: "Built on " + ew, cls: "", tip: "One per empire: already built on " + ew, place: "una" };
+                            return { t: (/^diplomatic embassy$/i.test(nm) ? "Already built on " : "Built on ") + ew, cls: "", tip: "One per empire: already built on " + ew, place: "una" };
                     }
                     const rq = card.querySelector(".building-action-area > .building-requirements");
                     if (rq) {
@@ -18305,7 +18266,6 @@ nxtSnap | 92_gl_task_data | retired
                         if (!card.querySelector("h4.building-name"))
                             return;
                         const { row, sec } = rowOf(card);
-                        NL.setAttr(card, "data-nl2-bu-place", row.place || null);
                         if (row.place) {
                             if (row.hid && NL.buHideApi)
                                 NL.buHideApi.set(card, false, row.place === "cmp" ? "auto: Complete" : "auto: Unavailable");
@@ -18352,6 +18312,27 @@ nxtSnap | 92_gl_task_data | retired
                             return;
                         } draw(pg); }, 1000);
                 }
+                const NO_CHEAP = ["Dyson Sphere"];
+                NL.watch(".buildings-page .buildings-grid", (g) => {
+                    const tv = !!g.closest(".buildings-page[data-nl2-bt]"), cand = [], chips = [];
+                    g.querySelectorAll(":scope > .building-card").forEach((card) => {
+                        const chip = card.querySelector(".building-effect > [data-nl2-en-per], .building-effect > [data-nl2-en-best]");
+                        if (!chip)
+                            return;
+                        chips.push(chip);
+                        if (!tv || !chip.hasAttribute("data-nl2-en-per") || card.classList.contains("nl2-hidden-card") || card.querySelector(".building-upgrading")
+                            || !card.querySelector(".building-costs") || NO_CHEAP.includes(txt(card.querySelector("h4.building-name"))))
+                            return;
+                        const st = statusOf(card);
+                        if (st && st.place)
+                            return;
+                        const per = Number(chip.getAttribute("data-nl2-en-per"));
+                        if (per > 0)
+                            cand.push([chip, per]);
+                    });
+                    const best = cand.length >= 2 ? cand.reduce((a, b) => (b[1] < a[1] ? b : a))[0] : null;
+                    chips.forEach((c) => NL.setAttr(c, "data-nl2-en-best", c === best ? "" : null));
+                });
                 NL.watch(".buildings-page", draw);
             },
         });
@@ -18435,7 +18416,6 @@ nxtSnap | 92_gl_task_data | retired
                 const enIcon = (sp) => enImg(sp) || !!sp.querySelector("svg") || [...sp.querySelectorAll(".ui-icon, .game-glyph")].some((g) => !/\/(stat(?!Energy)[A-Za-z]*|wpn[A-Za-z]*|armor[A-Za-z]*)\.(?:webp|png|svg)/i.test(maskOf(g)));
                 const chipOf = (card) => [...card.querySelectorAll(".building-effect > *")].find((sp) => enIcon(sp) && !resImg(sp)
                     && /^\+\s*[\d.,]+$/.test((sp.textContent || "").trim()));
-                const NO_CHEAP = ["Dyson Sphere"];
                 const lastSig = new WeakMap();
                 NL.watch(".buildings-page .buildings-grid", (g) => {
                     const on = !!g.closest(".buildings-page[data-nl2-bt]");
@@ -18445,6 +18425,7 @@ nxtSnap | 92_gl_task_data | retired
                         card.querySelectorAll(".building-effect > [data-nl2-en-cost]").forEach((sp) => { if (sp !== chip || !on) {
                             setAttr(sp, "data-nl2-en-cost", null);
                             setAttr(sp, "data-nl2-en-best", null);
+                            setAttr(sp, "data-nl2-en-per", null);
                             setAttr(sp, "data-nl2-en-adj", null);
                             setAttr(sp, "data-nl2-en-est", null);
                             NL.tip(sp, "");
@@ -18455,23 +18436,20 @@ nxtSnap | 92_gl_task_data | retired
                         const raw = Number(chip.textContent.replace(/[^\d.]/g, "")), f = bonusOf(name), en = raw * (f || 1);
                         const c = en > 0 ? costOf(card, name) : null;
                         const per = c && c.t > 0 ? c.t / en : null;
-                        const open = !card.querySelector(".building-upgrading") && !!card.querySelector(".building-costs") && !card.classList.contains("nl2-hidden-card") && !card.hasAttribute("data-nl2-bu-place")
-                            && !NO_CHEAP.includes(name);
-                        rows.push({ chip, en, c, per, open, f, est: estOf.has(name) });
+                        rows.push({ chip, en, c, per, f, est: estOf.has(name) });
                     });
-                    const cand = rows.filter((r) => r.open && r.per != null);
-                    const best = cand.length >= 2 ? cand.reduce((a, b) => (b.per < a.per ? b : a)) : null;
                     rows.forEach((r) => {
                         setAttr(r.chip, "data-nl2-en-cost", "");
-                        setAttr(r.chip, "data-nl2-en-best", r === best ? "" : null);
+                        setAttr(r.chip, "data-nl2-en-per", r.per != null ? String(Math.round(r.per * 100) / 100) : null);
+                        const best = r.chip.hasAttribute("data-nl2-en-best");
                         setAttr(r.chip, "data-nl2-en-adj", r.f ? "+" + NL.fmt(Math.round(r.en)) : null);
                         setAttr(r.chip, "data-nl2-en-est", r.f && r.est ? "" : null);
                         const tip = r.per != null
-                            ? NL.fmt(r.per) + " RSS per energy" + (r.f ? "" : " (before bonuses)") + (r === best ? "\nCheapest energy on this planet" : "")
+                            ? NL.fmt(r.per) + " RSS per energy" + (r.f ? "" : " (before bonuses)") + (best ? "\nCheapest energy on this planet" : "")
                             : r.c && r.c.bad ? "Cost not available (no RSS value for " + r.c.bad + ")" : "Cost not available";
                         NL.tip(r.chip, tip);
                     });
-                    const sig = rows.map((r) => [r.chip.getAttribute("data-nl2-en-adj"), r.chip.hasAttribute("data-nl2-en-best"), r.chip.hasAttribute("data-nl2-en-est"), r.chip.getAttribute(NL.tipA || "data-nl2-tip")].join("~")).join("|");
+                    const sig = rows.map((r) => [r.chip.getAttribute("data-nl2-en-adj"), r.chip.getAttribute("data-nl2-en-per"), r.chip.hasAttribute("data-nl2-en-est"), r.chip.getAttribute(NL.tipA || "data-nl2-tip")].join("~")).join("|");
                     if (sig !== lastSig.get(g)) {
                         lastSig.set(g, sig);
                         NL._kick();
@@ -19040,7 +19018,6 @@ nxtSnap | 92_gl_task_data | retired
                             box.remove();
                         return;
                     }
-                    R().ensureRates();
                     if (!box)
                         box = NL.h("div", { class: "nl2-reroi" });
                     if (box.nextElementSibling !== anchor)
@@ -19074,7 +19051,6 @@ nxtSnap | 92_gl_task_data | retired
                     const gain = gainOf(b);
                     if (gain && !(gain[b.res] > 0))
                         return null;
-                    R().ensureRates();
                     const s = gain ? R().roiSeconds(costOf(it), gain) : NaN;
                     if (!isFinite(s))
                         return { txt: "\u2014", cls: "nl2-na", tip: gain ? R().ageTxt() : "No all-planet production yet (open the Command Center once)" };
@@ -20595,7 +20571,7 @@ nxtSnap | 92_gl_task_data | retired
             id: "re-allyhelp",
             set: "Research",
             name: "Research Ally Help bar",
-            desc: "Research page: the Help / Requested bar under the running research card .",
+            desc: "Research page: the Help / Requested bar under the running research card.",
             init() {
                 NL.css("re-allyhelp", "html:not([data-nl2-ahoff]) .research-page .res-active-banner .ally-help-ask{display:none!important}");
                 const RUN = /progress|active|running/i, DONE = /complete|done|finish|cancel/i;
@@ -20620,6 +20596,8 @@ nxtSnap | 92_gl_task_data | retired
                     const j = pid == null ? null : jobs.find((x) => x && x.kind === "research" && +x.planetId === +pid);
                     return j ? +j.researchDefId : null;
                 }
+                let mtOf = new WeakMap();
+                addEventListener("resize", () => { mtOf = new WeakMap(); });
                 function paint() {
                     NL.setAttr(document.documentElement, "data-nl2-ahoff", NL.allyHelp === false ? "" : null);
                     const card = document.querySelector(".research-page .res-active-banner");
@@ -20635,13 +20613,19 @@ nxtSnap | 92_gl_task_data | retired
                         bar.hidden = true;
                         card.after(bar);
                     }
-                    const pcs = getComputedStyle(card.parentElement), gp = /flex|grid/.test(pcs.display) ? parseFloat(pcs.rowGap) || 0 : 0;
-                    const mt = (2 - gp - (parseFloat(getComputedStyle(card).marginBottom) || 0)) + "px";
+                    let mt = mtOf.get(card);
+                    if (mt == null) {
+                        const pcs = getComputedStyle(card.parentElement), gp = /flex|grid/.test(pcs.display) ? parseFloat(pcs.rowGap) || 0 : 0;
+                        mt = (2 - gp - (parseFloat(getComputedStyle(card).marginBottom) || 0)) + "px";
+                        mtOf.set(card, mt);
+                    }
                     if (bar.style.marginTop !== mt)
                         bar.style.setProperty("margin-top", mt, "important");
-                    const id = defHere(), job = id != null ? { kind: "research", researchDefId: id } : null;
-                    if (!bar._nlAh || !job || bar._nlAh.researchDefId !== id)
-                        NL.allyAsk(bar, job);
+                    const id = defHere(), k = id == null ? "-" : String(id);
+                    if (bar._nlReKey !== k) {
+                        bar._nlReKey = k;
+                        NL.allyAsk(bar, id != null ? { kind: "research", researchDefId: id } : null);
+                    }
                 }
                 NL.watch(".research-page", paint);
                 NL.data.on("allyHelpJobs", paint);
@@ -20763,7 +20747,10 @@ nxtSnap | 92_gl_task_data | retired
                     const fixed = c.trans;
                     const marked = marks && cps.length ? cps.filter((a) => marks.has(a.id)).length : null;
                     const st = c.status + (ends ? " \u00B7 " + NL.duration((ends - now) / 1000) : "");
+                    const dv = secOf(c) === "coll" && NL.reDeliver !== false ? dlvOne(c, pl) : null, tw = dv ? dlvTwin(dv) : null;
                     return {
+                        dlv: dv,
+                        dlvTw: tw,
                         key: keyOf(c),
                         name: c.name,
                         d: c,
@@ -20773,7 +20760,7 @@ nxtSnap | 92_gl_task_data | retired
                         sortVals: { dur: fixed ? null : +def.duration || null, prep: fixed ? null : +def.activationTime || null, rar: c.trans ? 4 : ["common", "rare", "epic", "legendary"].indexOf(c.tier), st: ends || null },
                         cellCls: { st: /^active/i.test(c.status) ? "nl2-t-ok" : "" },
                         detail: (r) => detailOf(r.key),
-                        sig: { rar: (c.trans ? "t " : "") + c.tier, st: st + (secOf(c) === "coll" && NL.reDeliver !== false ? "|dlv " + ((dlvOne(c, pl) || {}).id || "") + (dlvOne(c, pl) && dlvTwin(dlvOne(c, pl)) ? " g" : "") : ""), open: String(openSet.has(keyOf(c))) },
+                        sig: { rar: (c.trans ? "t " : "") + c.tier, st: st + (secOf(c) === "coll" && NL.reDeliver !== false ? "|dlv " + ((dv || {}).id || "") + (tw ? " g" : "") : ""), open: String(openSet.has(keyOf(c))) },
                     };
                 }
                 const openSet = new Set();
@@ -20943,10 +20930,10 @@ nxtSnap | 92_gl_task_data | retired
                 function dlvCell(r) {
                     if (NL.reDeliver === false || !r.d || r.d.unid || secOf(r.d) !== "coll")
                         return null;
-                    const a = dlvOne(r.d, planets());
+                    const a = r.dlv;
                     if (!a)
                         return null;
-                    const tw = dlvTwin(a), b = BTN(tw ? "ok nl2-t-b-ok" : "", "Deliver", () => dlvOpen(r.d, a, b));
+                    const tw = r.dlvTw, b = BTN(tw ? "ok nl2-t-b-ok" : "", "Deliver", () => dlvOpen(r.d, a, b));
                     NL.tip(b, "Send one " + r.d.name + " to a market hub for sale" + (tw ? ". Same effect as " + tw.definition.name + " (Transcended)" : ""));
                     return b;
                 }
@@ -24116,10 +24103,8 @@ nxtSnap | 92_gl_task_data | retired
                         ensureCosts();
                         return null;
                     }
-                    if (NL.buRoi.hasRates && !NL.buRoi.hasRates()) {
-                        Promise.resolve(NL.buRoi.ensureRates()).catch(() => { });
+                    if (NL.buRoi.hasRates && !NL.buRoi.hasRates())
                         return null;
-                    }
                     const tot = {};
                     for (const s of list || []) {
                         const q = num(s.quantity);
@@ -24753,14 +24738,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const get = async (path) => fresh(new RegExp("^" + path.replace(/[/]/g, "\\/") + "$")) || (await read(path));
                 function mapXY(systemId) {
-                    try {
-                        const c = JSON.parse(localStorage.getItem("nxsMapCache") || "null");
-                        const o = c && c.origins && c.origins[systemId];
-                        return o && Number.isFinite(+o.x) && Number.isFinite(+o.y) ? { x: +o.x, y: +o.y } : null;
-                    }
-                    catch (e) {
-                        return null;
-                    }
+                    return NL.map ? NL.map.xy(systemId) : null;
                 }
                 async function targetsFor(src) {
                     const pl = flList(await get("/api/planets"), "planets").map((p) => ({ id: Number(p.id), name: String(p.name || ""), systemId: p.systemId, sortOrder: flNum(p.sortOrder) }));
@@ -28199,62 +28177,33 @@ nxtSnap | 92_gl_task_data | retired
     }
     {
         {
-            const ZONE_TTL = 24 * 3600000, zs = NL.store("zones.");
+            const ZONE_TTL = 24 * 3600000;
             let busy = false, tried = 0;
             const label = (z) => (z ? String(z).replace(/(^|_)(\w)/g, (m, a, c) => (a ? " " : "") + c.toUpperCase()).replace(/ Zone$/, "") + " Space" : null);
-            const oneMap = () => NL.oneMap !== false && !!NL.map;
             async function read() {
-                if (oneMap()) {
-                    if (busy || Date.now() - tried < 60000)
-                        return;
-                    busy = true;
-                    tried = Date.now();
-                    const was = NL.map.at();
-                    await NL.map.need();
-                    busy = false;
-                    if (NL.map.at() !== was && NL._kick)
-                        NL._kick();
-                    return;
-                }
-                const z = zs.get("map", null);
-                if (busy || !NL.transportGet || (z && Date.now() - z.at < ZONE_TTL))
+                if (!NL.map || busy || Date.now() - tried < 60000)
                     return;
                 busy = true;
-                try {
-                    const m = await NL.transportGet("GET /galaxy/map", null, {}), names = {};
-                    for (const x of (m && m.systems) || [])
-                        if (x && x.id != null)
-                            names[x.id] = [x.name || "", x.securityZone || ""];
-                    zs.set("map", { at: Date.now(), names });
-                }
-                catch (e) {
-                    zs.set("map", { at: Date.now(), names: (z && z.names) || {} });
-                }
+                tried = Date.now();
+                const was = NL.map.at();
+                await NL.map.need();
                 busy = false;
-                if (NL._kick)
+                if (NL.map.at() !== was && NL._kick)
                     NL._kick();
             }
             NL.zoneOf = (sid) => {
                 if (sid == null)
                     return null;
-                if (oneMap() && NL.map.at()) {
-                    if (Date.now() - NL.map.at() > ZONE_TTL)
-                        read();
-                    const s = NL.map.byId(sid);
-                    return s && s.securityZone ? label(s.securityZone) : null;
-                }
-                if (oneMap())
+                if (!NL.map || !NL.map.at()) {
                     read();
-                const g = NL.store("ga-table.").get("sysinfo2", null), z = zs.get("map", null);
-                for (const n of [g && g.names, z && z.names]) {
-                    const v = n && n[sid];
-                    if (v && v[1])
-                        return label(v[1]);
+                    return null;
                 }
-                read();
-                return null;
+                if (Date.now() - NL.map.at() > ZONE_TTL)
+                    read();
+                const s = NL.map.byId(sid);
+                return s && s.securityZone ? label(s.securityZone) : null;
             };
-            NL.zoneAt = () => (oneMap() && NL.map.at()) || (zs.get("map", null) || {}).at || 0;
+            NL.zoneAt = () => (NL.map ? NL.map.at() : 0);
         }
         NL.spyGateway = true;
         NL.feature({
@@ -28376,35 +28325,10 @@ nxtSnap | 92_gl_task_data | retired
                     return [...by.entries()].map(([o, [tag, oid]]) => [o, tag, oid]).sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: "base" }));
                 }
                 const RANK_FRESH = 3600 * 1000, RANK_GAP = 5000;
-                const oneRanks = () => NL.oneRanks !== false && !!NL.ranks;
-                const rankBy = (id) => (oneRanks() ? NL.ranks.rankOf(id) : ranks.by[id]);
-                let ranks = oneRanks() ? null : S.get("ranks", null);
-                if (!ranks || Date.now() - ranks.at > RANK_FRESH)
-                    ranks = { at: Date.now(), by: {}, pages: [], total: null };
-                let rankBusy = false, lastRankRead = 0;
+                const rankBy = (id) => (NL.ranks ? NL.ranks.rankOf(id) : 0);
+                let rankBusy = false;
                 let listHook = null;
-                const takeRanks = (p, d) => {
-                    if (oneRanks())
-                        return;
-                    if ((p.match(/[?&]category=(\w+)/) || [])[1] !== "overall" || !d || !Array.isArray(d.leaderboard))
-                        return;
-                    if (Date.now() - ranks.at > RANK_FRESH)
-                        ranks = { at: Date.now(), by: {}, pages: [], total: null };
-                    for (const e of d.leaderboard)
-                        if (e && e.userId != null)
-                            ranks.by[e.userId] = n0(e.rank);
-                    const off = n0((p.match(/[?&]offset=(\d+)/) || [])[1]);
-                    if (!ranks.pages.includes(off))
-                        ranks.pages.push(off);
-                    if (d.pagination && d.pagination.total != null)
-                        ranks.total = n0(d.pagination.total);
-                    S.set("ranks", ranks);
-                    NL._kick();
-                    if (listHook)
-                        listHook();
-                };
-                NL.onData(/^\/api\/rankings\/players\?/, takeRanks);
-                if (oneRanks())
+                if (NL.ranks)
                     NL.ranks.on(() => { NL._kick(); if (listHook)
                         listHook(); });
                 const tagOf = (v) => { const m = String(v || "").trim().match(/^\[([^\]]*)\]?$/); return m ? m[1].trim().toLowerCase() : null; };
@@ -28415,28 +28339,8 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     rankBusy = true;
                     try {
-                        if (oneRanks()) {
+                        if (NL.ranks)
                             await NL.ranks.need({ until: () => !members(tag).some(([, , oid]) => !NL.ranks.rankOf(oid)), maxAge: RANK_FRESH, maxPages: 6, gap: RANK_GAP, ctx });
-                            return;
-                        }
-                        for (let i = 0; i < 6; i++) {
-                            if (Date.now() - ranks.at > RANK_FRESH)
-                                ranks = { at: Date.now(), by: {}, pages: [], total: null };
-                            if (!members(tag).some(([, , oid]) => !ranks.by[oid]))
-                                break;
-                            const next = ranks.pages.length ? Math.max(...ranks.pages) + 100 : 0;
-                            if (ranks.total != null && next >= ranks.total)
-                                break;
-                            const wait = lastRankRead + RANK_GAP - Date.now();
-                            if (wait > 0)
-                                await new Promise((r) => setTimeout(r, wait));
-                            lastRankRead = Date.now();
-                            const path = "/api/rankings/players?category=overall&limit=100&offset=" + next;
-                            const d = await NL.getJson(path, ctx);
-                            takeRanks(path, d);
-                            if (!d || !Array.isArray(d.leaderboard) || !d.leaderboard.length)
-                                break;
-                        }
                     }
                     finally {
                         rankBusy = false;
@@ -30254,13 +30158,7 @@ nxtSnap | 92_gl_task_data | retired
                     return snap ? snap.planets.map((x, i) => ({ id: Number(x.id), name: trClean(x.name), systemId: x.systemId, sortOrder: i })) : [];
                 };
                 const planetById = (id) => planets().find((p) => p.id === Number(id)) || null;
-                const xy = (systemId) => { try {
-                    const c = JSON.parse(localStorage.getItem("nxsMapCache") || "null"), o = c && c.origins && c.origins[systemId];
-                    return o && Number.isFinite(+o.x) ? { x: +o.x, y: +o.y } : null;
-                }
-                catch (e) {
-                    return null;
-                } };
+                const xy = (systemId) => (NL.map ? NL.map.xy(systemId) : null);
                 const ly = (pa, pb) => { const a = pa && xy(pa.systemId), b = pb && xy(pb.systemId); return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : null; };
                 const byNear = (from) => (a, b) => { const x = ly(from, a), y = ly(from, b); return (x != null && y != null ? x - y : x != null ? -1 : y != null ? 1 : 0) || trN(a.sortOrder) - trN(b.sortOrder); };
                 const moonsAll = () => Object.entries(st.get("moons", {})).map(([id, m]) => ({ id: Number(id), ...m })).filter((m) => m.name);
@@ -35993,7 +35891,7 @@ nxtSnap | 92_gl_task_data | retired
                 const qty = (s) => +(s.quantity != null ? s.quantity : s.count) || 0;
                 const rows = fl.slice().sort((a, b) => (at(a) || Infinity) - (at(b) || Infinity)).map((f, i) => {
                     const t = at(f), ships = phShips(f);
-                    const comp = f.compositionHidden ? "Hidden" : ships.map((s) => (s.name || s.key) + " \u00D7" + NL.fmt(qty(s))).join(", ") || "\u2014";
+                    const comp = f.compositionHidden ? "Hidden" : ships.map((s) => { const k = /^(.+?)\s*\(Leadership Vessel\)$/i.exec(String(s.name || "")); return k ? k[1] : (s.name || s.key) + " \u00D7" + NL.fmt(qty(s)); }).join(", ") || "\u2014";
                     const tag = (String(f.ownerAlliance || "").match(/^\[[^\]]+\]/) || [f.allianceTag ? "[" + f.allianceTag + "]" : ""])[0];
                     const ret = (f.timing && f.timing.type) === "return", going = t > 0 && !ret, back = t > 0 && ret;
                     const cd = (k) => NL.h("span", { class: "nl2-ptg-air", "data-nl2-pharr": String(t), "data-nl2-phk": k }, ptgDur(Math.max(0, Math.round((t - Date.now()) / 1000))));
@@ -37223,10 +37121,9 @@ nxtSnap | 92_gl_task_data | retired
                 } };
                 takeCols(NL.colonyIndex.get());
                 NL.colonyIndex.sub((ci) => { takeCols(ci); paint(); });
-                const oneRanks = () => NL.oneRanks !== false && !!NL.ranks;
                 let rkVer = -1;
                 const syncRanks = () => {
-                    if (rkVer === NL.ranks.ver())
+                    if (!NL.ranks || rkVer === NL.ranks.ver())
                         return;
                     rkVer = NL.ranks.ver();
                     const list = NL.ranks.list();
@@ -37237,17 +37134,9 @@ nxtSnap | 92_gl_task_data | retired
                     D.ranksAt = NL.ranks.at();
                     D.rkMil = ptgMilMap(list);
                 };
-                const rk0 = oneRanks() ? null : st.get("ranks", null);
-                if (oneRanks()) {
-                    syncRanks();
+                syncRanks();
+                if (NL.ranks)
                     NL.ranks.on(syncRanks);
-                }
-                if (rk0 && Array.isArray(rk0.list)) {
-                    D.ranks = NL.ptgRanks(rk0.list);
-                    D.ranksAt = rk0.at || 0;
-                    D.rkList = rk0.list;
-                    D.rkMil = ptgMilMap(rk0.list);
-                }
                 const ar0 = st.get("aranks", null);
                 if (ar0 && Array.isArray(ar0.list)) {
                     D.aranks = ar0.list;
@@ -37325,47 +37214,17 @@ nxtSnap | 92_gl_task_data | retired
                     st.set("inact", D.inact);
                 });
                 async function readRanks(force) {
-                    if (oneRanks()) {
-                        if (D.rkBusy)
-                            return;
-                        D.rkBusy = true;
-                        try {
-                            await NL.ranks.need({ all: true, maxAge: force ? 0 : PTG_RANK_FRESH, gap: 1000 });
-                        }
-                        finally {
-                            D.rkBusy = false;
-                        }
-                        syncRanks();
-                        paint();
-                        return;
-                    }
-                    if (D.rkBusy || (!force && D.ranks && Date.now() - D.ranksAt < PTG_RANK_FRESH))
+                    if (D.rkBusy || !NL.ranks)
                         return;
                     D.rkBusy = true;
-                    const list = [];
-                    for (let off = 0, k = 0; k < 20; off += 100, k++) {
-                        if (k)
-                            await new Promise((r) => setTimeout(r, 1000));
-                        const d = await NL.getJson("/api/rankings/players?category=overall&limit=100&offset=" + off);
-                        if (!d || !Array.isArray(d.leaderboard)) {
-                            list.length = 0;
-                            break;
-                        }
-                        list.push(...d.leaderboard);
-                        if (!(d.pagination && d.pagination.hasMore))
-                            break;
+                    try {
+                        await NL.ranks.need({ all: true, maxAge: force ? 0 : PTG_RANK_FRESH, gap: 1000 });
                     }
-                    D.rkBusy = false;
-                    if (list.length)
-                        takeRanks(list);
+                    finally {
+                        D.rkBusy = false;
+                    }
+                    syncRanks();
                     paint();
-                }
-                function takeRanks(list) {
-                    D.rkList = list.map((e) => ({ rank: e.rank, userId: e.userId, username: e.username, allianceId: e.allianceId, allianceTag: e.allianceTag, militaryScore: e.militaryScore, economyScore: e.economyScore }));
-                    D.ranks = NL.ptgRanks(D.rkList);
-                    D.ranksAt = Date.now();
-                    st.set("ranks", { at: D.ranksAt, list: D.rkList });
-                    D.rkMil = ptgMilMap(D.rkList);
                 }
                 async function readARanks(force) {
                     if (D.arBusy || (!force && D.aranks && Date.now() - D.arAt < PTG_RANK_FRESH))
@@ -37806,9 +37665,10 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return best;
                 };
+                const lvOnly = (t) => { const k = /^(.+?)\s*\(Leadership Vessel\)$/i.exec(String(t || "")); return k ? k[1] : ""; };
                 const hitComp = (m) => {
-                    const v = m && m.leadershipVessel, ld = v ? (typeof v === "object" && (v.name || v.leaderName || v.commanderName) ? (v.name || v.leaderName || v.commanderName) + " (leader)" : "Leader") : null;
-                    return [...(Array.isArray(m && m.fleetComposition) ? m.fleetComposition : []).filter((x) => x && +x.quantity > 0).map((x) => (x.shipName || x.name || x.shipKey || x.key) + " \u00D7" + NL.fmt(+x.quantity)), ...(ld ? [ld] : [])].join(", ");
+                    const v = m && m.leadershipVessel, nm = v && typeof v === "object" && (v.name || v.leaderName || v.commanderName), ld = v ? (nm ? lvOnly(nm) || nm : "Leader") : null;
+                    return [...(Array.isArray(m && m.fleetComposition) ? m.fleetComposition : []).filter((x) => x && +x.quantity > 0).map((x) => { const t = x.shipName || x.name || x.shipKey || x.key; return lvOnly(t) || t + " \u00D7" + NL.fmt(+x.quantity); }), ...(ld ? [ld] : [])].join(", ");
                 };
                 const recalled = new Set();
                 const userNet = { id: "fl-targets:user", _net: { until: 0, backoff: 0 } };
@@ -41351,12 +41211,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const all = () => { document.querySelectorAll(".moon-view .entity-building-grid > .entity-bcard").forEach(decorate); best(); };
                 R.onChange(all);
-                let asked = 0;
                 NL.watch(".moon-view .entity-building-grid > .entity-bcard", (card) => {
-                    if (Date.now() - asked > 600000) {
-                        asked = Date.now();
-                        R.ensureRates();
-                    }
                     decorate(card);
                     best();
                 });
@@ -43290,7 +43145,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (!pl.some((p) => !coords(p) && p.systemId != null && !sysPos[p.systemId]) || !NL.transportGet)
                         return;
                     try {
-                        const d = NL.oneMap !== false && NL.map ? await NL.map.need({ retry: true }) : await NL.transportGet("GET /galaxy/map", null, {});
+                        const d = NL.map ? await NL.map.need({ retry: true }) : null;
                         const want = new Set(pl.map((p) => +p.systemId));
                         for (const sy of ouList(d, "systems"))
                             if (sy && want.has(+sy.id) && sy.x != null && sy.y != null)
@@ -43987,7 +43842,7 @@ nxtSnap | 92_gl_task_data | retired
                 if (m.systemId != null && m.systemName)
                     named[m.systemId] = m.systemName;
             const me = sys.find((s) => s.id === P.activeSystemId), names = (info && info.names) || {};
-            const held = NL.oneMap !== false && NL.map && NL.map.at() ? (id) => { const m = NL.map.byId(id); return m ? [m.name || "", m.securityZone || ""] : undefined; } : null;
+            const held = NL.map && NL.map.at() ? (id) => { const m = NL.map.byId(id); return m ? [m.name || "", m.securityZone || ""] : undefined; } : null;
             return sys.filter((s) => s.visibility !== "fog").map((s, i) => {
                 const arm = GA_ARMS[s.armId] || ["?", "Arm " + s.armId], n = held ? held(s.id) : names[s.id];
                 const distN = me ? Math.round(Math.hypot(s.x - me.x, s.y - me.y)) : null;
@@ -44052,13 +43907,12 @@ nxtSnap | 92_gl_task_data | retired
                     reading = true;
                     try {
                         const names = {}, belts = [];
-                        const one = NL.oneMap !== false && !!NL.map;
-                        const was = one ? NL.map.at() : 0;
-                        const m = one ? await NL.map.need() : await NL.transportGet("GET /galaxy/map", null, {});
+                        const was = NL.map ? NL.map.at() : 0;
+                        const m = NL.map ? await NL.map.need() : null;
                         for (const x of (m && m.systems) || [])
                             if (x && x.id != null)
                                 names[x.id] = [x.name || "", x.securityZone || ""];
-                        if (!one || NL.map.at() !== was)
+                        if (NL.map && NL.map.at() !== was)
                             await new Promise((r) => setTimeout(r, 1000));
                         const f = await NL.transportGet("GET /galaxy/field-index", null, {});
                         for (const x of (f && f.systems) || []) {
@@ -44069,7 +43923,7 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         if (Object.keys(names).length) {
                             info = { at: Date.now(), names, belts };
-                            ctx.store.set("sysinfo2", one ? { at: info.at, names: {}, belts } : info);
+                            ctx.store.set("sysinfo2", { at: info.at, names: {}, belts });
                             lastSig = "";
                         }
                     }
@@ -45076,6 +44930,8 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl776 = true;
         NL.fl743 = true;
         NL.fl772 = true;
+        NL.fl744 = true;
+        NL.fl745 = true;
         NL.fl411 = true;
         NL.fl412 = true;
         NL.fl423 = true;
@@ -45174,7 +45030,6 @@ nxtSnap | 92_gl_task_data | retired
                 const MAX_RANGE = () => pveNum("range", 50);
                 const MAP_OP = "map";
                 const SURVEY_OP = "survey";
-                const MAP_CACHE_KEY = "nxsMapCache";
                 const MAP_CACHE_MS = 24 * 60 * 60 * 1000;
                 const REFRESH_MS = 30 * 1000;
                 const GRACE_MS = 5 * 60 * 1000;
@@ -45641,7 +45496,6 @@ nxtSnap | 92_gl_task_data | retired
                     if (S.planets.length)
                         lsSet("nxsPlanetsLast", S.planets);
                 }
-                const oneMap = () => NL.oneMap !== false && !!NL.map;
                 const mapKey = () => S.planets.map((p) => p.id).sort().join(",") + "|" + MAX_RANGE() + "|r" + RUIN_RANGE + "d";
                 function mapCut(d, key, at) {
                     const byId = new Map(d.systems.map((s) => [s.id, s]));
@@ -45668,12 +45522,8 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 let heldCut = null;
                 const mapSaved = () => {
-                    if (!oneMap())
-                        return lsGet(MAP_CACHE_KEY, null);
-                    const h = NL.map.held();
-                    if (!h)
-                        return lsGet(MAP_CACHE_KEY, null);
-                    if (!S.planets.length)
+                    const h = NL.map ? NL.map.held() : null;
+                    if (!h || !S.planets.length)
                         return null;
                     const key = mapKey();
                     if (!heldCut || heldCut.key !== key || heldCut.at !== h.at)
@@ -45687,29 +45537,10 @@ nxtSnap | 92_gl_task_data | retired
                         S.cache = c;
                         return;
                     }
-                    if (oneMap()) {
-                        const m = await NL.map.need({ maxAge: MAP_CACHE_MS, retry: true });
-                        if (!m || !Array.isArray(m.systems))
-                            throw new Error("galaxy map unavailable");
-                        S.cache = mapCut(m, key, m.at);
-                        return;
-                    }
-                    const mapGet = () => transportCall(MAP_OP, "GET", { id: null, query: {} }, NL.fl589 ? { timeout: 60000 } : undefined);
-                    let d = null;
-                    try {
-                        d = await mapGet();
-                    }
-                    catch (e) {
-                        if (!NL.fl589)
-                            throw e;
-                        console.warn("[pve] galaxy map read failed, retrying", e && e.message || e);
-                    }
-                    if (NL.fl589 && (!d || !Array.isArray(d.systems)))
-                        d = await mapGet();
-                    if (!d || !Array.isArray(d.systems))
+                    const m = NL.map ? await NL.map.need({ maxAge: MAP_CACHE_MS, retry: true }) : null;
+                    if (!m || !Array.isArray(m.systems))
                         throw new Error("galaxy map unavailable");
-                    S.cache = mapCut(d, key, Date.now());
-                    lsSet(MAP_CACHE_KEY, S.cache);
+                    S.cache = mapCut(m, key, m.at);
                 }
                 async function loadProbes() {
                     await Promise.all(S.planets.map(async (p) => {
@@ -45940,11 +45771,22 @@ nxtSnap | 92_gl_task_data | retired
                     return "<b>" + esc(v.callsign || "Command vessel") + "</b> <span class=\"nxs-dim\">\u00B7</span> " + esc(what) + (t && t > Date.now() ? " <span class=\"nxs-dim\">\u00B7</span> <span data-cd=\"" + t + "\"></span>" : "")
                         + (function () { const h = m ? homeBy(m) : null; return h && h.t && h.t > Date.now() ? " <span class=\"nxs-dim\">\u00B7 home in</span> " + (h.est ? "<em class=\"nxs-est\" " + NL.tipA + "=\"Estimated time until the fleet is home\">" : "") + "<span data-cd=\"" + h.t + "\"></span>" + (h.est ? "</em>" : "") : ""; })();
                 }
+                let debOurAt = 0;
                 async function loadDebris() {
                     try {
+                        if (NL.fl745 && NL.data && NL.data.get) {
+                            const g = NL.data.get("systemDebris");
+                            if (g && g.data && Array.isArray(g.data.debris) && g.age < 120000 && g.at > debOurAt) {
+                                S.debris = g.data.debris;
+                                readAt["t:" + DEBRIS_OP] = g.at;
+                                lsSet("nxsDebrisLast", S.debris);
+                                return;
+                            }
+                        }
                         const d = await transportCall(DEBRIS_OP, "GET", { id: null, query: {} });
                         if (d && Array.isArray(d.debris)) {
                             S.debris = d.debris;
+                            debOurAt = num(readAt["t:" + DEBRIS_OP]) || Date.now();
                             lsSet("nxsDebrisLast", S.debris);
                         }
                     }
@@ -46113,7 +45955,7 @@ nxtSnap | 92_gl_task_data | retired
                     scanPosTry = Date.now();
                     for (const id of need)
                         scanPosTried.add(id);
-                    const d = NL.oneMap !== false && NL.map ? await NL.map.need() : await transportCall(MAP_OP, "GET", { id: null, query: {} });
+                    const d = NL.map ? await NL.map.need() : null;
                     if (!d || !Array.isArray(d.systems))
                         return;
                     const want = new Set(need);
@@ -48858,6 +48700,25 @@ nxtSnap | 92_gl_task_data | retired
                     const w = genWork();
                     if (w.tried[id] || genGot(id))
                         return;
+                    if (NL.fl744 && NL.data && NL.data.need) {
+                        if (NL.data.paused && NL.data.paused()) {
+                            genTimers.delete(String(id));
+                            return;
+                        }
+                        paced(() => NL.data.need("report", { id })).then((r) => { if (r && r.data && !genGot(id))
+                            genBattle("/api/fleet/reports/" + id, r.data); }, () => { }).then(() => {
+                            if (genGot(id) || left <= 0) {
+                                const w2 = genWork();
+                                if (w2.attacks[id] || w2.battles[id]) {
+                                    w2.tried[id] = Date.now();
+                                    genSave(w2);
+                                }
+                                return;
+                            }
+                            setTimeout(() => genRead(id, left - 1), NL.__genRetry != null ? NL.__genRetry : 60000);
+                        });
+                        return;
+                    }
                     paced(() => getJson("/api/fleet/reports/" + id)).catch(() => { }).then(() => {
                         if (genGot(id) || left <= 0) {
                             const w2 = genWork();
@@ -51311,23 +51172,6 @@ nxtSnap | 92_gl_task_data | retired
                         tb.__html = html;
                         applyUnder(tb);
                         tickCountdowns();
-                    }
-                    const hb = sec.querySelector(".nl2-stn9-hb"), hbox = sec.querySelector(".nl2-stn9-hbox");
-                    if (hb && hbox) {
-                        const nH = (hidRows || []).length, hOpen = NL.stn9.hidOpen();
-                        hb.hidden = !nH || !!(sec.querySelector(".nl2-stn9-box") || {}).hidden;
-                        hbox.hidden = hb.hidden || !hOpen;
-                        const ht = (hOpen ? "\u25BE" : "\u25B8") + "|(" + nH + ")", ar = hb.querySelector(".nl2-ftr-ar"), hn = hb.querySelector(".nl2-ftr-n");
-                        if (hb.__t !== ht) {
-                            hb.__t = ht;
-                            ar.textContent = hOpen ? "\u25BE" : "\u25B8";
-                            hn.textContent = "(" + nH + ")";
-                        }
-                        const hh = (hidRows || []).slice().sort((a, b) => (b.fill == null ? -1 : b.fill) - (a.fill == null ? -1 : a.fill)).map(rowHtml).join(""), htb = hbox.querySelector("tbody");
-                        if (htb.__html !== hh) {
-                            htb.innerHTML = hh;
-                            htb.__html = hh;
-                        }
                     }
                     stnKick();
                 }
@@ -54525,7 +54369,7 @@ nxtSnap | 92_gl_task_data | retired
             const stationTotal = (st) => P().stationTotal(st), nearestPlanet = (x, y, l) => P().nearestPlanet(x, y, l), stationBusy = (id) => P().stationBusy(id);
             const pveMove = () => P().pveMove(), esc = (t) => P().fmt.esc(t), planetLink = (p) => P().fmt.planetLink(p), distCls = (d) => { const n = Math.round(+d); return !(n >= 0) ? "" : n <= 50 ? "nl2-sd-g" : n <= 100 ? "nl2-sd-n" : n <= 150 ? "nl2-sd-y" : n <= 200 ? "nl2-sd-o" : "nl2-sd-r"; };
             const URGENT_PCT = () => P().URGENT_PCT(), WARN_PCT = () => P().WARN_PCT(), paintStations = () => P().paintStations();
-            const STN_HIDE_KEY = "nl2.stn.hide", STN_HOPEN = "nl2.stn.hidOpen";
+            const STN_HIDE_KEY = "nl2.stn.hide";
             const stnHideOn = () => !!P().stnRoot();
             function stnHidMap() { const m = lsGet(STN_HIDE_KEY, {}); return m && typeof m === "object" ? m : {}; }
             function stnSupMap() { const m = Object.assign({}, suppressedMap()); for (const k of Object.keys(stnHidMap()))
@@ -54590,18 +54434,6 @@ nxtSnap | 92_gl_task_data | retired
                 return out;
             }
             const pveApi = {
-                stnCollectBtn(id) {
-                    const b = document.createElement("button"), w = stnCollectWhy(+id);
-                    b.type = "button";
-                    b.className = "nl2-c-green";
-                    b.setAttribute("data-scollect", String(+id));
-                    b.textContent = "Collect";
-                    if (w) {
-                        b.disabled = true;
-                        b.setAttribute(NL.tipA, w);
-                    }
-                    return b;
-                },
                 stnRepaint() { paintStations(); },
                 stnCells(id) {
                     const x = P().stations().find((q) => q.id === +id);
@@ -54685,7 +54517,6 @@ nxtSnap | 92_gl_task_data | retired
                 hideOn: stnHideOn,
                 hidMap: stnHidMap,
                 supMap: stnSupMap,
-                hidOpen: () => !!lsGet(STN_HOPEN, false),
                 setHidden: (id, on) => { const h = Object.assign({}, stnHidMap()); if (on)
                     h[id] = -1;
                 else
@@ -55539,7 +55370,7 @@ nxtSnap | 92_gl_task_data | retired
         }
         catch (e) { }
         NL.storeBuildA = true;
-        NL.storeRetired = ["nl2.ga-table.sysinfo", "nl2.fl-targets.ci"];
+        NL.storeRetired = ["nl2.ga-table.sysinfo", "nl2.fl-targets.ci", "nl2.zones.map", "nl2.gl-defense2.map", "nl2.gl-offense2.map", "nxsMapCache", "nl2.fl-targets.ranks", "nl2.fl-spy-launch.ranks"];
         if (NL.storeBuildA !== false) {
             if (NL.ptgShare !== false)
                 NL.storeRetired.push("nl2.fl-spy-launch.ci");
@@ -55598,7 +55429,7 @@ nxtSnap | 92_gl_task_data | retired
             catch (e) { }
         }
         if (NL.storeGuard !== false && Array.isArray(NL.storeEvictable)) {
-            for (const k of ["nl2.zones.map", "nl2.gl-offense2.map", "nl2.gl-defense2.map", "nl2.gl.rankList", "nl2.fl-targets.ranks", "nl2.fl-spy-launch.ranks"])
+            for (const k of ["nl2.gl.rankList"])
                 if (!NL.storeEvictable.includes(k))
                     NL.storeEvictable.push(k);
             try {
@@ -55719,7 +55550,6 @@ nxtSnap | 92_gl_task_data | retired
                     const PAGE = "/overview";
                     const HOST_SEL = ".game-content";
                     const USE_HIGHWAY = false;
-                    const MAP_CACHE_KEY = "nxsMapCache";
                     const TIMES_KEY = "nxtOutpostTimes";
                     let PLANET_H_LOW, PLANET_H_SEND;
                     let SRC_H_KEEP;
@@ -56079,7 +55909,7 @@ nxtSnap | 92_gl_task_data | retired
                     const buildingUpgrading = (o) => o.constructionType === "building_upgrade";
                     const constructing = (o) => !!o.isConstructing || buildingUpgrading(o);
                     const outpostBusy = (o) => constructing(o) || pendingFor("u" + o.id);
-                    function coordsOfPlanet(p) { const c = lsGet(MAP_CACHE_KEY, null); return c && c.origins ? c.origins[p.systemId] || null : null; }
+                    function coordsOfPlanet(p) { return NL.map ? NL.map.xy(p.systemId) : null; }
                     const distBetween = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity);
                     function levelCost(base, factor, level, doubleAfter, fromLevel, high) {
                         if (base <= 0 || level < fromLevel)
