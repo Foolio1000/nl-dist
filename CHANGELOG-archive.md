@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.237 · Dec 13, 2026
+
+**🚀 Fleet**
+- On the Genesis tab, the Core row's Next column now stays "—" while the signal is open, instead of repeating the Fades in time minus 70 minutes. Run stages still show their times in Next (FL-769)
+
 ## v0.5.236 · Dec 13, 2026
 
 **🏛️ Command Center**

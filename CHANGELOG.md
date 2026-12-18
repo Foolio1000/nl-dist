@@ -2,6 +2,30 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.257 · Dec 18, 2026
+
+Mostly clean-up. The one visible change is in Research's Artifacts.
+
+**🔬 Research**
+- Artifacts buttons use the shared table button colours, so disabled buttons show the standard grey (RE-081)
+- Research notes updated (RE-083)
+
+**🚀 Fleet**
+- Mining and PVE ship names come from the shared ship-name source (FL-792)
+- The old Fleet tables switches were retired (GL-622)
+- The unused amber Wormholes badge and its watcher were removed (FL-577)
+- Send paths in Fleet and Transfer use clearer names and plain statements (FL-736, FL-737)
+- Stations tab shares one node lookup (FL-790)
+- Comments and module notes brought up to date (FL-441, FL-579, FL-735, FL-779, FL-785, FL-791)
+
+**🏗️ Buildings and Moons**
+- Build-time code tidied and notes updated (BU-077, BU-079, BU-081)
+- The moon card countdown hover moved into the moon table module, unchanged (MO-085)
+
+**🎖️ Command Center and Global**
+- One shared way to read a game element's list key, used by Crew, Leader and page routing (GL-572, GL-576, GL-578)
+- Station Defense window times use the shared clock, same output (GL-599)
+
 ## v0.5.256 · Dec 18, 2026
 
 A clean-up release. Nothing changes on screen.
@@ -260,8 +284,3 @@ A clean-up release. Nothing changes on screen.
 
 **🚀 Fleet**
 - Genesis Reports now colours each "RSS lost / dmg" value: gold from 2.5% and red from 5%, so heavy losses stand out (FL-771)
-
-## v0.5.237 · Dec 13, 2026
-
-**🚀 Fleet**
-- On the Genesis tab, the Core row's Next column now stays "—" while the signal is open, instead of repeating the Fades in time minus 70 minutes. Run stages still show their times in Next (FL-769)
