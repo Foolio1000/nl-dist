@@ -1,11 +1,18 @@
 {
-  "version": "0.5.252",
-  "built": "2026-12-17T21:46:00.712Z",
+  "version": "0.5.253",
+  "built": "2026-12-18T00:52:37.185Z",
   "items": [
-    "FL-793"
+    "BU-085 FL-506 FL-507 FL-578 FL-609 FL-667 FL-734 FL-773 FL-780 FL-781 FL-782 FL-784 FL-795 FL-796 GL-404 GL-442 GL-549 GL-593 GL-609 GL-612 GL-613 GL-616 GL-617 RE-086"
   ],
   "notes": {},
   "history": [
+    {
+      "version": "0.5.253",
+      "items": [
+        "BU-085 FL-506 FL-507 FL-578 FL-609 FL-667 FL-734 FL-773 FL-780 FL-781 FL-782 FL-784 FL-795 FL-796 GL-404 GL-442 GL-549 GL-593 GL-609 GL-612 GL-613 GL-616 GL-617 RE-086"
+      ],
+      "notes": {}
+    },
     {
       "version": "0.5.252",
       "items": [
@@ -175,13 +182,6 @@
       "version": "0.5.234",
       "items": [
         "RE-074"
-      ],
-      "notes": {}
-    },
-    {
-      "version": "0.5.233",
-      "items": [
-        "FL-764 FL-765 FL-766 FL-767 FL-768"
       ],
       "notes": {}
     }

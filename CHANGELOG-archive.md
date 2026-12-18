@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.233 · Dec 12, 2026
+
+**🚀 Fleet**
+- A leadership vessel now shows as just its name, for example "Kalak" instead of "Kalak (Leadership Vessel) ×1", in Reports, Genesis, Patrol, Pirates, Wormholes and Expedition lists. That saves room (FL-766)
+- A Genesis base attack with Heavy Drones in its garrison is no longer labelled a Genesis Core Guard in Reports, and its rewards now show in Gains (FL-767)
+- Genesis Reports fills in a new attack's row right away when the attack is already old, instead of staying blank until you open the battle report (FL-765)
+- Genesis Active now shows "Attack on the way" with a countdown to arrival while your fleet is flying to a base, then "Engaged" once it lands. Before, the game marked the base Engaged as soon as you sent the attack, so the arrival time was hidden for the whole flight (FL-768)
+- On the Debris tab, a pile that turns out to be gone after a refused Collect drops off the list instead of staying listed (FL-764)
+
 ## v0.5.232 · Dec 11, 2026
 
 **🔔 Badges**

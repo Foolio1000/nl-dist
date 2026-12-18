@@ -2,6 +2,38 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.253 · Dec 18, 2026
+
+**🚀 Fleet**
+- Send Resources has a Gateway row for planet-to-planet sends, the same as the other fleet dialogs (FL-795)
+- The Genesis badge updates when the 2-minute launch hold ends (FL-507)
+- Fleet badges redraw less often (FL-506)
+- Genesis Reports read each battle report directly, so a row no longer shows up empty (FL-773)
+- Genesis and Xenoarchaeology gains fill in without a reload when a read was missing (FL-780)
+- Table View reads only the newest 50 battle reports on first load, so a long list doesn't hit the game's rate limit (FL-781)
+- Lost shows "—" when the battle doesn't say which side you were on (FL-782)
+- The Recall message no longer says the game refused when nothing was sent because of a pause (FL-784)
+- Clear Pirates no longer offers probes, and the new Courier Shuttle is handled like the game handles it (FL-796, GL-593)
+- The Surveys tab does less work on every redraw (FL-578)
+- The old Pre-position Salvage dialog is gone; Salvage always opens the shared fleet dialog (FL-667)
+- Unused route-table code was removed from Transfer (FL-734)
+
+**🏗️ Buildings**
+- Trade Hub goes to Unavailable when the game says it needs the Leader or deputy role (BU-085)
+
+**🔬 Research**
+- Deliver turns green for a collection artifact with the same kind of effect as a Transcended artifact you own (RE-086)
+
+**🌐 Global**
+- The unread chip counts colonization reports (GL-616)
+- Leader Modules tries again when its read of the marks fails (GL-617)
+- The saved galaxy map takes less browser storage (GL-609)
+- Marking reports read no longer makes the script re-read everything (GL-612)
+- Badges read less when the page loads (GL-613)
+- Ordinary game refusals no longer show up as script errors (GL-404)
+- A shared way to read game data with a clear answer, used by badges and Genesis (GL-442)
+- Badge tests wait on conditions instead of fixed delays (GL-549, FL-609)
+
 ## v0.5.252 · Dec 17, 2026
 
 **🚀 Fleet**
@@ -173,12 +205,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🔬 Research**
 - Artifact row details on Research > Artifacts are cleaner. The flavor text is gone, and Cost (in full numbers) and Transcend each get their own line, with any part you're short of in gold. The buttons now run Activate, Transfer, Discard, then Transcend: Transfer is blue, Transcend is purple, and a button the game disables is greyed out with the game's reason on hover (RE-074)
-
-## v0.5.233 · Dec 12, 2026
-
-**🚀 Fleet**
-- A leadership vessel now shows as just its name, for example "Kalak" instead of "Kalak (Leadership Vessel) ×1", in Reports, Genesis, Patrol, Pirates, Wormholes and Expedition lists. That saves room (FL-766)
-- A Genesis base attack with Heavy Drones in its garrison is no longer labelled a Genesis Core Guard in Reports, and its rewards now show in Gains (FL-767)
-- Genesis Reports fills in a new attack's row right away when the attack is already old, instead of staying blank until you open the battle report (FL-765)
-- Genesis Active now shows "Attack on the way" with a countdown to arrival while your fleet is flying to a base, then "Engaged" once it lands. Before, the game marked the base Engaged as soon as you sent the attack, so the arrival time was hidden for the whole flight (FL-768)
-- On the Debris tab, a pile that turns out to be gone after a refused Collect drops off the list instead of staying listed (FL-764)
