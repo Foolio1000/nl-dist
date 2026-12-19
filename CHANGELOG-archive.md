@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.239 · Dec 14, 2026
+
+**🚀 Fleet**
+- Genesis Reports rows for base attacks and Genesis Core battles now fill in as soon as the battle report exists, instead of staying blank for two minutes or more. If the first read fails, the script tries once more instead of leaving the row blank for good (FL-772)
+
 ## v0.5.238 · Dec 13, 2026
 
 **🚀 Fleet**

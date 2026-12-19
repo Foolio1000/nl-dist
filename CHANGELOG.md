@@ -2,6 +2,19 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.259 · Dec 19, 2026
+
+**🚀 Fleet**
+- The "Route(s) paused" badge opens Transfer with the Routes section open again (FL-802)
+- Transfer's action buttons stay inside their column (FL-803)
+- Spy and attack sims follow the game's sim rules, and Simulate notes the leader's bonuses (FL-775)
+- Large Fleet files were split into smaller ones, with no change on screen (FL-728, FL-739, FL-583, FL-729)
+
+**🌐 Global**
+- One shared button and chip style for our own controls; toggles light up blue when on (GL-564, EM-003)
+- The old hand-built tables in Market, Moons, Moon Scans, Station Defense, Stations, Mining and PVE, Research, the launch dialog ship list and Active fleet details were removed; every table is now the shared one (GL-433)
+- One shared way to read the game's page data behind an element (GL-426)
+
 ## v0.5.258 · Dec 18, 2026
 
 **🚀 Fleet**
@@ -288,8 +301,3 @@ A clean-up release. Nothing changes on screen.
 
 **🏗️ Buildings**
 - The Buildings Energy column now shows energy after your bonuses, matching the Energy badge. Values the script can only estimate from the planet's average bonus are in italics (BU-074)
-
-## v0.5.239 · Dec 14, 2026
-
-**🚀 Fleet**
-- Genesis Reports rows for base attacks and Genesis Core battles now fill in as soon as the battle report exists, instead of staying blank for two minutes or more. If the first read fails, the script tries once more instead of leaving the row blank for good (FL-772)

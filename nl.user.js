@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.258
+// @version      0.5.259
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.258", features: [] };
+    const NL = window.__nl2 = { version: "0.5.259", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -496,7 +496,8 @@ nl2.nl2.tbl.emres.* | 71_em_resources | own
 nl2.mo-thr.* | 84_mo_thresholds | own
 nl2.mo.phMe.* | 84_mo_phalanx | own
 nl2.mo.zone | 80_moons | own
-nl2.moScanSort | 91_td_moons | own
+nl2.moScanSort | 91_td_moons | retired
+nl2.moScanSortSec | 91_td_moons | retired
 nl2.ou.* | 85_outposts | own
 nl2.stn.* | 91_fl_stations | own
 nl2.simSweep.v | 92_gl_task_data | own
@@ -897,6 +898,16 @@ nxtSnap | 92_gl_task_data | retired
     };
     NL.fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
     NL.fiberKey = (el) => { const f = NL.fiber(el); return f && f.key != null ? String(f.key) : ""; };
+    NL.fiberProps = (el) => { if (!el)
+        return null; const k = Object.keys(el).find((x) => x.startsWith("__reactProps")); if (k)
+        return el[k] || null; const f = NL.fiber(el); return f ? f.memoizedProps || null : null; };
+    NL.fiberUp = (el, test, max) => { for (let f = NL.fiber(el), i = 0, n = max || 40; f && i < n; f = f.return, i++) {
+        try {
+            if (test(f))
+                return f;
+        }
+        catch (e) { }
+    } return null; };
     NL.clock = (t, o) => {
         const d = new Date(t);
         if (!Number.isFinite(d.getTime()))
@@ -1830,9 +1841,9 @@ nxtSnap | 92_gl_task_data | retired
 .nl2-fleet-inl .nl2-fleet-x,.nl2-fleet-inl .nl2-fleet-foot .nl2-sec{display:none}`);
     NL.fleetSlotStrip = true;
     NL.fleetScope = true;
-    NL.fleetShips1 = true;
     NL.fleetSumAfter = true;
     NL.fleetPickTop = true;
+    NL.fleetBtnCls = (sec) => "nl2-fleet-btn" + (sec ? " nl2-sec nl2-btn" : " nl2-btn nl2-t-b-info");
     NL.fleetShipsBody = (state) => {
         const n = (v) => (Number.isFinite(+v) ? +v : 0), by = new Map();
         for (const s of (state && state.ships) || []) {
@@ -1845,14 +1856,9 @@ nxtSnap | 92_gl_task_data | retired
         }
         return [...by.values()].filter((e) => e.quantity > 0 || e.damagedQuantity > 0);
     };
-    NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
-    NL.fleet = (() => {
-        const tpls = NL.store("fleet.tpl.");
-        const shut = NL.store("fleet.shut.");
-        const hwMem = NL.store("fleet.hw.");
-        const num = (v) => { const n = Math.floor(Number(String(v == null ? "" : v).replace(/[^\d.]/g, ""))); return Number.isFinite(n) && n > 0 ? n : 0; };
+    NL._flSum = (() => {
         const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
-        const label = (k) => String(k).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+        const gameDur = (sec) => NL._fl.gameDur(sec);
         const homeBy = (t) => NL.clock(t);
         const arriveAt = (t) => { const d = new Date(t); return Number.isFinite(d.getTime()) ? (NL.gl589 !== false ? NL.clock(d.getTime()) : d.toISOString().slice(11, 16) + " UTC") : ""; };
         const ONE_WAY = /transfer|deploy|relocat|coloni/i;
@@ -1876,6 +1882,75 @@ nxtSnap | 92_gl_task_data | retired
             const c = (x) => x + (est ? " nl2-fleet-est" : "");
             return [NL.h("span", { class: c("nl2-fleet-key") }, gameDur(sec)), " ", NL.h("span", { class: c("nl2-fleet-when") }, "(" + at + ")")];
         };
+        const build = (o) => {
+            const g = NL.h("div", { class: "nl2-fleet-sum", "data-nl2-sum": "" });
+            const lab = (NL.fleetInline && Array.isArray(o.sumKeys) ? o.sumKeys : ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"]).filter((k) => !(k === "Fleet slots" && (o.noSlots || NL.fleetSlotStrip)));
+            const keyK = (k) => (k === "Hydrogen" || k === "Travel" || k === "Trip Time");
+            for (const k of lab)
+                g.append(NL.h("span", keyK(k) ? { class: "nl2-fleet-keyk" } : null, k), NL.h("span", { "data-k": k }, "\u2014"));
+            if (typeof o.sumExtra === "function") {
+                let ex = [];
+                try {
+                    ex = o.sumExtra() || [];
+                }
+                catch (e) {
+                    ex = [];
+                }
+                const pos = new Map();
+                for (const [k, v, xo] of ex) {
+                    const a = NL.h("span", null, k), b = typeof v === "string" ? NL.h("span", null, v) : v, at = NL.fleetSumAfter && xo && xo.after ? g.querySelector(":scope > [data-k=\"" + xo.after + "\"]") : null;
+                    if (at) {
+                        (pos.get(at) || at).after(a, b);
+                        pos.set(at, b);
+                    }
+                    else
+                        g.append(a, b);
+                }
+            }
+            return g;
+        };
+        const paint = (sum, st, cg0, oneWayOf) => {
+            const e = st.est, d = vPend(st) ? "\u2026" : "\u2014", set = (k, v, bad) => { const el = sum.querySelector("[data-k=\"" + k + "\"]"); if (el) {
+                el.textContent = v;
+                el.classList.toggle("nl2-bad", !!bad);
+            } };
+            const n = st.ships.reduce((a, x) => a + x.qty, 0), cg = cg0;
+            set("Fleet slots", (NL.fleetSlotsText && NL.fleetSlotsText()) || "\u2014");
+            set("Ships", n ? fmt(n) + " selected" + (cg ? " \u00B7 " + fmt(cg) + " cargo" : "") : "\u2014");
+            const over = !!(e && e.hydrogenAvailable != null && e.fuel > e.hydrogenAvailable);
+            const hEl = sum.querySelector("[data-k=\"Hydrogen\"]");
+            if (hEl) {
+                const has = !vPend(st) && e && e.fuel != null;
+                hEl.textContent = "";
+                hEl.append(NL.h("span", { class: (has || !NL.fleetDashPlain ? "nl2-fleet-key" : "") + (over ? " nl2-bad" : "") }, has ? fmt(e.fuel) : d));
+                if (has && e.hydrogenAvailable != null)
+                    hEl.append(" ", NL.h("span", { class: "nl2-fleet-rem" }, "(" + fmt(e.hydrogenAvailable - e.fuel) + ")"));
+            }
+            else
+                set("Hydrogen", !vPend(st) && e && e.fuel != null ? fmt(e.fuel) + " H\u2082" + (e.hydrogenAvailable != null ? " \u00B7 " + fmt(e.hydrogenAvailable - e.fuel) + " left" : "") : d, over);
+            const fill = (k, which) => { const el = sum.querySelector("[data-k=\"" + k + "\"]"); if (el)
+                el.replaceChildren(...tripNodes(st, which)); };
+            st.oneWay = oneWayOf();
+            fill("Travel", "travel");
+            fill("Trip Time", "trip");
+            set("Home by", !vPend(st) && e && e.homeSec != null ? (e.homeEst ? "\u2248 " : "") + homeBy(Date.now() + e.homeSec * 1000) : d);
+        };
+        const stale = (sum, on) => { for (const k of ["Hydrogen", "Travel", "Trip Time", "Arrives", "Home by"]) {
+            const el = sum.querySelector("[data-k=\"" + k + "\"]");
+            if (el)
+                el.classList.toggle("nl2-fleet-stale", on);
+        } };
+        return { homeBy, arriveAt, ONE_WAY, vPend, tripNodes, build, paint, stale };
+    })();
+    NL.capitals = Object.freeze(["dreadnought", "titan", "arc_titan"]);
+    NL.fleet = (() => {
+        const tpls = NL.store("fleet.tpl.");
+        const shut = NL.store("fleet.shut.");
+        const hwMem = NL.store("fleet.hw.");
+        const num = (v) => { const n = Math.floor(Number(String(v == null ? "" : v).replace(/[^\d.]/g, ""))); return Number.isFinite(n) && n > 0 ? n : 0; };
+        const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
+        const label = (k) => String(k).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+        const { ONE_WAY, vPend, tripNodes } = NL._flSum;
         let open = null;
         const { gameDur, gold, TRANSPORTS, loadGameFit, fitState, fitToNeed, trimTransfer, hCap, fuelRoom, refitCut, fitShips } = NL._fl;
         NL.qtyDash = true;
@@ -2003,7 +2078,7 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-fleet-sum .nl2-fleet-key.nl2-bad{color:var(--nl2-bad, #f87171)}.nl2-fleet-sum .nl2-fleet-rem{font-size:13px;color:var(--nl2-dim, #8aa3c0)}
     .nl2-fleet-sum{align-items:baseline}
     .nl2-fleet .nl2-fleet-when{color:#fff;font-weight:500}.nl2-fleet .nl2-fleet-est{font-style:italic}.nl2-fleet .nl2-fleet-note{white-space:pre-line}
-    .nl2-fleet .nl2-fleet-btn.nl2-fleet-warnbtn{background:rgba(251,146,60,.12);border-color:rgba(251,146,60,.55);color:#fb923c}.nl2-fleet .nl2-fleet-armed{font-weight:700}.nl2-fleet .nl2-fleet-stale{opacity:.55}.nl2-fleet .nl2-fleet-qty input:focus,.nl2-fleet .nl2-fleet-qty input:focus-visible{outline:none!important;box-shadow:none!important}.nl2-fleet.nl2-fleet-steady .nl2-fleet-msg{min-height:1.4em}.nl2-fleet.nl2-fleet-steady .nl2-fleet-sum > span{min-height:18px}.nl2-fleet .nl2-fleet-qty.nl2-fleet-short{border:2px solid #fb923c;padding:0 3px}.nl2-fleet .nl2-fleet-qty.nl2-fleet-short input{color:#fb923c;font-weight:700}
+    .nl2-fleet .nl2-fleet-armed{font-weight:700}.nl2-fleet .nl2-fleet-stale{opacity:.55}.nl2-fleet .nl2-fleet-qty input:focus,.nl2-fleet .nl2-fleet-qty input:focus-visible{outline:none!important;box-shadow:none!important}.nl2-fleet.nl2-fleet-steady .nl2-fleet-msg{min-height:1.4em}.nl2-fleet.nl2-fleet-steady .nl2-fleet-sum > span{min-height:18px}.nl2-fleet .nl2-fleet-qty.nl2-fleet-short{border:2px solid #fb923c;padding:0 3px}.nl2-fleet .nl2-fleet-qty.nl2-fleet-short input{color:#fb923c;font-weight:700}
     .nl2-fleet-tplq{margin-right:26px}.nl2-fleet-cols{display:flex;justify-content:flex-end;gap:60px;padding:0 70px 2px 0;font:600 12px Rajdhani,sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted,#c0cce0)}.nl2-fleet-cols>span:first-child{margin-right:auto}
     .nl2-fleet-more>summary{cursor:pointer;color:#94a3b8;margin:4px 0}
     .nl2-fleet-chka{background:none;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;font-size:12px;padding:0 6px;margin-left:4px;cursor:pointer}
@@ -2018,9 +2093,7 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-fleet-tt{display:flex;align-items:center;gap:6px;flex:1;min-width:180px}
     .nl2-fleet-tt select{flex:1}
     .nl2-fleet-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
-    .nl2-fleet-btn{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.55);color:var(--nl2-info, #38bdf8);border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer}
-    .nl2-fleet-btn.nl2-sec{background:none;color:var(--text-muted,#c0cce0);border-color:rgba(120,200,255,.12)}
-    .nl2-fleet-btn[disabled]{opacity:.45;cursor:default}
+    .nl2-fleet .nl2-fleet-btn.nl2-btn{height:29px}      
     [data-nl2-busy]{opacity:.6;cursor:progress!important}`));
         const cssFit = () => NL.css("fleet-fit", `.nl2-fleet{overflow-x:hidden}
     .nl2-fleet .nl2-fleet-qty{padding:0 4px;min-height:26px;box-sizing:border-box;flex:none}
@@ -2252,6 +2325,7 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     armKey = null;
                     sendBtn.classList.remove("nl2-fleet-warnbtn");
+                    sendBtn.classList.replace("nl2-t-b-amber", "nl2-t-b-info");
                     if (!st.sending)
                         sendBtn.textContent = goLabel;
                     for (const el of (msg.parentNode || body).querySelectorAll(".nl2-fleet-armed"))
@@ -2285,6 +2359,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     sendBtn.textContent = armLabel;
                     sendBtn.classList.add("nl2-fleet-warnbtn");
+                    sendBtn.classList.replace("nl2-t-b-info", "nl2-t-b-amber");
                     sendBtn.disabled = false;
                     return Promise.resolve(false);
                 };
@@ -2292,7 +2367,7 @@ nxtSnap | 92_gl_task_data | retired
                     reveal();
                     const box = NL.h("div", { class: "nl2-fleet-ask" }, q.title ? NL.h("b", null, q.title) : null, NL.h("div", null, q.text || ""));
                     const done = (v) => { box.remove(); sendBtn.disabled = !!problem() || st.sending; res(v); };
-                    box.append(NL.h("div", { class: "nl2-fleet-askb" }, NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: () => done(false) }, "Back"), NL.h("button", { type: "button", class: "nl2-fleet-btn", onclick: () => done(true) }, q.go || "Launch anyway")));
+                    box.append(NL.h("div", { class: "nl2-fleet-askb" }, NL.h("button", { type: "button", class: NL.fleetBtnCls(true), onclick: () => done(false) }, "Back"), NL.h("button", { type: "button", class: NL.fleetBtnCls(), onclick: () => done(true) }, q.go || "Launch anyway")));
                     sendBtn.disabled = true;
                     msg.before(box);
                 });
@@ -2307,8 +2382,8 @@ nxtSnap | 92_gl_task_data | retired
                 } };
                 const body = NL.h("div");
                 const goLabel = (NL.fleetGoWord && o.goWord) || "Launch";
-                const sendBtn = NL.h("button", { type: "button", class: "nl2-fleet-btn" }, goLabel);
-                const tplBtn = useTpl && fields.has("ships") ? NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", title: "Save this ship mix as the " + (o.title || o.kind) + " template" }, "Save as template") : null;
+                const sendBtn = NL.h("button", { type: "button", class: NL.fleetBtnCls() }, goLabel);
+                const tplBtn = useTpl && fields.has("ships") ? NL.h("button", { type: "button", class: NL.fleetBtnCls(true), title: "Save this ship mix as the " + (o.title || o.kind) + " template" }, "Save as template") : null;
                 let gone = false;
                 const close = () => { if (gone)
                     return; gone = true; clearTimeout(estTimer); if (estCtl)
@@ -2319,7 +2394,7 @@ nxtSnap | 92_gl_task_data | retired
                     e.stopPropagation();
                     close();
                 } };
-                const panel = NL.h("div", { class: "nl2-fleet" + (NL.fleetCombat && (o.templates || o.wide) ? " nl2-fleet-wide" : "") + " nl2-fleet-steady", role: "dialog", "aria-label": o.title || "Fleet" }, NL.h("div", { class: "nl2-fleet-head" }, NL.h("h3", null, o.title || "Send fleet"), NL.h("button", { type: "button", class: "nl2-fleet-x", title: "Close", onclick: close }, "\u00D7")), body, chk, msg, NL.h("div", { class: "nl2-fleet-foot" }, tplBtn, NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: close }, "Cancel"), sendBtn));
+                const panel = NL.h("div", { class: "nl2-fleet" + (NL.fleetCombat && (o.templates || o.wide) ? " nl2-fleet-wide" : "") + " nl2-fleet-steady", role: "dialog", "aria-label": o.title || "Fleet" }, NL.h("div", { class: "nl2-fleet-head" }, NL.h("h3", null, o.title || "Send fleet"), NL.h("button", { type: "button", class: "nl2-fleet-x", title: "Close", onclick: close }, "\u00D7")), body, chk, msg, NL.h("div", { class: "nl2-fleet-foot" }, tplBtn, NL.h("button", { type: "button", class: NL.fleetBtnCls(true), onclick: close }, "Cancel"), sendBtn));
                 const ov = NL.h("div", { class: INL ? "nl2-fleet-inl" : "nl2-fleet-ov" + (hidden ? " nl2-fleet-oc" : "") }, panel);
                 ov.addEventListener("mousedown", (e) => { if (e.target === ov && !INL)
                     close(); });
@@ -2469,32 +2544,8 @@ nxtSnap | 92_gl_task_data | retired
                         line.append("Fuel: ", NL.h("span", { class: over ? "nl2-bad" : null }, !vPend(st) && e && e.fuel != null ? fmt(e.fuel) + " H\u2082" : d), !vPend(st) && e && e.hydrogenAvailable != null ? " (" + fmt(e.hydrogenAvailable) + " available)" : "", ...[" \u00B7 Travel: ", tripNodes(st, "travel"), " \u00B7 Trip Time: ", tripNodes(st, "trip")].flat());
                     }
                     const sum = body.querySelector("[data-nl2-sum]");
-                    if (sum) {
-                        const e = st.est, d = vPend(st) ? "\u2026" : "\u2014", set = (k, v, bad) => { const el = sum.querySelector("[data-k=\"" + k + "\"]"); if (el) {
-                            el.textContent = v;
-                            el.classList.toggle("nl2-bad", !!bad);
-                        } };
-                        const n = st.ships.reduce((a, x) => a + x.qty, 0), cg = cap();
-                        set("Fleet slots", (NL.fleetSlotsText && NL.fleetSlotsText()) || "\u2014");
-                        set("Ships", n ? fmt(n) + " selected" + (cg ? " \u00B7 " + fmt(cg) + " cargo" : "") : "\u2014");
-                        const over = !!(e && e.hydrogenAvailable != null && e.fuel > e.hydrogenAvailable);
-                        const hEl = sum.querySelector("[data-k=\"Hydrogen\"]");
-                        if (hEl) {
-                            const has = !vPend(st) && e && e.fuel != null;
-                            hEl.textContent = "";
-                            hEl.append(NL.h("span", { class: (has || !NL.fleetDashPlain ? "nl2-fleet-key" : "") + (over ? " nl2-bad" : "") }, has ? fmt(e.fuel) : d));
-                            if (has && e.hydrogenAvailable != null)
-                                hEl.append(" ", NL.h("span", { class: "nl2-fleet-rem" }, "(" + fmt(e.hydrogenAvailable - e.fuel) + ")"));
-                        }
-                        else
-                            set("Hydrogen", !vPend(st) && e && e.fuel != null ? fmt(e.fuel) + " H\u2082" + (e.hydrogenAvailable != null ? " \u00B7 " + fmt(e.hydrogenAvailable - e.fuel) + " left" : "") : d, over);
-                        const fill = (k, which) => { const el = sum.querySelector("[data-k=\"" + k + "\"]"); if (el)
-                            el.replaceChildren(...tripNodes(st, which)); };
-                        st.oneWay = oneWayOf();
-                        fill("Travel", "travel");
-                        fill("Trip Time", "trip");
-                        set("Home by", !vPend(st) && e && e.homeSec != null ? (e.homeEst ? "\u2248 " : "") + homeBy(Date.now() + e.homeSec * 1000) : d);
-                    }
+                    if (sum)
+                        NL._flSum.paint(sum, st, cap(), oneWayOf);
                     const aboveEl = body.querySelector(".nl2-fleet-above");
                     if (aboveEl) {
                         try {
@@ -2524,11 +2575,7 @@ nxtSnap | 92_gl_task_data | retired
                             if (el)
                                 el.classList.toggle("nl2-fleet-stale", stale);
                         if (sum)
-                            for (const k of ["Hydrogen", "Travel", "Trip Time", "Arrives", "Home by"]) {
-                                const el = sum.querySelector("[data-k=\"" + k + "\"]");
-                                if (el)
-                                    el.classList.toggle("nl2-fleet-stale", stale);
-                            }
+                            NL._flSum.stale(sum, stale);
                         if (typeof NL._kick === "function")
                             NL._kick();
                         for (const el of [aboveEl, noteEl, chk, msg])
@@ -2871,7 +2918,7 @@ nxtSnap | 92_gl_task_data | retired
                             const refit = () => { doFit(); draw(); reEstimate(); };
                             tsel.addEventListener("change", () => { st.only = tsel.value === "" ? null : tsel.value; refit(); });
                             if (o.shipTools || fitTools) {
-                                const tb = (text, run) => NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: () => { run(); draw(); reEstimate(); } }, text);
+                                const tb = (text, run) => NL.h("button", { type: "button", class: NL.fleetBtnCls(true), onclick: () => { run(); draw(); reEstimate(); } }, text);
                                 body.append(row("Transport type", tsel));
                                 body.append(NL.h("div", { class: "nl2-fleet-tools" }, tb("Select all", () => { for (const x of st.ships)
                                     x.qty = x.have; st.short = false; }), tb("Clear selection", () => { for (const x of st.ships)
@@ -2883,7 +2930,7 @@ nxtSnap | 92_gl_task_data | retired
                         const list = NL.h("div", { class: "nl2-fleet-list" });
                         leaderRow();
                         if (o.selectTools && st.ships.length) {
-                            const tb = (text, run) => NL.h("button", { type: "button", class: "nl2-fleet-btn nl2-sec", onclick: () => { run(); draw(); reEstimate(); } }, text);
+                            const tb = (text, run) => NL.h("button", { type: "button", class: NL.fleetBtnCls(true), onclick: () => { run(); draw(); reEstimate(); } }, text);
                             body.append(NL.h("div", { class: "nl2-fleet-tools" }, tb("Select all", () => { for (const x of st.ships)
                                 if (!x.held)
                                     x.qty = x.have; }), tb("Clear selection", () => { for (const x of st.ships)
@@ -3022,33 +3069,8 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     if (wantEst && typeof o.etaAbove === "function")
                         body.append(NL.h("div", { class: "nl2-fleet-eta nl2-fleet-above" }));
-                    if (sumRows) {
-                        const g = NL.h("div", { class: "nl2-fleet-sum", "data-nl2-sum": "" });
-                        const lab = (NL.fleetInline && Array.isArray(o.sumKeys) ? o.sumKeys : ["Fleet slots", "Ships", "Hydrogen", "Travel", "Trip Time"]).filter((k) => !(k === "Fleet slots" && (o.noSlots || NL.fleetSlotStrip)));
-                        const keyK = (k) => (k === "Hydrogen" || k === "Travel" || k === "Trip Time");
-                        for (const k of lab)
-                            g.append(NL.h("span", keyK(k) ? { class: "nl2-fleet-keyk" } : null, k), NL.h("span", { "data-k": k }, "\u2014"));
-                        if (typeof o.sumExtra === "function") {
-                            let ex = [];
-                            try {
-                                ex = o.sumExtra() || [];
-                            }
-                            catch (e) {
-                                ex = [];
-                            }
-                            const pos = new Map();
-                            for (const [k, v, xo] of ex) {
-                                const a = NL.h("span", null, k), b = typeof v === "string" ? NL.h("span", null, v) : v, at = NL.fleetSumAfter && xo && xo.after ? g.querySelector(":scope > [data-k=\"" + xo.after + "\"]") : null;
-                                if (at) {
-                                    (pos.get(at) || at).after(a, b);
-                                    pos.set(at, b);
-                                }
-                                else
-                                    g.append(a, b);
-                            }
-                        }
-                        body.append(g);
-                    }
+                    if (sumRows)
+                        body.append(NL._flSum.build(o));
                     if (wantEst && !sumRows)
                         body.append(NL.h("div", { class: "nl2-fleet-eta" }));
                     if (wantEst && typeof o.etaNote === "function")
@@ -5987,8 +6009,8 @@ nxtSnap | 92_gl_task_data | retired
                     ch = null;
                 }
                 const note = ch ? (ch.until ? "Hidden until " + NL.clock(ch.until) : "Hidden indefinitely") : "";
-                const btns = ch ? "<button type=\"button\" class=\"nl2-sybtn\" data-yard=\"" + k + "\" data-act=\"show\">Show</button>"
-                    : SY_ACTS.filter((a) => a[0] !== "show").map((a) => "<button type=\"button\" class=\"nl2-sybtn\" data-yard=\"" + k + "\" data-act=\"" + a[0] + "\"" + ">" + a[1].replace("Hide for ", "").replace("Hide ", "") + "</button>").join("");
+                const btns = ch ? "<button type=\"button\" class=\"nl2-sybtn nl2-btn nl2-t-b-info\" data-yard=\"" + k + "\" data-act=\"show\">Show</button>"
+                    : SY_ACTS.filter((a) => a[0] !== "show").map((a) => "<button type=\"button\" class=\"nl2-sybtn nl2-btn nl2-t-b-info\" data-yard=\"" + k + "\" data-act=\"" + a[0] + "\"" + ">" + a[1].replace("Hide for ", "").replace("Hide ", "") + "</button>").join("");
                 if (dirty)
                     glSave("idleChoice", syChoice);
                 return "<span class=\"nl2-sygrp\"><span class=\"nl2-sylbl\">Hide " + YARD_NAME[k] + "</span>" + (note ? "<span class=\"nl2-synote\">" + glEsc(note) + "</span>" : "") + btns + "</span>";
@@ -6008,18 +6030,18 @@ nxtSnap | 92_gl_task_data | retired
                 if (ch)
                     nh++;
                 const note = ch ? (ch.until ? "Hidden until " + fmt(ch.until) : "Hidden indefinitely") : "";
-                const btns = ch ? "<button type=\"button\" class=\"nl2-sybtn\" data-yard=\"" + k + "\" data-act=\"show\">Show</button>"
-                    : [["24h", "24 hours"], ["7d", "7 days"], ["forever", "Indefinitely"]].map(([a, t]) => "<button type=\"button\" class=\"nl2-sybtn\" data-yard=\"" + k + "\" data-act=\"" + a + "\">" + t + "</button>").join("");
+                const btns = ch ? "<button type=\"button\" class=\"nl2-sybtn nl2-btn nl2-t-b-info\" data-yard=\"" + k + "\" data-act=\"show\">Show</button>"
+                    : [["24h", "24 hours"], ["7d", "7 days"], ["forever", "Indefinitely"]].map(([a, t]) => "<button type=\"button\" class=\"nl2-sybtn nl2-btn nl2-t-b-info\" data-yard=\"" + k + "\" data-act=\"" + a + "\">" + t + "</button>").join("");
                 return row(lbl, note, btns);
             });
             if (gameNote) {
                 nh++;
-                rows.unshift(row("Shipyard reminder", gameNote, "<button type=\"button\" class=\"nl2-sybtn\" data-act=\"show\">Show</button>"));
+                rows.unshift(row("Shipyard reminder", gameNote, "<button type=\"button\" class=\"nl2-sybtn nl2-btn nl2-t-b-info\" data-act=\"show\">Show</button>"));
             }
             if (dirty)
                 glSave("idleChoice", syChoice);
             syPanelHtml = rows.join("");
-            return "<span class=\"nl2-symenu\"><button type=\"button\" class=\"nl2-sybtn nl2-symenu-btn" + (nh ? " nl2-sysel" : "") + "\" data-menu=\"1\" aria-expanded=\"" + syMenuOpen + "\">" + (nh ? nh + " hidden" : "Hide") + " \u25BE</button></span>";
+            return "<span class=\"nl2-symenu\"><button type=\"button\" class=\"nl2-sybtn nl2-chip nl2-symenu-btn" + (nh ? " nl2-sysel" : "") + "\" aria-pressed=\"" + !!nh + "\" data-menu=\"1\" aria-expanded=\"" + syMenuOpen + "\">" + (nh ? nh + " hidden" : "Hide") + " \u25BE</button></span>";
         }
         let syPanelHtml = "";
         const HIDE_UNI = true;
@@ -6033,15 +6055,15 @@ nxtSnap | 92_gl_task_data | retired
         } return c || null; };
         function uniRow(lbl, k, yard, ch, gameMuted) {
             const ya = yard ? " data-yard=\"" + yard + "\"" : "", note = ch ? (ch.until ? "Hidden until " + uniFmt(ch.until) : "Hidden indefinitely") : gameMuted ? "Muted in game" : "";
-            const btns = note ? "<button type=\"button\" class=\"nl2-sybtn\" data-k=\"" + k + "\"" + ya + " data-act=\"show\">Show</button>"
-                : [["24h", "24 hours"], ["7d", "7 days"], ["forever", "Indefinitely"]].map(([a, t]) => "<button type=\"button\" class=\"nl2-sybtn\" data-k=\"" + k + "\"" + ya + " data-act=\"" + a + "\">" + t + "</button>").join("");
+            const btns = note ? "<button type=\"button\" class=\"nl2-sybtn nl2-btn nl2-t-b-info\" data-k=\"" + k + "\"" + ya + " data-act=\"show\">Show</button>"
+                : [["24h", "24 hours"], ["7d", "7 days"], ["forever", "Indefinitely"]].map(([a, t]) => "<button type=\"button\" class=\"nl2-sybtn nl2-btn nl2-t-b-info\" data-k=\"" + k + "\"" + ya + " data-act=\"" + a + "\">" + t + "</button>").join("");
             return { hid: !!note, html: "<div class=\"nl2-symrow\"><span class=\"nl2-sylbl\">" + lbl + "</span><span class=\"nl2-symact\">" + (note ? "<span class=\"nl2-synote\">" + glEsc(note) + "</span>" : "") + btns + "</span></div>" };
         }
         const uniSec = (t) => "<div class=\"nl2-symsec\">" + t + "</div>";
         function uniButton(rows) {
             const nh = rows.filter((r) => r.hid).length;
             syPanelHtml = rows.map((r) => r.html).join("");
-            return "<span class=\"nl2-symenu\"><button type=\"button\" class=\"nl2-sybtn nl2-symenu-btn" + (nh ? " nl2-sysel" : "") + "\" data-menu=\"1\" aria-expanded=\"" + syMenuOpen + "\">" + (nh ? nh + " hidden" : "Hide") + " \u25BE</button></span>";
+            return "<span class=\"nl2-symenu\"><button type=\"button\" class=\"nl2-sybtn nl2-chip nl2-symenu-btn" + (nh ? " nl2-sysel" : "") + "\" aria-pressed=\"" + !!nh + "\" data-menu=\"1\" aria-expanded=\"" + syMenuOpen + "\">" + (nh ? nh + " hidden" : "Hide") + " \u25BE</button></span>";
         }
         function planetMenu(cur) {
             const sb = syChoice.buildings || (syChoice.buildings = {}), sr = syChoice.research || (syChoice.research = {}), sy = syChoice.yard || (syChoice.yard = {});
@@ -6195,7 +6217,7 @@ nxtSnap | 92_gl_task_data | retired
                 ch = null;
             }
             const note = st !== "hidden" ? "" : !ch ? "Hidden" : ch.until ? "Hidden until " + NL.clock(ch.until) : "Hidden indefinitely";
-            const html = SH_MENU && kind === "shipyard" ? yardMenu(cur, st === "hidden" ? note : "") : kind === "shipyard" && st !== "hidden" ? yardBtns(cur) : (note ? "<span class=\"nl2-synote\">" + glEsc(note) + "</span>" : "") + SY_ACTS.filter((a) => a[0] !== "show" || st === "hidden").map((a) => "<button type=\"button\" class=\"nl2-sybtn" + (ch && ch.act === a[0] ? " nl2-sysel" : "") + "\" data-act=\"" + a[0] + "\"" + (ch && ch.act === a[0] ? " aria-pressed=\"true\"" : "") + ">" + a[1] + "</button>").join("");
+            const html = SH_MENU && kind === "shipyard" ? yardMenu(cur, st === "hidden" ? note : "") : kind === "shipyard" && st !== "hidden" ? yardBtns(cur) : (note ? "<span class=\"nl2-synote\">" + glEsc(note) + "</span>" : "") + SY_ACTS.filter((a) => a[0] !== "show" || st === "hidden").map((a) => "<button type=\"button\" class=\"nl2-sybtn nl2-chip" + (ch && ch.act === a[0] ? " nl2-sysel" : "") + "\" data-act=\"" + a[0] + "\" aria-pressed=\"" + !!(ch && ch.act === a[0]) + "\">" + a[1] + "</button>").join("");
             if (box.dataset.sig !== html) {
                 box.dataset.sig = html;
                 box.innerHTML = html;
@@ -6245,9 +6267,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-syopts{position:absolute;right:16px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
       .nl2-syopts.nl2-syopts-moon{z-index:2}
       .nl2-syopts.nl2-syopts-moon .nl2-synote{position:absolute;right:0;bottom:100%;margin-bottom:4px}
-      .nl2-sybtn{display:inline-flex;align-items:center;box-sizing:border-box;height:24px;padding:0 10px;border-radius:6px;border:1px solid rgba(120,200,255,.35);background:rgba(56,189,248,.10);color:var(--nl2-text);font-family:Rajdhani,"Exo 2",sans-serif;font-size:13px;font-weight:600;letter-spacing:.3px;line-height:1;white-space:nowrap;cursor:pointer}
-      .nl2-sybtn:hover:not(:disabled){background:rgba(56,189,248,.22);color:#fff}
-      .nl2-sybtn.nl2-sysel{background:rgba(251,191,36,.22);border-color:rgba(245,158,11,.6);color:#fbbf24}
+      .nl2-sybtn{display:inline-flex;align-items:center;height:24px;letter-spacing:.3px;line-height:1}      
       .nl2-sygrp{display:inline-flex;align-items:center;gap:6px}
       .nl2-sygrp + .nl2-sygrp{margin-left:10px;padding-left:12px;border-left:1px solid rgba(120,200,255,.25)}
       .nl2-sylbl{color:#9fb3c8;font-family:Rajdhani,"Exo 2",sans-serif;font-size:14px;font-weight:700;white-space:nowrap}
@@ -7759,7 +7779,7 @@ nxtSnap | 92_gl_task_data | retired
         function askBio(msg) {
             return new Promise((res) => {
                 const w = NL.h("div", { class: "nl2-bioask" });
-                w.innerHTML = "<div class=\"nl2-bioask-box\" role=\"dialog\" aria-modal=\"true\"><div class=\"nl2-bioask-title\">Low Bio warning</div><div class=\"nl2-bioask-msg\"></div><div class=\"nl2-bioask-btns\"><button type=\"button\" class=\"nl2-bioask-no\">Cancel</button><button type=\"button\" class=\"nl2-bioask-yes\">Continue</button></div></div>";
+                w.innerHTML = "<div class=\"nl2-bioask-box\" role=\"dialog\" aria-modal=\"true\"><div class=\"nl2-bioask-title\">Low Bio warning</div><div class=\"nl2-bioask-msg\"></div><div class=\"nl2-bioask-btns\"><button type=\"button\" class=\"nl2-bioask-no nl2-btn nl2-t-b-info\">Cancel</button><button type=\"button\" class=\"nl2-bioask-yes nl2-btn nl2-t-b-amber\">Continue</button></div></div>";
                 w.querySelector(".nl2-bioask-msg").textContent = msg;
                 const done = (v) => { document.removeEventListener("keydown", onKey, true); w.remove(); res(v); };
                 const onKey = (e) => { if (e.key === "Escape") {
@@ -7806,8 +7826,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-bioask-title{font-size:18px;font-weight:700;color:#fbbf24;margin-bottom:8px}
       .nl2-bioask-msg{font-size:15px;line-height:1.35;margin-bottom:14px}
       .nl2-bioask-btns{display:flex;justify-content:flex-end;gap:8px}
-      .nl2-bioask-btns button{height:30px;padding:0 14px;border-radius:999px;border:1px solid rgba(120,200,255,.35);background:rgba(56,189,248,.10);color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
-      .nl2-bioask-btns .nl2-bioask-yes{background:rgba(251,191,36,.22);border-color:rgba(245,158,11,.6);color:#fbbf24}`);
+      .nl2-bioask-btns button{height:30px;padding:0 14px}      `);
                 NL.onData(/^\/api\/fleet\/supply(\?|$)/, (p, d) => gotSupply(d));
                 NL.onData(/^\/api\/planets\/\d+\/shipyard(\?|$)/, (p, d) => gotShipBio(d));
                 if (typeof NL.onRequestGate === "function")
@@ -8947,7 +8966,7 @@ nxtSnap | 92_gl_task_data | retired
             const ooAmt = (k, n) => "<span class=\"nl2-oo-amt\" data-nl2-tip=\"" + glEsc(Math.round(n).toLocaleString("en-US") + " " + ooRes(k)) + "\">" + ooIcon(k) + "<span>" + NL.fmt(n, true) + "</span>" + (OO_NAME[k] ? "" : " " + glEsc(ooRes(k))) + "</span>";
             const ooRate = (r) => { if (!(r > 0))
                 return "\u2014"; const d = r >= 100 ? 0 : r >= 10 ? 1 : r >= 1 ? 2 : 4; return (+r.toFixed(d)).toLocaleString("en-US", { maximumFractionDigits: d }); };
-            let ooOrders = null, ooHubs = {}, ooAt = 0, ooBusy = false, ooErr = "", ooMe = "", ooSort = { k: "val", d: -1 }, ooF = { hub: "", pay: "", get: "" };
+            let ooOrders = null, ooHubs = {}, ooAt = 0, ooBusy = false, ooErr = "", ooMe = "", ooF = { hub: "", pay: "", get: "" };
             let ooOn = false, ooStripped = null;
             NL.ooRow = (o, hubs, me) => {
                 const offer = +o.offerAmount || 0, left = o.offerRemaining != null ? +o.offerRemaining : offer, ask = +o.requestAmount || 0;
@@ -9002,13 +9021,6 @@ nxtSnap | 92_gl_task_data | retired
                 ooBusy = false;
                 ooPaint();
             };
-            const COLS = [["hub", "Hub"], ["player", "Player"], ["pay", "You pay"], ["get", "You receive"], ["rate", "Rate"], ["val", "Value"], ["act", ""]];
-            const ooSortKey = (r, k) => k === "pay" ? r.pw || r.pay : k === "get" ? r.gw || r.get : k === "val" ? (r.val == null ? -1 : r.val) : r[k];
-            const ooOpts = (key, label) => {
-                const ks = [...new Set((ooOrders || []).map((r) => r[key]))].sort((a, b) => ooRes(a).localeCompare(ooRes(b)));
-                return "<select class=\"nl2-oo-f\" data-f=\"" + (key === "payK" ? "pay" : "get") + "\"><option value=\"\">" + label + ": all</option>" + ks.map((k) => "<option value=\"" + glEsc(k) + "\"" + (ooF[key === "payK" ? "pay" : "get"] === k ? " selected" : "") + ">" + glEsc(ooRes(k)) + "</option>").join("") + "</select>";
-            };
-            NL.ooTbl = true;
             let ooT = null, ooBar = null;
             const ooSel = (f, label, list) => {
                 const s = ooBar.querySelector("select[data-f=\"" + f + "\"]"), sig = list.map((x) => x[0]).join("|");
@@ -9030,7 +9042,7 @@ nxtSnap | 92_gl_task_data | retired
                 box.replaceChildren();
                 const sel = (f) => { const s = NL.h("select", { class: "nl2-oo-f", "data-f": f }); s.addEventListener("change", () => { ooF[f] = s.value; ooPaint(); }); return s; };
                 const btn = (cls, txt, fn) => { const b = NL.h("button", { type: "button", class: cls }, txt); b.addEventListener("click", fn); return b; };
-                ooBar = NL.h("div", { class: "nl2-oo-bar" }, NL.h("span", { class: "nl2-oo-count" }), NL.h("span", { class: "nl2-oo-sp" }), sel("hub"), sel("pay"), sel("get"), btn("nl2-oo-clear", "Clear", () => { ooF = { hub: "", pay: "", get: "" }; ooPaint(); }), NL.h("span", { class: "nl2-oo-read" }), btn("nl2-oo-ref", "Refresh", () => ooLoad()), NL.h("div", { class: "nl2-oo-err" }));
+                ooBar = NL.h("div", { class: "nl2-oo-bar" }, NL.h("span", { class: "nl2-oo-count" }), NL.h("span", { class: "nl2-oo-sp" }), sel("hub"), sel("pay"), sel("get"), btn("nl2-oo-clear nl2-btn nl2-t-b-info", "Clear", () => { ooF = { hub: "", pay: "", get: "" }; ooPaint(); }), NL.h("span", { class: "nl2-oo-read" }), btn("nl2-oo-ref nl2-btn nl2-t-b-info", "Refresh", () => ooLoad()), NL.h("div", { class: "nl2-oo-err" }));
                 ooT = NL.table.mount(box, {
                     id: "mkt-oo",
                     top: ooBar,
@@ -9042,7 +9054,7 @@ nxtSnap | 92_gl_task_data | retired
                         { k: "rate", l: "Rate", w: 110 },
                         { k: "val", l: "Value", w: 90 },
                     ],
-                    actions: { w: 84, list: [{ k: "buy", label: "Buy now", show: (r) => !r.o.mine, run: (r) => { ooShow(false); NL.ooBuy(r.o); } }] },
+                    actions: { w: 84, list: [{ k: "buy", label: "Buy now", cls: "nl2-t-b-info", show: (r) => !r.o.mine, run: (r) => { ooShow(false); NL.ooBuy(r.o); } }] },
                     empty: () => (!ooOrders ? (ooBusy ? "Reading the open orders\u2026" : "") : ooOrders.length ? "No open orders match the filters." : "No open orders on the market right now."),
                 });
             }
@@ -9075,30 +9087,8 @@ nxtSnap | 92_gl_task_data | retired
             }
             function ooPaint() {
                 const box = document.querySelector(".nl2-oo");
-                if (!box)
-                    return;
-                if (NL.ooTbl !== false && NL.table && NL.table.mount)
-                    return ooPaintT(box);
-                const rows = (ooOrders || []).filter((r) => (!ooF.hub || String(r.hubId) === ooF.hub) && (!ooF.pay || r.payK === ooF.pay) && (!ooF.get || r.getK === ooF.get));
-                const { k, d } = ooSort;
-                rows.sort((a, b) => { const x = ooSortKey(a, k), y = ooSortKey(b, k); const c = typeof x === "string" || typeof y === "string" ? String(x).localeCompare(String(y)) : (x || 0) - (y || 0); return c * d || a.id - b.id; });
-                const hubIds = [...new Set((ooOrders || []).map((r) => r.hubId))].sort((a, b) => a - b);
-                const hubSel = "<select class=\"nl2-oo-f\" data-f=\"hub\"><option value=\"\">Hub: all</option>" + hubIds.map((h) => { const nm = String((ooHubs[h] || {}).name || "Hub " + h).replace(/^Hub\s+/i, ""); return "<option value=\"" + h + "\"" + (ooF.hub === String(h) ? " selected" : "") + ">" + glEsc(nm) + "</option>"; }).join("") + "</select>";
-                const count = ooOrders ? rows.length + (rows.length === ooOrders.length ? "" : " of " + ooOrders.length) + " open order" + (ooOrders.length === 1 ? "" : "s") : "";
-                const read = ooBusy ? "Reading\u2026" : ooAt ? "Read " + NL.clock(ooAt) : "";
-                const head = "<tr>" + COLS.map(([ck, lb]) => "<th class=\"nl2-oo-" + ck + "\"" + (ck === "act" ? "" : " data-k=\"" + ck + "\"") + ">" + lb + (ck === k ? (d > 0 ? " \u25B2" : " \u25BC") : "") + "</th>").join("") + "</tr>";
-                const body = rows.map((r) => "<tr class=\"" + (r.mine ? "nl2-oo-mine" : "") + "\">"
-                    + "<td class=\"nl2-oo-hub\">" + glEsc(r.hub) + "</td>"
-                    + "<td class=\"nl2-oo-player\"><span class=\"nl2-oo-cut\" data-nl2-tip=\"" + glEsc(r.player + (r.mine ? " (you)" : "")) + "\">" + glEsc(r.player || "\u2014") + (r.mine ? " (you)" : "") + "</span></td>"
-                    + "<td class=\"nl2-oo-pay\">" + ooAmt(r.payK, r.pay) + "</td><td class=\"nl2-oo-get\">" + ooAmt(r.getK, r.get) + "</td>"
-                    + "<td class=\"nl2-oo-rate\"><span class=\"nl2-oo-cut\" data-nl2-tip=\"" + glEsc("1 " + ooRes(r.payK) + " \u2192 " + ooRate(r.rate) + " " + ooRes(r.getK)) + "\">1 \u2192 " + ooRate(r.rate) + "</span></td>"
-                    + "<td class=\"nl2-oo-val\">" + (r.val == null ? "\u2014" : "<span class=\"nl2-mv " + (r.val >= 100 ? "nl2-mv-g" : "nl2-mv-r") + "\" data-nl2-tip=\"" + glEsc("You pay " + Math.round(r.pw).toLocaleString("en-US") + " RSS \u00B7 you get " + Math.round(r.gw).toLocaleString("en-US") + " RSS") + "\">" + r.val + "%</span>") + "</td>"
-                    + "<td class=\"nl2-oo-act\">" + (r.mine ? "" : "<button type=\"button\" class=\"nl2-oo-buy\" data-id=\"" + r.id + "\">Buy now</button>") + "</td></tr>").join("");
-                const empty = !ooOrders ? (ooBusy ? "Reading the open orders\u2026" : "") : !rows.length ? (ooOrders.length ? "No open orders match the filters." : "No open orders on the market right now.") : "";
-                box.innerHTML = "<div class=\"nl2-oo-bar\"><span class=\"nl2-oo-count\">" + count + "</span><span class=\"nl2-oo-sp\"></span>" + hubSel + ooOpts("payK", "You pay") + ooOpts("getK", "You receive")
-                    + "<button type=\"button\" class=\"nl2-oo-clear\"" + (ooF.hub || ooF.pay || ooF.get ? "" : " disabled") + ">Clear</button><span class=\"nl2-oo-read\">" + read + "</span><button type=\"button\" class=\"nl2-oo-ref\"" + (ooBusy ? " disabled" : "") + ">Refresh</button></div>"
-                    + (ooErr ? "<div class=\"nl2-oo-err\">" + glEsc(ooErr) + "</div>" : "")
-                    + "<table class=\"nl2-oo-t\"><thead>" + head + "</thead><tbody>" + body + "</tbody></table>" + (empty ? "<div class=\"nl2-oo-empty\">" + empty + "</div>" : "");
+                if (box)
+                    ooPaintT(box);
             }
             const ooSet = (sel, v) => {
                 if (!sel || sel.value === v || ![...sel.options].some((o) => o.value === v))
@@ -9196,20 +9186,8 @@ nxtSnap | 92_gl_task_data | retired
         .nl2-oo-sp{flex:1}
         .nl2-oo-count,.nl2-oo-read{color:var(--nl2-head,#8fb3d9);font-size:13px;white-space:nowrap}
         .nl2-oo-f{height:28px;background:rgba(10,20,35,.8);color:#d9e6f7;border:1px solid rgba(120,200,255,.25);border-radius:4px;padding:0 6px;font-size:13px}
-        .nl2-oo-bar button,.nl2-oo-buy{height:28px;padding:0 12px;border-radius:4px;border:1px solid rgba(120,200,255,.35);background:rgba(40,90,140,.35);color:#d9e6f7;font-size:13px;cursor:pointer;white-space:nowrap}
-        .nl2-oo-bar button:disabled{opacity:.45;cursor:default}
-        .nl2-oo-buy{width:84px;padding:0}
+        .nl2-oo-bar button{height:28px;padding:0 12px}      
         .nl2-oo-err{color:var(--nl2-bad,#f87171);font-size:13px;margin:0 0 6px}
-        .nl2-oo-empty{color:var(--nl2-head,#8fb3d9);font-size:14px;padding:12px 4px}
-        .nl2-oo-t{width:100%;table-layout:fixed;border-collapse:collapse}
-        .nl2-oo-t th{text-align:left;padding:6px 8px;cursor:pointer;user-select:none;white-space:nowrap}
-        .nl2-oo-t th.nl2-oo-act{cursor:default}
-        .nl2-oo-t td{padding:0 8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .nl2-oo-t tr.nl2-oo-mine{background:rgba(250,204,21,.10)!important}
-        .nl2-oo-t tr.nl2-oo-mine td:first-child{box-shadow:inset 3px 0 0 #facc15}
-        .nl2-oo-t .nl2-oo-hub{width:90px}.nl2-oo-t .nl2-oo-player{width:auto}.nl2-oo-t .nl2-oo-pay,.nl2-oo-t .nl2-oo-get{width:170px}
-        .nl2-oo-t .nl2-oo-rate{width:110px}.nl2-oo-t .nl2-oo-val{width:90px}.nl2-oo-t .nl2-oo-act{width:100px;text-align:right}
-        .nl2-oo-cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .nl2-oo-amt{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
         .nl2-oo-ic{width:18px;height:18px;object-fit:contain;flex:none}`);
                     NL.watch(".market-page .market-tabs", (tabs) => {
@@ -9241,44 +9219,6 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         if (ooOn)
                             ooShow(true);
-                    });
-                    document.addEventListener("click", (e) => {
-                        const box = e.target.closest && e.target.closest(".nl2-oo");
-                        if (!box)
-                            return;
-                        if (ooT)
-                            return;
-                        const th = e.target.closest("th[data-k]");
-                        if (th) {
-                            const k = th.getAttribute("data-k");
-                            ooSort = ooSort.k === k ? { k, d: -ooSort.d } : { k, d: k === "val" || k === "pay" || k === "get" || k === "rate" ? -1 : 1 };
-                            ooPaint();
-                            return;
-                        }
-                        if (e.target.closest(".nl2-oo-ref")) {
-                            ooLoad();
-                            return;
-                        }
-                        if (e.target.closest(".nl2-oo-clear")) {
-                            ooF = { hub: "", pay: "", get: "" };
-                            ooPaint();
-                            return;
-                        }
-                        const buy = e.target.closest(".nl2-oo-buy");
-                        if (buy) {
-                            const r = (ooOrders || []).find((x) => String(x.id) === buy.getAttribute("data-id"));
-                            if (r) {
-                                ooShow(false);
-                                NL.ooBuy(r);
-                            }
-                        }
-                    });
-                    document.addEventListener("change", (e) => {
-                        const s = e.target.closest && e.target.closest(".nl2-oo .nl2-oo-f");
-                        if (!s || ooT)
-                            return;
-                        ooF[s.getAttribute("data-f")] = s.value;
-                        ooPaint();
                     });
                     if (NL.onNav)
                         NL.onNav(() => { if (!location.pathname.startsWith("/market")) {
@@ -11500,7 +11440,6 @@ nxtSnap | 92_gl_task_data | retired
       html body .nl2-d2-bpm button{outline:none!important;display:block!important;width:100%!important;text-align:left!important;background:transparent!important;border:0!important;border-radius:5px!important;color:rgb(241,246,255)!important;padding:5px 10px!important;font:600 15px Rajdhani,"Exo 2",sans-serif!important;cursor:pointer!important}
       html body .nl2-d2-bpm button:hover{background:rgba(126,212,255,.08)!important}
       html body .nl2-d2-bpm button.nl2-on{background:rgba(126,212,255,.16)!important;color:rgb(140,220,255)!important;box-shadow:inset 2px 0 0 rgb(92,217,246)!important;font-weight:700!important}
-      html body .nl2-d2-ref{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:4px;padding:3px 12px;font:600 14px Rajdhani,"Exo 2",sans-serif;cursor:pointer}
       .nl2-d2-err{color:#fca5a5}
       .nl2-d2:not([data-nl2-d2-nt]) th.nl2-r,.nl2-d2 td.nl2-r{text-align:right}
       .nl2-d2:not([data-nl2-d2-nt]) th[data-nl2-sort="1"]::after{content:" ▲";color:var(--nl2-info,#38bdf8)}.nl2-d2 th[data-nl2-sort="-1"]::after{content:" ▼";color:var(--nl2-info,#38bdf8)}
@@ -11524,24 +11463,17 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-d2-act{display:flex;gap:6px;justify-content:flex-end;align-items:center}
       html body .nl2-d2-x2{background:none;border:0;color:#8aa3c0;font-size:16px;font-weight:700;cursor:pointer;padding:0 4px}
       html body .nl2-d2-x2:hover{color:#f1f6ff}
-      html body .nl2-d2-b{height:24px;padding:1px 10px;border-radius:4px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;white-space:nowrap}
       .nl2-d2-pop{position:fixed;z-index:10001;width:480px;max-width:calc(100vw - 24px);box-sizing:border-box;background:rgba(8,16,32,.98);border:1px solid rgba(56,189,248,.3);border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.6);padding:12px 14px;font:500 15px Rajdhani,"Exo 2",sans-serif;color:var(--text-primary,#f1f6ff)}
       .nl2-d2-pop h3{margin:0 0 8px;font-size:17px;display:flex;align-items:center}
       .nl2-d2-pop .nl2-d2-x{margin-left:auto;background:none;border:0;color:var(--text-muted,#c0cce0);font-size:18px;cursor:pointer}
-      .nl2-d2-pop table{width:100%;border-collapse:collapse;table-layout:fixed}
-      .nl2-d2-pop td,.nl2-d2-pop th{padding:5px 6px;border-bottom:1px solid rgba(120,200,255,.08);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:14px}
-      .nl2-d2-pop th{font-size:12px;color:var(--text-muted,#c0cce0);text-transform:uppercase}
-      .nl2-d2-pop .nl2-r{text-align:right}
       .nl2-d2-pop input{width:80px;text-align:right}
       .nl2-d2-msg{margin-top:8px;color:var(--text-muted,#c0cce0);font-size:13px}.nl2-d2-msg.nl2-bad{color:#fca5a5}.nl2-d2-msg.nl2-ok{color:#86efac}
       .nl2-d2-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
       .nl2-d2 td[data-nl2-col-status]{text-overflow:clip;padding-left:4px;padding-right:4px}
       .nl2-d2 a.nl2-d2-lnk.nl2-d2-cov{color:var(--nl2-ok,#4ade80)}.nl2-d2 td.nl2-d2-mydef{color:var(--nl2-ok,#4ade80)}
+      
       .nl2-d2-mult{display:inline-flex;gap:6px;align-items:center;color:var(--text-muted,#c0cce0)}
-      html body .nl2-d2-mult button{background:rgba(12,24,44,.96)!important;border:1px solid rgba(120,200,255,.25)!important;border-radius:4px!important;color:var(--text-muted,#c0cce0)!important;padding:2px 10px!important;font:600 14px Rajdhani,"Exo 2",sans-serif!important;cursor:pointer!important}
-      html body .nl2-d2-mult button.nl2-on{background:rgba(56,189,248,.16)!important;border-color:rgba(56,189,248,.8)!important;color:var(--text-primary,#f1f6ff)!important}
       .nl2-d2 tr.nl2-d2-sec.nl2-d2-fold td{cursor:pointer;user-select:none}
-      html body .nl2-d2-b.nl2-d2-hide{background:none;border:1px solid rgba(120,200,255,.25);color:var(--text-muted,#c0cce0);padding:1px 7px}
       .nl2-d2-sech{display:flex;align-items:center;gap:10px;margin:16px 0 6px;font:700 16px "Exo 2",Rajdhani,sans-serif;color:var(--text-primary,#f1f6ff)}
       .nl2-d2-sech .nl2-d2-secn{color:#8aa3c0;font:600 14px Rajdhani,"Exo 2",sans-serif}
       .nl2-d2-sech.nl2-d2-fold2{cursor:pointer;user-select:none;font:600 15px Rajdhani,"Exo 2",sans-serif;color:#8aa3c0}
@@ -11554,8 +11486,6 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-d2 td.nl2-d2-hidec{padding:0 10px 0 4px;text-align:center}
       .nl2-d2 td.nl2-d2-hidec input{margin:0;cursor:pointer;vertical-align:middle}
       .nl2-d2-thr{display:inline-flex;align-items:center;gap:6px;color:var(--text-muted,#c0cce0)}
-      html body .nl2-d2-b.nl2-c-orange{background:#fed7aa!important;border:1px solid #9a3412!important;color:#9a3412!important;box-shadow:none!important;text-shadow:none!important}   
-      html body .nl2-d2-b.nl2-c-orange:hover:not([disabled]){background:#fdba74!important}html body .nl2-d2-b.nl2-c-orange[disabled]{background:#d1d5db!important;border-color:#6b7280!important;color:#6b7280!important}
       .nl2-fleet-above .nl2-d2-sv-ok{color:#4ade80;font-weight:700}.nl2-fleet-above .nl2-d2-sv-bad{color:#f87171;font-weight:700}
       html body .nl2-d2-thr input{width:52px;text-align:center}
       .nl2-d2[data-nl2-d2-nt] tr.nl2-t-det>td{padding:0}
@@ -12328,7 +12258,7 @@ nxtSnap | 92_gl_task_data | retired
                 box.replaceChildren();
                 const bp = battlePlanet();
                 const sel = NL.h("button", { type: "button", class: "nl2-d2-bp", "aria-haspopup": "listbox", onclick: (e) => { e.stopPropagation(); bpMenu(e.currentTarget); } }, NL.h("span", null, bp ? bp.name : "Choose"), NL.h("i", null, "\u25BE"));
-                const multBtn = (m) => NL.h("button", { type: "button", class: mult === m ? "nl2-on" : null, "data-nl2-d2-mult": String(m), "data-nl2-tip": "Scouts needed also shows " + m + "x in brackets, and " + ACT + " fills that number (rounded up to 100). Status stays on 1x.", onclick: () => { mult = mult === m ? 1 : m; S.set("mult", mult); paintSoon(); } }, m + "x");
+                const multBtn = (m) => NL.h("button", { type: "button", class: "nl2-chip", "aria-pressed": String(mult === m), "data-nl2-d2-mult": String(m), "data-nl2-tip": "Scouts needed also shows " + m + "x in brackets, and " + ACT + " fills that number (rounded up to 100). Status stays on 1x.", onclick: () => { mult = mult === m ? 1 : m; S.set("mult", mult); paintSoon(); } }, m + "x");
                 const thrIn = NL.h("input", { type: "number", min: "1", max: "120", step: "1", value: String(thr), "data-nl2-d2-thr": "", "data-nl2-tip": "A " + (OFF ? "Winning" : "Covered") + " row moves to Rescan when its phalanx is older than this and the battle is less than this away. Last phalanx turns yellow past it." });
                 const setThr = () => { const v = thrOf(thrIn.value); if (String(v) !== thrIn.value)
                     thrIn.value = String(v); if (v !== thr) {
@@ -12358,7 +12288,6 @@ nxtSnap | 92_gl_task_data | retired
             const TW = { att: 90, def: 90, battle: 86, delta: 72, need: 80, time: 74, dist: 42 }, tw = (c) => TW[c[0]] || c[2];
             const actW = () => { const c = tbl && tbl.table && tbl.table.querySelector("colgroup > col:nth-child(12)"); return (c && parseInt(c.style.width, 10)) || 244; };
             const TONE = { risk: "pink", cov: "teal", rescan: "sky", resolved: "indigo" };
-            const mapCls = { "nl2-c-red": "nl2-t-b-bad", "nl2-c-blue": "nl2-t-b-info", "nl2-c-green": "nl2-t-b-ok", "nl2-c-orange": "nl2-t-b-amber" };
             const recallBusy = new Map();
             function tblMount(host) {
                 const cols = COLS.slice(0, 11).map(([k, l, w, rt]) => ({ k, l, w: k === "name" ? "flex" : TW[k] || w, align: rt ? "right" : undefined, name: k === "name" || undefined, cell: (row) => row.c[k] }));
@@ -12500,12 +12429,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 if (isOpen) {
                     const node = NL.h("table", { class: "nl2-d2-in", "data-nl2-wrap": "" }, NL.h("colgroup", null, COLS.map((c, i) => NL.h("col", { style: i === 0 ? null : { width: (i === 11 ? actW() : i === 12 ? 72 : tw(c)) + "px" } }))), NL.h("tbody", null, ...detailTrs(r, shut)));
-                    for (const b of node.querySelectorAll("button"))
-                        for (const [o, n] of Object.entries(mapCls))
-                            if (b.classList.contains(o)) {
-                                b.classList.remove(o, "nl2-d2-b");
-                                b.classList.add(n);
-                            }
                     row.detail = node;
                 }
                 return row;
@@ -12612,15 +12535,15 @@ nxtSnap | 92_gl_task_data | retired
             function lastWarn(btn, r, go) {
                 const p = popAt(btn, "Last attacker \u00B7 " + r.name);
                 const ours = (r.def.find((f) => f.tag) || {}).tag || "our alliance", them = r.s.ownerTag ? "[" + r.s.ownerTag + "]" : "that alliance";
-                const yes = NL.h("button", { type: "button", class: "nl2-d2-b nl2-c-red", "data-nl2-d2-lastgo": "" }, "Recall anyway");
+                const yes = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-bad", "data-nl2-d2-lastgo": "" }, "Recall anyway");
                 yes.addEventListener("click", () => { closePop(); go(); });
-                p.append(NL.h("div", { class: "nl2-d2-msg nl2-bad", "data-nl2-d2-lastwarn": "" }, "This recall leaves no " + ours + " attacker landed on " + r.name + ". It cancels all our captures against " + them + "."), NL.h("div", { class: "nl2-d2-foot" }, NL.h("button", { type: "button", class: "nl2-d2-b nl2-d2-ref", onclick: closePop }, "Cancel"), yes));
+                p.append(NL.h("div", { class: "nl2-d2-msg nl2-bad", "data-nl2-d2-lastwarn": "" }, "This recall leaves no " + ours + " attacker landed on " + r.name + ". It cancels all our captures against " + them + "."), NL.h("div", { class: "nl2-d2-foot" }, NL.h("button", { type: "button", class: "nl2-btn", onclick: closePop }, "Cancel"), yes));
             }
             function recallAllBtn(r, list, label) {
                 const ids = list.map((f) => f.missionId), key = r.id, lbl = label || "Recall All";
                 const on = armedAll.has(key) && Date.now() - armedAll.get(key) < 5000;
                 const last = lastAttacker(r, ids);
-                const b = NL.h("button", { type: "button", class: "nl2-d2-b nl2-c-red", "data-nl2-d2-recall": "", "data-nl2-tip": "Recalls " + plural(ids.length, "fleet") + " of yours from " + r.name + (last ? ". It is the last attacker: a warning comes first." : ". Click again to confirm.") }, on ? "Confirm recall" : lbl);
+                const b = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-bad", "data-nl2-d2-recall": "", "data-nl2-tip": "Recalls " + plural(ids.length, "fleet") + " of yours from " + r.name + (last ? ". It is the last attacker: a warning comes first." : ". Click again to confirm.") }, on ? "Confirm recall" : lbl);
                 b.addEventListener("click", async (e) => {
                     e.stopPropagation();
                     if (last) {
@@ -12691,12 +12614,12 @@ nxtSnap | 92_gl_task_data | retired
                 const dms = r.sendBy - now;
                 const deltaTd = noDelta ? dash("nl2-r") : NL.h("td", { class: "nl2-r" + (dms < 5 * 60000 ? " nl2-d2-yl" : "") }, NL.h("span", { "data-nl2-dl": String(r.sendBy) }, NL.countdown(dms)));
                 const x = NL.h("button", { type: "button", class: "nl2-d2-x2", "aria-label": "Remove", "data-nl2-tip": "Remove this row now", onclick: (e) => { e.stopPropagation(); gone[r.id] = r.since; saveKept(); paintSoon(); setTimeout(badge, 0); } }, "\u00D7");
-                const scanBtn = NL.h("button", { type: "button", class: "nl2-d2-b nl2-c-blue", "data-nl2-d2-scan": "", onclick: (e) => { e.stopPropagation(); phalanx(e.currentTarget, r); } }, "Scan");
+                const scanBtn = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info", "data-nl2-d2-scan": "", onclick: (e) => { e.stopPropagation(); phalanx(e.currentTarget, r); } }, "Scan");
                 const recallNow = !done && r.tooLate && r.sec === "risk" && r.myLive.length;
                 const canRecall = done && !r.old && r.myStationed.length;
                 const acts = canRecall ? NL.h("td", { class: "nl2-d2-acts" }, NL.h("div", { class: "nl2-d2-act" }, recallAllBtn(r, r.myStationed), x))
                     : done ? NL.h("td", { class: "nl2-d2-acts" }, NL.h("div", { class: "nl2-d2-act" }, NL.h("span", { class: "nl2-d2-grey", "data-nl2-tip": "Kept 12 hours from " + NL.clock(r.since) }, left(r.left)), x))
-                        : NL.h("td", { class: "nl2-d2-acts" }, NL.h("div", { class: "nl2-d2-act" }, recallNow ? recallAllBtn(r, r.myLive, OFF ? "Recall" : "Recall All") : r.tooLate ? null : NL.h("button", { type: "button", class: "nl2-d2-b nl2-c-green", onclick: (e) => { e.stopPropagation(); defend(e.currentTarget, r); } }, ACT), scanBtn, NL.h("button", { type: "button", class: "nl2-d2-b nl2-c-orange", "data-nl2-d2-salv": "", "data-nl2-tip": "Pre-position a salvage fleet on " + r.name, onclick: (e) => { e.stopPropagation(); salvage(e.currentTarget, r); } }, "Salvage")));
+                        : NL.h("td", { class: "nl2-d2-acts" }, NL.h("div", { class: "nl2-d2-act" }, recallNow ? recallAllBtn(r, r.myLive, OFF ? "Recall" : "Recall All") : r.tooLate ? null : NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-ok", onclick: (e) => { e.stopPropagation(); defend(e.currentTarget, r); } }, ACT), scanBtn, NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-amber", "data-nl2-d2-salv": "", "data-nl2-tip": "Pre-position a salvage fleet on " + r.name, onclick: (e) => { e.stopPropagation(); salvage(e.currentTarget, r); } }, "Salvage")));
                 const hideTd = done ? NL.h("td", { class: "nl2-d2-hidec" }) : NL.h("td", { class: "nl2-d2-hidec", "data-nl2-tip": r.hid ? "unhide" : "hide" }, NL.h("input", { type: "checkbox", "data-nl2-d2-hide": "", checked: r.hid ? true : null, "aria-label": "hide", onclick: (e) => { e.stopPropagation(); if (r.hid)
                         delete hid[r.id];
                     else
@@ -13012,7 +12935,7 @@ nxtSnap | 92_gl_task_data | retired
                 document.removeEventListener("mousedown", outside, true);
                 document.removeEventListener("keydown", escKey, true);
             } }
-            const outside = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".nl2-d2-b"))
+            const outside = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".nl2-btn"))
                 closePop(); };
             const escKey = (e) => { if (e.key === "Escape" && pop) {
                 e.stopPropagation();
@@ -13034,10 +12957,12 @@ nxtSnap | 92_gl_task_data | retired
                 popFor = r.id;
                 const body = NL.h("div", null, "Reading your moons\u2026"), msg = NL.h("div", { class: "nl2-d2-msg" }, "5,000 H\u2082 per scan \u00B7 no cooldown \u00B7 the report is shared to the centre automatically");
                 const note = NL.h("span", { class: "nl2-d2-grey" }, "");
-                const ref = NL.h("button", { type: "button", class: "nl2-d2-b nl2-d2-ref", "data-nl2-d2-mref": "", "data-nl2-tip": "Read your moons, Sensor Array levels and hydrogen again" }, "Refresh");
+                const ref = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info", "data-nl2-d2-mref": "", "data-nl2-tip": "Read your moons, Sensor Array levels and hydrogen again" }, "Refresh");
                 p.append(body, msg, NL.h("div", { class: "nl2-d2-foot", style: { justifyContent: "space-between", alignItems: "center" } }, note, ref));
                 const mine = r.id;
                 const live = () => pop && popFor === mine;
+                const mtHost = NL.h("div", { class: "nl2-d2-mtb" });
+                const mt = NL.table.mount(mtHost, { id: "d2moons", cols: [{ k: "name", l: "Moon", w: "flex", name: true, sort: false, cell: (row) => (NL.planetLink ? NL.planetLink(row.m.name, { moon: true }) : row.m.name) }, { k: "range", l: "Range", w: 96, align: "right", sort: false }, { k: "h", l: "Hydrogen", w: 104, align: "right", sort: false }], actions: { w: 96, empty: { label: "out of range" }, list: [{ k: "scan", label: (row) => (busyScan.has(row.m.id) ? "Scanning\u2026" : "Scan"), cls: "nl2-t-b-info", show: (row) => !row.out, enabled: (row) => row.m.range != null, tip: (row) => (row.m.range == null ? "Reading the Sensor Array level\u2026" : ""), run: (row, b) => scan(b, row.m, r, msg) }] } });
                 const draw = () => {
                     if (!live())
                         return;
@@ -13055,20 +12980,12 @@ nxtSnap | 92_gl_task_data | retired
                         body.textContent = busyMoons || !moonC.at ? "Reading your moons\u2026" : "None of your moons has a Sensor Array.";
                         return;
                     }
-                    const inR = (m) => m.range != null && (m.d == null || m.d <= m.range);
-                    const t = NL.h("table", null, NL.h("colgroup", null, [140, 100, 110, 90].map((w) => NL.h("col", { style: { width: w + "px" } }))), NL.h("tr", null, NL.h("th", null, "Moon"), NL.h("th", { class: "nl2-r" }, "Range"), NL.h("th", { class: "nl2-r" }, "Hydrogen"), NL.h("th")));
-                    for (const m of rows) {
+                    mt.update(rows.map((m) => {
                         const out = m.range != null && m.d != null && m.d > m.range, poor = m.h != null && m.h < 5000;
-                        let go = null;
-                        if (m.range == null)
-                            go = NL.h("span", { class: "nl2-d2-grey" }, "\u2026");
-                        else if (!out) {
-                            go = NL.h("button", { type: "button", class: "nl2-d2-b nl2-c-blue" }, busyScan.has(m.id) ? "Scanning\u2026" : "Scan");
-                            go.addEventListener("click", () => scan(go, m, r, msg));
-                        }
-                        t.append(NL.h("tr", { class: out ? "nl2-d2-grey" : null }, NL.h("td", null, NL.planetLink ? NL.planetLink(m.name, { moon: true }) : m.name), NL.h("td", { class: "nl2-r", "data-nl2-tip": m.d != null ? m.d.toFixed(1) + " ly away" : "Distance unknown" }, m.range == null ? "\u2026" : fmt(m.range) + " ly"), NL.h("td", { class: "nl2-r" + (poor ? " nl2-d2-red" : ""), "data-nl2-tip": (poor ? "Under the 5,000 H\u2082 a scan costs" : "") + (m.hAt ? (poor ? " \u00B7 " : "") + "as of " + NL.clock(m.hAt) : "") || null }, m.h == null ? "\u2026" : fmt(m.h)), NL.h("td", { class: "nl2-r" + (out ? " nl2-d2-grey" : "") }, out ? "out of range" : go)));
-                    }
-                    body.replaceChildren(t);
+                        return { key: String(m.id), m, out, cls: out ? "nl2-t-row-dim" : "", vals: { name: m.name, range: m.range == null ? "\u2026" : fmt(m.range) + " ly", h: m.h == null ? "\u2026" : fmt(m.h) }, cellCls: { h: poor ? "nl2-t-bad" : "" }, tips: { range: m.d != null ? m.d.toFixed(1) + " ly away" : "Distance unknown", h: (poor ? "Under the 5,000 H\u2082 a scan costs" : "") + (m.hAt ? (poor ? " \u00B7 " : "") + "as of " + NL.clock(m.hAt) : "") } };
+                    }));
+                    if (mtHost.parentNode !== body)
+                        body.replaceChildren(mtHost);
                 };
                 popMoons = draw;
                 const fill = async (all) => {
@@ -13172,7 +13089,7 @@ nxtSnap | 92_gl_task_data | retired
             const armed = new Map();
             function recallBtn(f, row) {
                 const on = armed.has(f.missionId) && Date.now() - armed.get(f.missionId) < 5000;
-                const b = NL.h("button", { type: "button", class: "nl2-d2-b nl2-c-red" }, on ? "Confirm recall" : "Recall All");
+                const b = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-bad" }, on ? "Confirm recall" : "Recall All");
                 b.addEventListener("click", async (e) => {
                     e.stopPropagation();
                     if (row && lastAttacker(row, [f.missionId]) && !b.dataset.nl2Ok) {
@@ -16023,21 +15940,12 @@ nxtSnap | 92_gl_task_data | retired
                 NL.scoutsBeatEl = (text) => NL.h("span", { class: "nl2-scbeat" }, text);
                 if (!NL.ovScoutsBeat)
                     return;
-                const fk = (e) => e && Object.keys(e).find((k) => k.startsWith("__reactFiber$"));
                 const missionOf = (row) => {
-                    const k = fk(row);
-                    let f = k && row[k];
-                    if (!f)
-                        return null;
-                    const id = /^inc-(.+)$/.exec(f.key != null ? String(f.key) : "");
+                    const id = /^inc-(.+)$/.exec(NL.fiberKey(row));
                     if (!id)
                         return null;
-                    for (let i = 0; f && i < 8; f = f.return, i++) {
-                        const p = f.memoizedProps;
-                        if (p && Array.isArray(p.incomingFleets))
-                            return p.incomingFleets.find((x) => x && String(x.id) === id[1]) || null;
-                    }
-                    return null;
+                    const f = NL.fiberUp(row, (x) => x.memoizedProps && Array.isArray(x.memoizedProps.incomingFleets), 8);
+                    return f ? f.memoizedProps.incomingFleets.find((x) => x && String(x.id) === id[1]) || null : null;
                 };
                 const fromText = (row) => {
                     const el = row.querySelector(":scope > .foreign-fleet-intel"), t = el ? el.textContent : "";
@@ -16301,15 +16209,13 @@ nxtSnap | 92_gl_task_data | retired
                 const HOSTILE = new Set(["attack", "attack_moon", "raid"]);
                 const n0 = (v) => (Number.isFinite(+v) ? +v : 0);
                 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-                const fk = (e, pre) => e && Object.keys(e).find((k) => k.startsWith(pre || "__reactFiber$"));
                 const isMoon = (m) => m.missionType === "attack_moon" || m.targetType === "moon";
                 const placeKey = (m) => (isMoon(m) ? "m" + m.targetMoonId : "p" + m.targetPlanetId);
                 const sec = (m) => Math.floor(Date.parse(m.arrivesAt) / 1000);
                 const shipsOf = (m) => (Array.isArray(m.fleetComposition) ? m.fleetComposition : []);
                 const total = (m) => shipsOf(m).reduce((s, x) => s + n0(x.quantity) + n0(x.damagedQuantity), 0);
                 function missionOf(row) {
-                    const k = fk(row);
-                    let f = k && row[k];
+                    let f = NL.fiber(row);
                     if (!f)
                         return null;
                     const key = f.key != null ? String(f.key) : "";
@@ -16370,6 +16276,21 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return { manualBonuses, defenseBonuses };
                 }
+                const AFX = { ship_attack_bonus: "attackBonus", ship_hp_bonus: "hpBonus", shield_bonus: "shipShieldBonus" };
+                const LFX = { attackBonus: "attackBonus", shipHpBonus: "hpBonus", shieldRegenBonus: "shieldRegen" };
+                const addPct = (o, k, frac) => { if (!k || !Number.isFinite(frac) || frac <= 0)
+                    return false; o[k] = String(Number(((Number(o[k]) || 0) + frac * 100).toFixed(8))); return true; };
+                const artOn = (a, t) => !!a && (!a.activeFrom || Date.parse(a.activeFrom) <= t) && (a.permanent || !a.activeUntil || Date.parse(a.activeUntil) > t);
+                const isLeader = (s) => !!s && (s.key === "leader_command_vessel" || s.shipKey === "leader_command_vessel" || !!(NL.ships && NL.ships.leader(s.name || s.shipName)));
+                function newestOn(reports, m, ok) {
+                    let best = null;
+                    for (const r of reports || []) {
+                        const same = m.senderUserId != null && r.targetUserId != null ? String(r.targetUserId) === String(m.senderUserId) : !!m.senderUsername && r.targetUsername === m.senderUsername;
+                        if (same && r.intel && ok(r.intel) && (!best || tOf(r) > tOf(best)))
+                            best = r;
+                    }
+                    return best;
+                }
                 let lastRead = 0;
                 async function fresh(path, maxAge) {
                     const re = new RegExp("^" + path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") + "$"), c = NL.cache.latest(re);
@@ -16411,7 +16332,7 @@ nxtSnap | 92_gl_task_data | retired
                     return store;
                 }
                 function hooks(modal) {
-                    let f = modal && modal[fk(modal)], sides = null, panels = null;
+                    let f = NL.fiber(modal), sides = null, panels = null;
                     for (let i = 0; f && i < 8 && !sides; f = f.return, i++) {
                         for (let h = f.memoizedState, n = 0; h && n < 80; h = h.next, n++) {
                             const v = h.memoizedState;
@@ -16501,6 +16422,21 @@ nxtSnap | 92_gl_task_data | retired
                         const rr = researchReport(reps && reps.reports, lead), ab = rr && bonusesOf(rr.intel.combatResearch, defs);
                         if (ab)
                             A.manualBonuses = ab.manualBonuses;
+                        const t = Date.parse(m.arrivesAt) || Date.now();
+                        const ar = newestOn(reps && reps.reports, lead, (i) => Array.isArray(i.combatArtifacts)), aArts = [];
+                        if (ar)
+                            for (const a of ar.intel.combatArtifacts)
+                                if (artOn(a, t) && addPct(A.manualBonuses, AFX[a.effectType], a.effectValue))
+                                    aArts.push(a);
+                        const inAtt = group.some((x) => !!x.leader || shipsOf(x).some(isLeader));
+                        const lr = inAtt ? newestOn(reps && reps.reports, lead, (i) => !!i.combatLeadership) : null, L = lr && lr.intel.combatLeadership;
+                        let aLead = false;
+                        if (L) {
+                            for (const k of Object.keys(L.leaderBonuses || {}))
+                                aLead = addPct(A.manualBonuses, LFX[k], L.leaderBonuses[k]) || aLead;
+                            for (const e of L.effects || [])
+                                aLead = addPct(A.manualBonuses, e && MC[e.type], e && e.value) || aLead;
+                        }
                         for (const x of (fl && (fl.fleet || fl.ships)) || []) {
                             const d = x.definition || {}, id = String(d.id != null ? d.id : x.shipDefId), q = n0(x.quantity), ok = Math.max(0, q - Math.min(q, n0(x.damagedQuantity)));
                             if (ok > 0 && (!known.size || known.has(id)))
@@ -16522,16 +16458,34 @@ nxtSnap | 92_gl_task_data | retired
                             if (!moon)
                                 D.defenseBonuses = db.defenseBonuses;
                         }
+                        const own = NL.data && NL.data.need ? await NL.data.need("artifacts", { maxAge: 600000 }) : null, oa = own && Array.isArray(own.data) ? own.data : null;
+                        let mineN = 0;
+                        for (const a of oa || []) {
+                            const d = a && a.definition;
+                            if (!d)
+                                continue;
+                            const on = (a.status === "active" || (a.status === "activating" && a.activationEndsAt && Date.parse(a.activationEndsAt) <= t)) && (!a.expiresAt || Date.parse(a.expiresAt) > t);
+                            if (!on)
+                                continue;
+                            if (AFX[d.effectType] && addPct(D.manualBonuses, AFX[d.effectType], d.effectValue))
+                                mineN++;
+                            else if (d.effectType === "defense_hp_bonus" && !moon && String(a.planetId) === String(placeId) && addPct(D.defenseBonuses, "buildingHpBonus", d.effectValue))
+                                mineN++;
+                        }
                         hk.sides.queue.dispatch({ attacker: A, defender: D });
                         if (hk.panels)
-                            hk.panels.queue.dispatch({ attacker: !!ab, defender: !!db });
+                            hk.panels.queue.dispatch({ attacker: !!ab || aArts.length > 0 || aLead, defender: !!db || mineN > 0 });
                         const when = NL.clock(Date.parse(m.arrivesAt));
                         const who = [...senders.keys()].join(", ");
                         note = { modal, moon, place: String((moon ? m.targetMoonName || m.targetPlanetName : m.targetPlanetName) || "").trim(), text: "Attack on " + (m.targetPlanetName || "this " + (moon ? "moon" : "planet")) + " landing " + when + ": " + group.length + (group.length > 1 ? " fleets" : " fleet") + " from " + who + ". "
                                 + (rr && ab ? "Attacker research from the spy report of " + NL.clock(tOf(rr)) + " on " + (lead.senderUsername || "the attacker") + " (#" + rr.id + ")."
                                     : "No spy report has " + (lead.senderUsername || "the attacker") + "'s research, so attacker research is left blank.")
                                 + (db ? " Your research is entered as manual bonuses." : " Your research could not be read, so it is left blank.")
-                                + " Leaders are left out (the simulator allows your leader only on the attacking side)." };
+                                + (aArts.length ? " " + aArts.length + (aArts.length > 1 ? " attacker artifacts" : " attacker artifact") + " from the spy report of " + NL.clock(tOf(ar)) + " (#" + ar.id + ")." : "")
+                                + (inAtt ? (aLead ? " The attacker's leader is in this attack: the leader's bonuses from the spy report of " + NL.clock(tOf(lr)) + " (#" + lr.id + ") are added to the attacker's manual bonuses."
+                                    : " The attacker's leader is in this attack, but no spy report has the leader's bonuses, so they are left out.") : "")
+                                + (oa ? (mineN ? " Your artifacts active at landing are added (" + mineN + ")." : "") : " Your artifacts could not be read, so they are left out.")
+                                + " Your leader is left out (the simulator allows your leader only on the attacking side)." };
                         NL._kick();
                         await wait(300);
                         const run = document.querySelector(".combat-sim-modal .combat-sim-footer button.combat-sim-run");
@@ -18122,7 +18076,6 @@ nxtSnap | 92_gl_task_data | retired
         const reActive = {};
         const reShare = {};
         NL.hidGap = true;
-        NL.reTbl = true;
         NL.labBusyHere = true;
         function reSetFlag(card, attr, on) {
             if (on === card.hasAttribute(attr))
@@ -18978,42 +18931,12 @@ nxtSnap | 92_gl_task_data | retired
                     ".research-page .nl2-retabw .res-branch-tab.nl2-retab{border:0!important;background:none!important;padding-right:8px!important}",
                     ".nl2-relablow{color:var(--nl2-amber,#fbbf24)!important}",
                     ".research-page .res-branch-tab.nl2-retab.active{color:#e7f6ff!important}",
-                    ".nl2-retb{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:10px;background:rgba(10,16,32,.85);border:1px solid #1f2a40;font-family:Rajdhani,\"Exo 2\",sans-serif;font-size:14px;color:#c9d4e3}",
-                    ".nl2-retb th{font-size:12px;font-weight:600;color:#8fa6c8;text-align:left;padding:7px 8px;border-bottom:1px solid #26324c;background:#0f172b;white-space:nowrap}",
-                    ".nl2-retb td{padding:6px 8px;border-bottom:1px solid #18223a;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-                    ".nl2-retb td.nl2-retb-fx,.nl2-retb td.nl2-retb-cost{white-space:normal}",
-                    ".nl2-retb .nl2-retb-n{color:#e7efff;font-weight:700;cursor:pointer}.nl2-retb .nl2-retb-n:hover{text-decoration:underline}",
-                    ".nl2-retb .nl2-retb-chip{display:inline-block;border:1px solid #2c4a8a;color:#8fb4ff;border-radius:4px;padding:0 5px;margin:1px 3px 1px 0;font-size:12.5px;white-space:normal;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}",
-                    ".nl2-retb .nl2-retb-chip.nl2-u{border-color:#2a6a7a;color:#7fd0e0}",
-                    ".nl2-retb .nl2-retb-cost span{display:inline-block;margin-right:8px;white-space:nowrap}",
-                    ".nl2-retb td.nl2-retb-c2{white-space:nowrap}",
-                    ".nl2-retb .nl2-retb-cs{display:grid;grid-template-columns:46px 46px 44px 44px 60px;align-items:center}",
-                    ".nl2-retb .nl2-retb-cs>span{display:block;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-                    ".nl2-retb .nl2-retb-cs>span.nl2-retb-cspan{grid-column:1/-1}",
-                    ".nl2-retb .nl2-retb-cs>span.nl2-retb-oth{overflow:visible}.nl2-retb .nl2-retb-oth>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-                    ".nl2-retb .nl2-retb-plan{display:flex;align-items:center;justify-content:center;cursor:pointer}.nl2-retb .nl2-retb-plan input{margin:0;cursor:pointer;accent-color:#a855f7}",
-                    ".nl2-retb .nl2-retb-ic{width:14px;height:14px;vertical-align:-2px;margin-right:3px}",
-                    ".nl2-retb th .nl2-retb-ic{width:16px;height:16px;margin:0}",
-                    ".nl2-retb .nl2-r{color:#e06c6c}.nl2-retb .nl2-g{color:#7fd6a0}.nl2-retb .nl2-y{color:#e6c34a}.nl2-retb .nl2-b{color:#6fb0ff}.nl2-retb .nl2-na,.nl2-retb .nl2-dim{color:#8a96a6}",
-                    ".nl2-retb .nl2-retb-act{display:flex;align-items:center;justify-content:flex-end;gap:6px}",
-                    ".nl2-retb select.nl2-retb-fr{width:46px;height:24px;min-height:0;box-sizing:border-box;padding:0 2px;margin:0;cursor:pointer}",
-                    ".nl2-retb .nl2-retb-frph{display:inline-block;width:46px}",
                     ".nl2-retbw{max-width:100%;overflow:hidden}",
-                    ".nl2-retb .nl2-retb-br{display:inline-block;width:18px;height:18px;border-radius:4px;text-align:center;font-size:11px;line-height:18px;font-weight:700;margin-right:7px;vertical-align:1px}",
-                    ".nl2-retb .nl2-retb-br.nl2-m{background:#3a1520;color:#ff6b7f;border:1px solid #6a2535}.nl2-retb .nl2-retb-br.nl2-e{background:#3a2a10;color:#f5b83d;border:1px solid #6a4a18}.nl2-retb .nl2-retb-br.nl2-s{background:#10243a;color:#6fb0ff;border:1px solid #1e4f7a}",
-                    ".nl2-retb button.nl2-retb-btn{width:104px;box-sizing:border-box;padding:4px 8px;border-radius:6px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.55);color:var(--nl2-ok,#4ade80)}",
-                    ".nl2-retb button.nl2-retb-btn.nl2-bring{background:color-mix(in srgb,var(--nl2-amber,#fbbf24) 12%,transparent);border-color:color-mix(in srgb,var(--nl2-amber,#fbbf24) 55%,transparent);color:var(--nl2-amber,#fbbf24);font-weight:600}",
-                    ".nl2-retb button.nl2-retb-btn:disabled{background:rgba(120,130,150,.12);border-color:#2a3446;color:#6b7686;cursor:default}",
-                    ".nl2-retb .nl2-retb-btnph{display:inline-block;width:104px;text-align:center;color:#8a96a6}",
-                    ".nl2-retb .nl2-retb-hide{display:flex;align-items:center;justify-content:center;cursor:pointer}.nl2-retb .nl2-retb-hide input{margin:0;cursor:pointer}",
-                    ".nl2-retb tr.nl2-retb-bar td{cursor:pointer;font-weight:600;color:#c9d4e3;user-select:none}.nl2-retb tr.nl2-retb-bar:hover td{background:#13213a}",
-                    ".nl2-retb tr.nl2-retb-hid td{opacity:.6}",
                     ".nl2-t[data-nl2-t=\"re\"] tbody[data-sec=\"hid\"]>tr.nl2-t-sec>td{padding-top:38px}",
                     ".nl2-t[data-nl2-t=\"re\"] select.nl2-retb-fr{display:block;width:40px!important;height:22px!important;min-height:0!important;box-sizing:border-box;padding:0 2px!important;margin:0;font-size:14px!important;line-height:20px;cursor:pointer}",
                     ".nl2-t[data-nl2-t=\"re\"]{margin-top:10px}.nl2-retbw>.nl2-retb-empty{padding:8px}",
                     ".nl2-t[data-nl2-t=\"re\"] .nl2-retb-chip{display:inline-block;border:1px solid #2c4a8a;color:#8fb4ff;border-radius:4px;padding:0 5px;margin:1px 3px 1px 0;font-size:12.5px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}.nl2-t[data-nl2-t=\"re\"] .nl2-retb-chip.nl2-u{border-color:#2a6a7a;color:#7fd0e0}",
                     ".nl2-t[data-nl2-t=\"re\"] .nl2-retb-br{display:inline-block;width:18px;height:18px;border-radius:4px;text-align:center;font-size:11px;line-height:18px;font-weight:700;margin-right:7px;vertical-align:1px}.nl2-t[data-nl2-t=\"re\"] .nl2-retb-br.nl2-m{background:#3a1520;color:#ff6b7f;border:1px solid #6a2535}.nl2-t[data-nl2-t=\"re\"] .nl2-retb-br.nl2-e{background:#3a2a10;color:#f5b83d;border:1px solid #6a4a18}.nl2-t[data-nl2-t=\"re\"] .nl2-retb-br.nl2-s{background:#10243a;color:#6fb0ff;border:1px solid #1e4f7a}",
-                    ".nl2-retb tr.nl2-retb-gap td{height:18px;padding:0!important;border:0!important;background:transparent!important}.nl2-retb tr.nl2-retb-gap+tr.nl2-retb-bar td{border-top:1px solid #2a3446}",
                 ].join(""));
                 let on = NL.viewMode("re.research") === "table";
                 const BRANCHES = ["military", "economy", "science"];
@@ -19040,8 +18963,7 @@ nxtSnap | 92_gl_task_data | retired
                     const out = {};
                     if (!el)
                         return out;
-                    const fk = Object.keys(el).find((k) => k.startsWith("__reactFiber"));
-                    for (let f = fk && el[fk], i = 0; f && i < 6; f = f.return, i++) {
+                    for (let f = NL.fiber(el), i = 0; f && i < 6; f = f.return, i++) {
                         for (let st = f.memoizedState, j = 0; st && j < 150; st = st.next, j++) {
                             const v = st.memoizedState;
                             if (!v || typeof v !== "object")
@@ -19183,33 +19105,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const RES_LBL = { ore: "Ore", silicates: "Sil", hydrogen: "Hyd", alloys: "All" };
                 const RE_SLOTS = ["ore", "silicates", "hydrogen", "alloys", "other"];
-                function costSlots(r) {
-                    const box = NL.h("div", { class: "nl2-retb-cs" });
-                    if (r.underway && r.end) {
-                        box.appendChild(NL.h("span", { class: "nl2-retb-cspan nl2-b", "data-nl2-tip": "Researching, done " + NL.clock(r.end) }, "Researching \u00B7 done " + NL.clock(r.end)));
-                        return box;
-                    }
-                    if (r.maxed || r.underway || !r.cost.length) {
-                        box.appendChild(NL.h("span", { class: "nl2-dim" }, "\u2014"));
-                        return box;
-                    }
-                    const by = {};
-                    r.cost.forEach((c) => { by[c.k] = c; });
-                    const rare = r.cost.filter((c) => !RE_SLOTS.includes(c.k));
-                    RE_SLOTS.forEach((k) => {
-                        if (k !== "other") {
-                            const c = by[k];
-                            box.appendChild(c ? NL.h("span", { class: c.s ? "nl2-y" : "", "data-nl2-tip": c.tip }, c.n) : NL.h("span", { class: "nl2-dim" }, "\u2014"));
-                            return;
-                        }
-                        if (!rare.length) {
-                            box.appendChild(NL.h("span", { class: "nl2-dim" }, "\u2014"));
-                            return;
-                        }
-                        box.appendChild(NL.h("span", { class: "nl2-retb-oth" }, ...rare.map((c) => NL.h("div", { class: c.s ? "nl2-y" : "", "data-nl2-tip": c.tip }, NL.h("img", { class: "game-resource-icon nl2-retb-ic", src: "/images/resources/" + c.k + ".webp", alt: "" }), c.n))));
-                    });
-                    return box;
-                }
                 function costOf(it) {
                     const c = [["ore", +it.nextCostOre || 0], ["silicates", +it.nextCostSilicates || 0], ["hydrogen", +it.nextCostHydrogen || 0], ["alloys", +it.nextCostAlloys || 0]];
                     const rare = parse(it.nextRareCosts);
@@ -19352,133 +19247,11 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const toggleOn = (re) => { const l = [...document.querySelectorAll(".research-page .research-filter-toggles label")].find((x) => re.test(x.textContent || "")); const i = l && l.querySelector("input"); return !!(i && i.checked); };
                 const searchText = () => { const i = document.querySelector(".research-page .filter-row input[type=\"text\"], .research-page .filter-row input[type=\"search\"], .research-page .filter-row input:not([type])"); return i ? i.value.trim().toLowerCase() : ""; };
-                let wrap = null, tbl = null, tbody = null, sig = "", count = { shown: 0, total: 0 }, tick = 0, held = false;
+                let wrap = null, sig = "", count = { shown: 0, total: 0 }, tick = 0, held = false;
                 let plWait = 0, plTries = 0;
                 NL.onNav(() => { plTries = 0; });
                 reShare.tableCount = () => count;
-                function build() {
-                    wrap = NL.h("div", { class: "nl2-retbw" });
-                    tbl = NL.h("table", { class: "nl2-retb" });
-                    const cols = [["Research", 180], ["Lab \u00B7 Lv", 70], ["Effects", null], ["Cost", 256], ["Time", 70], ["ROI", 64], ["Status", 84], ["Fragments \u00B7 Action", 172], ["Plan", 44], ["Hide", 40]];
-                    tbl.appendChild(NL.h("colgroup", null, ...cols.map(([, w]) => NL.h("col", w ? { style: "width:" + w + "px" } : {}))));
-                    const costHead = () => NL.h("div", { class: "nl2-retb-cs" }, ...RE_SLOTS.map((k) => NL.h("span", { "data-nl2-tip": k === "other" ? "Other resources" : cap(k) }, k === "other" ? "Other" : NL.h("img", { class: "game-resource-icon nl2-retb-ic", src: "/images/resources/" + k + ".webp", alt: "" }))));
-                    tbl.appendChild(NL.h("thead", null, NL.h("tr", null, ...cols.map(([t], i) => NL.h("th", i === 7 ? { style: "text-align:right" } : i >= 8 ? { style: "text-align:center" } : {}, i === 3 ? costHead() : t)))));
-                    tbody = NL.h("tbody");
-                    tbl.appendChild(tbody);
-                    wrap.appendChild(tbl);
-                    tbl.addEventListener("click", onClick);
-                    tbl.addEventListener("pointerdown", () => { held = true; });
-                    const unhold = () => { if (held)
-                        setTimeout(() => { held = false; paint(); }, 0); };
-                    document.addEventListener("pointerup", unhold, true);
-                    document.addEventListener("pointercancel", unhold, true);
-                    tbl.addEventListener("focusout", (e) => { if (e.target.closest && e.target.closest("select.nl2-retb-fr"))
-                        setTimeout(() => paint(), 0); });
-                    tbl.addEventListener("change", (e) => {
-                        const sel = e.target.closest("select.nl2-retb-fr");
-                        if (sel) {
-                            const tr = sel.closest("tr");
-                            frags[tr.getAttribute("data-k")] = +sel.value || 0;
-                            const tc = tr.querySelector("td.nl2-retb-time");
-                            if (tc) {
-                                const tv = timeView(+tc.getAttribute("data-sec") || 0, +sel.value || 0);
-                                tc.textContent = tv.txt;
-                                if (tv.tip)
-                                    tc.setAttribute("data-nl2-tip", tv.tip);
-                                else
-                                    tc.removeAttribute("data-nl2-tip");
-                            }
-                            return;
-                        }
-                        const pc = e.target.closest(".nl2-retb-plan input");
-                        if (pc) {
-                            planSet(pc.closest("tr").getAttribute("data-k"), pc.checked);
-                            return;
-                        }
-                        const cb = e.target.closest(".nl2-retb-hide input");
-                        if (!cb || !reShare.hide)
-                            return;
-                        reShare.hide.toggle(cb.closest("tr").getAttribute("data-k"), cb.checked);
-                        sig = "";
-                        paint();
-                    });
-                }
-                function fragHead(have) {
-                    const th = tbl && tbl.querySelectorAll("thead th")[7];
-                    if (!th)
-                        return;
-                    const t = "Fragments (" + NL.fmt(have, true) + ") \u00B7 Action", tip = NL.fmt(have) + " Precursor Fragments available";
-                    if (th.textContent !== t)
-                        th.textContent = t;
-                    if (th.getAttribute("data-nl2-tip") !== tip)
-                        th.setAttribute("data-nl2-tip", tip);
-                }
-                function rowEl(r, hid) {
-                    const tr = NL.h("tr", { "data-k": r.key, class: hid ? "nl2-retb-hid" : "" });
-                    const td = (cls, ...kids) => NL.h("td", cls ? { class: cls } : {}, ...kids);
-                    const bl = (r.type || "?")[0];
-                    tr.appendChild(td("", NL.h("span", { class: "nl2-retb-br nl2-" + bl.toLowerCase(), "data-nl2-tip": r.type }, bl), NL.h("span", { class: "nl2-retb-n", "data-act": "open", "data-nl2-tip": r.name }, r.name)));
-                    tr.appendChild(NL.h("td", { "data-nl2-tip": labTip(r) }, labCell(r)));
-                    tr.appendChild(td("nl2-retb-fx", ...r.fx.map((c) => NL.h("span", { class: "nl2-retb-chip" + (/^unlocks?:/i.test(c) ? " nl2-u" : ""), "data-nl2-tip": c }, c))));
-                    tr.appendChild(td("nl2-retb-cost nl2-retb-c2", costSlots(r)));
-                    if (r.maxed || r.underway)
-                        tr.appendChild(td("", "\u2014"));
-                    else {
-                        const tv = timeView(r.sec, Math.min(frags[r.key] || 0, r.fmax || 0));
-                        tr.appendChild(NL.h("td", Object.assign({ class: "nl2-retb-time", "data-sec": String(r.sec) }, tv.tip ? { "data-nl2-tip": tv.tip } : {}), tv.txt));
-                    }
-                    tr.appendChild(NL.h("td", Object.assign({ class: r.roiCls || "" }, r.roiTip ? { "data-nl2-tip": r.roiTip } : {}), r.roi));
-                    const st = NL.h("td", { class: r.stc, "data-nl2-tip": r.end ? (r.tip || r.st) + ", done " + NL.clock(r.end) : (r.tip || r.st) }, r.st);
-                    if (r.end) {
-                        st.appendChild(document.createTextNode(" "));
-                        st.appendChild(NL.h("span", { class: "nl2-retb-cd", "data-end": String(r.end) }, (NL.buildTime && NL.buildTime((r.end - Date.now()) / 1000)) || NL.countdown(r.end - Date.now())));
-                    }
-                    tr.appendChild(st);
-                    let fr;
-                    if (r.fmax >= 1) {
-                        const v = Math.min(frags[r.key] || 0, r.fmax);
-                        fr = NL.h("select", { class: "nl2-retb-fr", "data-nl2-tip": "Precursor Fragments to use (cuts the research time): " + NL.fmt(r.have || 0) + " available" }, ...Array.from({ length: r.fmax + 1 }, (_, i) => NL.h("option", { value: String(i) }, String(i))));
-                        fr.value = String(v);
-                    }
-                    else
-                        fr = NL.h("span", { class: "nl2-retb-frph" });
-                    let btn;
-                    if (r.act === "lvl" || r.act === "lvl-off")
-                        btn = NL.h("button", Object.assign({ class: "nl2-retb-btn", "data-act": "lvl" }, r.act === "lvl-off" ? { disabled: "" } : {}), "\u25B7 " + r.btn);
-                    else if (r.act === "busy")
-                        btn = NL.h("button", { class: "nl2-retb-btn", disabled: "", "data-nl2-tip": r.tip }, "Lab busy");
-                    else if (r.act === "bring")
-                        btn = NL.h("button", { class: "nl2-retb-btn nl2-bring", "data-act": "bring", "data-nl2-tip": "Bring missing resources" }, "\u26DF Bring");
-                    else
-                        btn = NL.h("span", { class: "nl2-retb-btnph" }, "\u2014");
-                    tr.appendChild(td("", NL.h("div", { class: "nl2-retb-act" }, fr, btn)));
-                    const pcb = NL.h("input", { type: "checkbox" });
-                    pcb.checked = !!r.plan;
-                    tr.appendChild(td("", NL.h("label", { class: "nl2-retb-plan", "data-nl2-tip": r.plan ? "In your Research Plan (untick to remove it)" : "Add to your Research Plan" }, pcb)));
-                    const cb = NL.h("input", { type: "checkbox" });
-                    cb.checked = hid;
-                    tr.appendChild(td("", NL.h("label", { class: "nl2-retb-hide", "data-nl2-tip": hid ? "Show this research again" : "Hide this research (same on every planet)" }, cb)));
-                    return tr;
-                }
-                let ntT = null, mode = null;
-                const ntOn = () => {
-                    const m = NL.reTbl !== false && !!(NL.table && NL.table.mount) ? "nt" : "old";
-                    if (mode != null && m !== mode) {
-                        if (ntT) {
-                            ntT.destroy();
-                            ntT = null;
-                        }
-                        if (wrap)
-                            wrap.remove();
-                        wrap = null;
-                        tbl = null;
-                        tbody = null;
-                        sig = "";
-                        last = null;
-                    }
-                    mode = m;
-                    return mode === "nt";
-                };
+                let ntT = null;
                 const STC = { "nl2-g": "nl2-t-ok", "nl2-y": "nl2-t-warn", "nl2-r": "nl2-t-bad", "nl2-dim": "nl2-t-dim" };
                 const resImg = (k) => "/images/resources/" + k + ".webp";
                 function ntMount() {
@@ -19625,7 +19398,6 @@ nxtSnap | 92_gl_task_data | retired
                     window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
                 }
                 function paint() {
-                    ntOn();
                     const pg = page();
                     const show = on && pg && activeBranch();
                     if (pg && !!on !== pg.hasAttribute("data-nl2-retabs")) {
@@ -19646,15 +19418,11 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     }
                     const ae = document.activeElement;
-                    if (held || ((tbody || ntT) && ae && ae.matches && ae.matches("select.nl2-retb-fr") && (tbody || wrap).contains(ae)))
+                    if (held || (ntT && ae && ae.matches && ae.matches("select.nl2-retb-fr") && wrap.contains(ae)))
                         return;
                     const grid = pg.querySelector(".research-grid");
-                    if (!wrap) {
-                        if (ntOn())
-                            wrap = NL.h("div", { class: "nl2-retbw" });
-                        else
-                            build();
-                    }
+                    if (!wrap)
+                        wrap = NL.h("div", { class: "nl2-retbw" });
                     if (grid) {
                         if (grid.nextElementSibling !== wrap)
                             grid.after(wrap);
@@ -19668,15 +19436,13 @@ nxtSnap | 92_gl_task_data | retired
                         plWait = setTimeout(() => { plWait = 0; plTries++; NL._kick(); }, 250);
                     list.forEach((x) => { byKey[x.key] = x; });
                     const lab = labLevel(ps), have = fragHave();
-                    if (ntOn()) {
+                    {
                         const t = "Fragments (" + NL.fmt(have, true) + ")";
                         if (ntT && ntT._fh !== t) {
                             ntT._fh = t;
                             ntT.setHeader("frag", t);
                         }
                     }
-                    else
-                        fragHead(have);
                     labRun = NL.labBusyHere !== false ? labRunHere(ps, list) : (() => { const runIt = list.find((x) => underwayOf(x) && !x.pauseReason); return runIt ? { name: runIt.name || cap(runIt.key), end: runIt.endsAt ? Date.parse(runIt.endsAt) || 0 : 0 } : null; })();
                     planSync();
                     const hideDone = toggleOn(/hide\s*completed/i), onlyLv = toggleOn(/only\s*levelable/i), q = searchText();
@@ -19711,28 +19477,11 @@ nxtSnap | 92_gl_task_data | retired
                     if (s === sig)
                         return;
                     sig = s;
-                    if (ntOn()) {
-                        ntDraw(vis, hid);
-                        if (ntT && ntT._fh == null) {
-                            ntT._fh = "Fragments (" + NL.fmt(have, true) + ")";
-                            ntT.setHeader("frag", ntT._fh);
-                        }
-                        reCount();
-                        ntTick();
-                        return;
+                    ntDraw(vis, hid);
+                    if (ntT && ntT._fh == null) {
+                        ntT._fh = "Fragments (" + NL.fmt(have, true) + ")";
+                        ntT.setHeader("frag", ntT._fh);
                     }
-                    const frag = document.createDocumentFragment();
-                    vis.forEach((r) => frag.appendChild(rowEl(r, false)));
-                    if (hid.length) {
-                        if (NL.hidGap !== false)
-                            frag.appendChild(NL.h("tr", { class: "nl2-retb-gap", "aria-hidden": "true" }, NL.h("td", { colspan: "10" })));
-                        frag.appendChild(NL.h("tr", { class: "nl2-retb-bar", "data-act": "hidbar" }, NL.h("td", { colspan: "10" }, (hidOpen ? "\u25BE " : "\u25B8 ") + "Hidden (" + hid.length + ")")));
-                        if (hidOpen)
-                            hid.forEach((r) => frag.appendChild(rowEl(r, true)));
-                    }
-                    if (!vis.length && !hid.length)
-                        frag.appendChild(NL.h("tr", null, NL.h("td", { colspan: "10", class: "nl2-dim" }, "No research to show")));
-                    tbody.replaceChildren(frag);
                     reCount();
                     ntTick();
                 }
@@ -19811,35 +19560,6 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     finally {
                         busy = false;
-                    }
-                }
-                function onClick(e) {
-                    const a = e.target.closest("[data-act]");
-                    if (!a || (a.disabled))
-                        return;
-                    const k = a.closest("tr") && a.closest("tr").getAttribute("data-k");
-                    const what = a.getAttribute("data-act");
-                    if (what === "hidbar") {
-                        if (reShare.hide)
-                            reShare.hide.flipOpen();
-                        sig = "";
-                        paint();
-                        return;
-                    }
-                    if (!k)
-                        return;
-                    if (what === "lvl" || what === "bring") {
-                        act(k, what);
-                        return;
-                    }
-                    if (what === "open") {
-                        const c = cardFor(k), l = c && c.querySelector(".research-name-link");
-                        if (l) {
-                            l.click();
-                            return;
-                        }
-                        history.pushState({}, "", "/research/" + encodeURIComponent(k));
-                        window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
                     }
                 }
                 let vsw = null, vswRe = null, vswArt = null, rtab = null, rtabw = null;
@@ -20307,10 +20027,9 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-arts-det .nl2-arts-kv{flex:1 1 100%;display:grid;grid-template-columns:96px 1fr;row-gap:6px;align-items:center}",
                     ".nl2-arts-det .nl2-arts-kv .nl2-arts-k{color:var(--nl2-head,#8fb3d9);font-weight:600}",
                     ".nl2-arts-det .nl2-arts-short{color:var(--nl2-amber,#fbbf24);font-weight:700}",
-                    ".nl2-arts-b,.nl2-arts-c{height:26px;box-sizing:border-box;padding:0 10px;border-radius:6px;font:600 13px Rajdhani,\"Exo 2\",sans-serif;cursor:pointer;white-space:nowrap}",
+                    ".nl2-arts-b{height:26px;box-sizing:border-box;padding:0 10px;border-radius:6px;font:600 13px Rajdhani,\"Exo 2\",sans-serif;cursor:pointer;white-space:nowrap}",
                     ".nl2-arts-b{border:1px solid transparent}",
-                    ".nl2-arts-c{border:1px solid rgba(148,163,184,.35);background:transparent;color:var(--nl2-dim,#8a96a6);margin-right:4px}",
-                    ".nl2-arts-c[aria-pressed=\"true\"]{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}",
+                    ".nl2-arts-c{margin-right:4px}",
                 ].join(""));
                 let arts = [], marks = null;
                 NL.onData(/^\/api\/artifacts(\?|$)/, (p, d) => { if (Array.isArray(d)) {
@@ -20523,7 +20242,7 @@ nxtSnap | 92_gl_task_data | retired
                     const labels = games.map(txt);
                     if (box.dataset.l !== labels.join("|")) {
                         box.dataset.l = labels.join("|");
-                        box.replaceChildren(...labels.map((l, i) => H("button", { type: "button", class: "nl2-arts-c", "data-k": klass, onclick: (e) => { e.stopPropagation(); const g = (klass === "q" ? [...document.querySelectorAll(".artifacts-page .inventory-mark-toolbar .inventory-quality")] : [...document.querySelectorAll(".artifacts-page .artifact-tier-filters button")])[i]; if (g)
+                        box.replaceChildren(...labels.map((l, i) => H("button", { type: "button", class: "nl2-chip nl2-arts-c", "data-k": klass, onclick: (e) => { e.stopPropagation(); const g = (klass === "q" ? [...document.querySelectorAll(".artifacts-page .inventory-mark-toolbar .inventory-quality")] : [...document.querySelectorAll(".artifacts-page .artifact-tier-filters button")])[i]; if (g)
                                 g.click(); } }, l)));
                     }
                     games.forEach((g, i) => { const c = box.children[i]; if (c)
@@ -23356,15 +23075,894 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
+        const FLW_RES = { ore: "Ore", silicates: "Sil", hydrogen: "H\u2082", alloys: "Alloy", cryo_ice: "Cryo", plasma_core: "Plasma", bio_extract: "Bio", quantum_dust: "QD", dark_matter: "DM", antimatter: "AM" };
+        NL.flwRes = FLW_RES;
+        const fatAtk = (m) => !!m && ["attack", "attack_moon", "attack_station", "raid"].includes(m.missionType) && m.status !== "returning";
+        NL.fl641 = true;
+        NL.fl640 = true;
+        NL.fl632 = true;
+        NL.fl633 = true;
+        const FAT_TYPES = [["pvp", "PVP"], ["tra", "Transport"], ["pve", "PVE"], ["spy", "Espionage"], ["min", "Mining"], ["oth", "Other"]];
+        const FAT_TYPE_LBL = Object.fromEntries(FAT_TYPES);
+        const FAT_TYPE_OF = {};
+        for (const [k, l] of Object.entries({
+            pvp: "attack attack_moon attack_station attack_outpost raid defend defend_station defend_outpost defend_rift defend_mining garrison garrison_moon garrison_station mine_deploy mine_sweep cyber_attack",
+            tra: "deliver transfer transport supply supply_station collect collect_moon collect_station market_deliver market_pickup artifact_deliver artifact_pickup artifact_transfer alliance_trade collect_debris",
+            pve: "attack_pirates scout_camp wormhole expedition explore investigate survey xeno_survey clear_survey_guards collect_salvage patrol rogue_base_attack genesis_core",
+            spy: "spy spy_moon spy_station spy_outpost recon_station",
+            min: "mine mining outpost_mining planet_mining",
+            oth: "relocate_outpost leadership_move build_outpost ai_scatter"
+        }))
+            for (const x of l.split(" "))
+                FAT_TYPE_OF[x] = k;
+        const fatOutMine = (m) => !!m && (m.missionType === "outpost_mining" || (m.missionType === "mine" && m.sourceOutpostId != null));
+        const fatType = (m) => FAT_TYPE_OF[String((m && m.missionType) || "").trim().toLowerCase()] || "oth";
+        const fatReloc = (m) => !!m && m.missionType === "relocate_outpost";
+        const fatHolds = (m) => !!(NL.slots && NL.slots.holds && NL.slots.holds(m));
+        NL.feature({
+            id: "fl-active-count",
+            set: "Fleet",
+            name: "Active tab counts fleet slots",
+            desc: "FL-204: the Fleet > Active tab count shows only fleets that use a fleet slot (patrols, trade routes and leader moves left out).",
+            init() {
+                let own = null, last = null;
+                const cnt = () => { const g = NL.slots && NL.slots.get(); return g && Number.isFinite(g.used) ? g.used : own; };
+                NL.onData(/^\/api\/fleet\/missions$/, (pth, d) => { if (d && Array.isArray(d.missions)) {
+                    own = d.missions.filter(fatHolds).length;
+                    NL._kick();
+                } });
+                if (NL.slots && NL.slots.on)
+                    NL.slots.on(() => { const v = cnt(); if (v !== last) {
+                        last = v;
+                        NL._kick();
+                    } });
+                NL.watch(".fleet-command-primary .fleet-tab", (b) => {
+                    const n = cnt();
+                    if (n == null)
+                        return;
+                    const ts = [...b.childNodes].filter((t) => t.nodeType === 3);
+                    ts.forEach((t, i) => {
+                        const r = /^(\s*Active\s*\()(\d+)(\)\s*)$/.exec(t.nodeValue);
+                        if (r) {
+                            if (r[2] !== String(n))
+                                t.nodeValue = r[1] + n + r[3];
+                            return;
+                        }
+                        if (/^\d+$/.test(t.nodeValue) && i > 0 && /Active\s*\(\s*$/.test(ts[i - 1].nodeValue) && t.nodeValue !== String(n))
+                            t.nodeValue = String(n);
+                    });
+                });
+            },
+        });
+        NL.feature({
+            id: "fl-active-table",
+            set: "Fleet",
+            name: "Active missions table",
+            desc: "FL-022: Fleet > Active as a table in two collapsible sections (missions using fleet slots, then the rest), with a Table View checkbox in the supply bar.",
+            init(ctx) {
+                const st = ctx.store;
+                const open = new Set();
+                if (NL.fl632) {
+                    let rfBusy = false;
+                    const rfBtn = NL.h("button", { type: "button", class: "nl2-fat-rf nl2-btn nl2-t-b-info", "data-nl2-tip": "Re-read the active missions from the server" }, "Refresh");
+                    const rfPaint = () => { const t = rfBusy ? "Refreshing\u2026" : "Refresh"; if (rfBtn.textContent !== t)
+                        rfBtn.textContent = t; if (rfBtn.disabled !== rfBusy)
+                        rfBtn.disabled = rfBusy; };
+                    NL.flActiveRefresh = async () => {
+                        if (rfBusy)
+                            return;
+                        rfBusy = true;
+                        rfPaint();
+                        try {
+                            const jobs = [(NL.gameStore ? NL.gameStore(["fetchFleetMissions"]) : Promise.resolve(null))
+                                    .then((store) => store && store.getState().fetchFleetMissions(true))];
+                            if (NL.slots && typeof NL.slots.refresh === "function")
+                                jobs.push(Promise.resolve().then(() => NL.slots.refresh()));
+                            await Promise.race([Promise.allSettled(jobs), new Promise((r) => setTimeout(r, 15000))]);
+                        }
+                        finally {
+                            rfBusy = false;
+                            rfPaint();
+                            NL._kick();
+                        }
+                    };
+                    rfBtn.addEventListener("click", (e) => { e.stopPropagation(); NL.flActiveRefresh(); });
+                    NL.watch(".fleet-page .fleet-tab-content > .nl2-tstd-ctl[data-k=\"fl\"]", (row) => {
+                        const tab = document.querySelector(".fleet-command-navigation .fleet-tab.active");
+                        if (!(tab && /^\s*active\b/i.test(tab.textContent || ""))) {
+                            if (rfBtn.parentNode)
+                                rfBtn.remove();
+                            return;
+                        }
+                        const first = row.querySelector(":scope > label");
+                        if (rfBtn.parentNode !== row || rfBtn.nextElementSibling !== first)
+                            row.insertBefore(rfBtn, first);
+                    });
+                    NL.css("fl-active-refresh", ".nl2-tstd-ctl > button.nl2-fat-rf{height:24px;min-width:84px}");
+                }
+                let ver = 0;
+                const paint = () => { ver++; NL._kick(); };
+                (NL.flTable = NL.flTable || {}).active = { get: () => st.get("table", true) !== false, set: (v) => { st.set("table", !!v); paint(); } };
+                const L = ".missions-list[data-nl2-fat]";
+                NL.css("fl-active-table", `
+      ${L}{display:flex!important;flex-direction:column!important;gap:0!important${NL.fl435 !== false ? ";overflow-anchor:none" : ""}}  
+      ${L} > .mission-card:not([data-nl2-fat-open]){display:none!important}
+      ${L} > .mission-card[data-nl2-fat-open]{margin:2px 0 6px 24px!important}
+      ${L} > .nl2-fat{display:grid;grid-template-columns:${NL.fl178 ? "150px 130px" : "150px"} 110px 150px 120px 90px 120px 120px minmax(160px,1fr) 232px;align-items:center;
+        font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text);border-bottom:1px solid rgba(120,200,255,.1);background:rgb(11,21,37)}
+      ${L} > .nl2-fat > div{padding:5px 9px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}  
+      ${L} > .nl2-fat > div > .mission-type-badge{display:inline-block;max-width:calc(100% - 18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+      ${L} > .nl2-fat > div + div{border-left:1px solid rgba(120,200,255,.1)}
+      ${L} > .nl2-fat.nl2-z{background:rgb(15,27,46)}
+      ${L} > .nl2-fat.nl2-fat-atk,${L} > .nl2-fat.nl2-fat-atk.nl2-z{background:rgb(72,18,26)}  
+      ${L} > .nl2-fat-h{color:var(--nl2-head);font-weight:600;font-size:13.6px;white-space:nowrap}
+      ${L} > .nl2-fat-sec{display:flex;align-items:center;gap:8px;font:700 15px Rajdhani,"Exo 2",sans-serif;color:rgb(207,227,247);padding:8px 4px 4px;cursor:pointer;user-select:none}
+      ${L} > .nl2-fat-sec .nl2-fat-n{color:rgb(136,170,170);font-weight:500}${L} > .nl2-fat-sec .nl2-fat-sub{color:rgb(127,147,168);font-size:12.5px;font-weight:500}
+      ${L} .nl2-fat-arc{cursor:pointer;color:rgb(127,212,255);margin-right:6px}
+      ${L} .nl2-fat-star{color:rgb(250,204,21);margin-left:2px}
+      ${L} .nl2-fat-rc.nl2-fat-arm{background:rgb(209,31,49)!important;border-color:rgb(255,138,148)!important;color:rgb(255,255,255)!important}
+      ${L} .nl2-fat-st{font:700 11.5px Rajdhani,"Exo 2",sans-serif;letter-spacing:.4px;padding:1px 6px;border-radius:3px;border:1px solid;text-transform:uppercase;white-space:nowrap}
+      ${L} .nl2-fat-st.trav{border-color:rgb(96,165,250);color:rgb(147,197,253)}${L} .nl2-fat-st.in{border-color:rgb(34,197,94);color:rgb(134,239,172)}
+      ${L} .nl2-fat-st.ret{border-color:rgb(245,158,11);color:var(--nl2-tip)}${L} .nl2-fat-st.retr{border-color:rgb(239,68,68);color:rgb(252,165,165)}${L} .nl2-fat-st.oth{border-color:rgb(100,116,139);color:rgb(203,213,225)}
+      ${L} a.nl2-fat-sys{color:rgb(127,212,255);text-decoration:none;cursor:pointer}${L} a.nl2-fat-sys:hover{text-decoration:underline}
+      ${L} > .nl2-fat > div:nth-child(5),${L} > .nl2-fat > div:nth-child(6){white-space:nowrap}  
+      ${L} .nl2-fat-ri{width:16px;height:16px;vertical-align:-3px;margin:-2px 3px -2px 10px}${L} .nl2-fat-cg > .nl2-fat-ri:first-child{margin-left:0}  
+      ${L} .nl2-fat-cg > span.nl2-fat-ra + span.nl2-fat-ra{margin-left:10px}
+      ${L} .nl2-fat-cd{color:var(--nl2-amber);font-weight:700}${L} .nl2-fat-utc{color:rgb(136,170,170);font-size:12.5px;margin-left:5px}
+      ${L} > .nl2-fat > div:last-child{display:flex;gap:4px;justify-content:flex-end;padding-top:2px;padding-bottom:2px}  
+      .nl2-fat-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:640px;background:rgba(8,16,32,.97);border:1px solid rgba(224,108,117,.6);color:rgb(224,108,117);padding:8px 16px;border-radius:6px;z-index:10001;font:600 14px Rajdhani,"Exo 2",sans-serif}
+      ${L} .nl2-fat-rc{background:rgb(91,21,21);color:rgb(252,165,165);border:1px solid rgb(239,68,68);border-radius:4px;padding:0 9px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;height:24px;line-height:22px;box-sizing:border-box}  
+      ${L} .nl2-fat-rc.nl2-fat-mv{background:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 12%,transparent);color:var(--nl2-info,rgb(56,189,248));border-color:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 55%,transparent)}  
+      ${L} .nl2-fat .mission-type-badge{margin:0}${L} .nl2-fat .mission-type-badge::before,${L} .nl2-fat .mission-type-badge::after{content:none!important;display:none!important}  
+      ${L} .nl2-fat .mission-type-badge[data-nl2-mfam]{display:inline-block!important;box-sizing:border-box!important;height:20px!important;padding:1px 9px 0!important;margin:0!important;border:1px solid!important;border-radius:10px!important;font:700 11.5px Rajdhani,"Exo 2",sans-serif!important;line-height:18px!important;letter-spacing:.4px;text-transform:uppercase;text-align:center!important;vertical-align:middle!important}  
+      ${L} .nl2-fat .mission-type-badge[data-nl2-mfam="log"]{color:rgb(125,211,252)!important;background:rgba(56,189,248,.14)!important;border-color:rgba(56,189,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="exp"]{color:rgb(216,180,254)!important;background:rgba(192,132,252,.14)!important;border-color:rgba(192,132,252,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="wh"]{color:rgb(249,168,212)!important;background:rgba(244,114,182,.14)!important;border-color:rgba(244,114,182,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="har"]{color:rgb(94,234,212)!important;background:rgba(45,212,191,.14)!important;border-color:rgba(45,212,191,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="mil"]{color:rgb(165,180,252)!important;background:rgba(129,140,248,.14)!important;border-color:rgba(129,140,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="spy"]{color:rgb(226,232,240)!important;background:rgba(203,213,225,.14)!important;border-color:rgba(203,213,225,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="oth"]{color:rgb(203,213,225)!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}
+      ${L} .nl2-fat-est{font-style:italic;color:rgb(201,214,230)}
+      ${L} > .nl2-fat-det{margin:0 0 6px 24px;border-left:2px solid var(--nl2-info);background:rgb(9,17,31);padding:6px 10px;font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text)}
+      ${L} > .nl2-fat-det > .nl2-fat-dt{width:460px;max-width:100%}   
+      ${L} > .nl2-fat-det .nl2-fat-lead{color:var(--nl2-amber)}
+      ${L} > .nl2-fat-det .nl2-fat-btns{display:flex;gap:8px;margin-top:6px}
+      ${L} > .nl2-fat-det .nl2-fat-gb{background:rgba(56,189,248,.11);color:rgb(125,211,252);border:1px solid rgba(56,189,248,.45);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}
+      ${L}[data-nl2-fat-ty] > .nl2-fat{grid-template-columns:150px 110px ${NL.fl178 ? "130px " : ""}110px 150px 120px 90px 120px 120px minmax(160px,1fr) 232px}
+      ${L}[data-nl2-fat-ty] .nl2-fat .mission-type-badge[data-nl2-mfam]{color:rgb(203,213,225)!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}  
+      ${L} .nl2-fat-ty{text-shadow:0 1px 1px rgba(0,0,0,.35);display:inline-block;box-sizing:border-box;height:20px;padding:1px 9px 0;border:1px solid;border-radius:10px;font:700 11.5px Rajdhani,"Exo 2",sans-serif;line-height:18px;letter-spacing:.4px;text-transform:uppercase;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+      ${Object.entries({ "pvp": ["color:rgb(249,168,212);background:rgba(244,114,182,.14);border-color:rgba(244,114,182,.55)", "color:rgb(255,255,255);background:rgb(219,39,119);border-color:rgb(219,39,119)"], "tra": ["color:rgb(125,211,252);background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55)", "color:rgb(255,255,255);background:rgb(2,132,199);border-color:rgb(2,132,199)"], "pve": ["color:rgb(216,180,254);background:rgba(192,132,252,.14);border-color:rgba(192,132,252,.55)", "color:rgb(255,255,255);background:rgb(147,51,234);border-color:rgb(147,51,234)"], "spy": ["color:rgb(165,180,252);background:rgba(129,140,248,.14);border-color:rgba(129,140,248,.55)", "color:rgb(255,255,255);background:rgb(79,70,229);border-color:rgb(79,70,229)"], "min": ["color:rgb(94,234,212);background:rgba(45,212,191,.14);border-color:rgba(45,212,191,.55)", "color:rgb(255,255,255);background:rgb(13,148,136);border-color:rgb(13,148,136)"], "oth": ["color:rgb(203,213,225);background:rgba(148,163,184,.14);border-color:rgba(148,163,184,.55)", "color:rgb(255,255,255);background:rgb(100,116,139);border-color:rgb(100,116,139)"] }).map(([k, v]) => L + " .nl2-fat-ty[data-nl2-fat-ty=\"" + k + "\"]{" + v[1] + "}").join("")}  
+      ${L} > .nl2-fat-flt{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:2px 4px 6px;font:600 13px Rajdhani,"Exo 2",sans-serif}
+      ${L} .nl2-fat-fw{position:relative}
+      ${L} .nl2-fat-fb{height:26px;max-width:240px;padding:0 10px;background:rgba(56,189,248,.08);color:rgb(207,227,247);border:1px solid rgba(120,200,255,.3);border-radius:4px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      ${L} .nl2-fat-fb:disabled{opacity:.45;cursor:default}
+      ${L} .nl2-fat-fb.nl2-on{border-color:rgb(245,158,11);color:var(--nl2-tip);box-shadow:0 0 6px rgba(245,158,11,.45)}  
+      ${L} .nl2-fat-fp{position:absolute;right:0;top:30px;z-index:40;min-width:180px;max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:6px 10px;background:rgb(9,17,31);border:1px solid rgba(120,200,255,.35);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.6)}
+      ${L} .nl2-fat-fp label{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--nl2-text);cursor:pointer;font-weight:500}
+      ${L} > .nl2-fat-sec .nl2-fat-n.nl2-on{color:var(--nl2-tip)}
+      ${L} > .nl2-fat-none{padding:8px 12px;color:rgb(136,170,170);font:15px Rajdhani,"Exo 2",sans-serif;background:rgb(11,21,37)}
+      ${L}[data-nl2-fat-t]{position:relative}${L} > .nl2-fat-host{order:-1;min-width:0}  
+      ${L} > .mission-card[data-nl2-fat-float]{position:absolute!important;z-index:5;margin:0!important;box-sizing:border-box}  
+      ${L} table.nl2-t-tbl td.nl2-t-act>button.nl2-fat-arm{background:rgb(209,31,49);border-color:rgb(255,138,148);color:rgb(255,255,255)}  
+      ${L} .nl2-fat-host .nl2-fat-flt{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:2px 4px 6px;font:600 13px Rajdhani,"Exo 2",sans-serif}
+      ${L} .nl2-fat-host tr.nl2-t-sec .nl2-fat-flth{display:inline-flex;flex-wrap:nowrap;gap:6px;padding:0;margin:-4px 0 0;vertical-align:middle}  
+      ${L} .nl2-fat-host .nl2-fat-det{margin:0 0 0 24px;border-left:2px solid var(--nl2-info,rgb(56,189,248));padding:6px 10px;font-size:14px}
+      ${L} .nl2-fat-host .nl2-fat-det > .nl2-fat-dt{width:460px;max-width:100%}   
+      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-lead{color:var(--nl2-amber,rgb(251,191,36))}${L} .nl2-fat-host .nl2-fat-det .nl2-fat-btns{display:flex;gap:8px;margin-top:6px}
+      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-gb{background:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 11%,transparent);color:var(--nl2-info,rgb(56,189,248));border:1px solid color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 45%,transparent);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}`);
+                const missionOf = (card) => { const f = NL.fiberUp(card, (x) => { const p = x.memoizedProps; return !!(p && p.mission && p.mission.id != null); }, 4); return f ? f.memoizedProps.mission : null; };
+                const n = (v) => (Number.isFinite(+v) ? +v : 0);
+                const fmtN = (v) => Math.round(v).toLocaleString("en-US");
+                const shipNm = (x) => x.shipName || (NL.ships ? NL.ships.name(x.shipKey || x.shipDefId) : String(x.shipKey || "#" + x.shipDefId));
+                const dur = (sec) => (NL.cdShared ? NL.countdown(Math.max(0, n(sec)) * 1000) : dur0(sec));
+                const dur0 = (sec) => { sec = Math.max(0, Math.round(n(sec))); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60; return (h ? h + "h " : "") + (h || m ? m + "m " : "") + s2 + "s"; };
+                const RES_NAME = Object.assign({ artifact: "Artifact", artifacts: "Artifact" }, FLW_RES);
+                const RES_FULL = { ore: "Ore", silicates: "Silicates", hydrogen: "Hydrogen", alloys: "Alloys", cryo_ice: "Cryo-Ice", quantum_dust: "Quantum Dust", plasma_core: "Plasma Core", bio_extract: "Bio-Extract", dark_matter: "Dark Matter", antimatter: "Antimatter", artifact: "Artifact", artifacts: "Artifact" };
+                const resPairs = (o) => Object.entries(o || {}).filter(([k, v]) => RES_NAME[k] && n(v) > 0).map(([k, v]) => [k, n(v)]);
+                const fmtC = (v) => {
+                    if (Math.abs(v) < 1000)
+                        return fmtN(v);
+                    let i = 0, x = v;
+                    const U = ["", "K", "M", "B", "T"];
+                    while (Math.abs(+x.toPrecision(3)) >= 1000 && i < 4) {
+                        x /= 1000;
+                        i++;
+                    }
+                    return +x.toPrecision(3) + U[i];
+                };
+                const resNodes = (l) => l.flatMap(([k, v]) => (FLW_RES[k]
+                    ? [NL.h("img", { class: "game-resource-icon nl2-fat-ri", src: "/images/resources/" + k + ".webp", alt: RES_FULL[k] || k }), NL.h("span", { class: "nl2-fat-ra" }, fmtC(v))]
+                    : [NL.h("span", { class: "nl2-fat-ra" }, RES_NAME[k] + " " + fmtC(v))]));
+                const resTip = (l) => l.map(([k, v]) => (RES_FULL[k] || RES_NAME[k]) + " " + fmtN(v)).join("\n");
+                const cargo = (raw) => {
+                    let o = raw;
+                    if (typeof o === "string") {
+                        try {
+                            o = JSON.parse(o);
+                        }
+                        catch (e) {
+                            o = null;
+                        }
+                    }
+                    if (!o || typeof o !== "object")
+                        return ["\u2014"];
+                    const have = resPairs(o);
+                    if (have.length)
+                        return [NL.h("span", { class: "nl2-fat-cg", "data-nl2-tip": resTip(have) }, ...resNodes(have))];
+                    let r = o.requested || o.requestedCargo;
+                    if (Array.isArray(r))
+                        r = Object.fromEntries(r.map((x) => [x && (x.resource || x.key || x.type), x && (x.quantity != null ? x.quantity : x.amount)]));
+                    const want = resPairs(r);
+                    return want.length ? [NL.h("span", { class: "nl2-fat-cg", "data-nl2-tip": "For:\n" + resTip(want) }, "For: ", ...resNodes(want))] : ["\u2014"];
+                };
+                const ST = { outbound: "trav", returning: "ret", retreating: "retr", recalled: "ret" };
+                const stCls = (m) => ST[m.status] || (/return/.test(m.status || "") ? "ret" : m.status ? "in" : "oth");
+                const stTxt = (card, m) => ((card.querySelector(".mission-status") || {}).textContent || m.status || "").replace(/^[^A-Za-z]+/, "").trim();
+                const nextLabel = (m) => (m.status === "outbound" ? "Arrives in" : /return|recall/.test(m.status || "") ? "Home in" : "Done in");
+                const gameNext = (card) => {
+                    const et = card.querySelector(".mission-event-time");
+                    if (!et)
+                        return null;
+                    const c = et.querySelector(".fleet-countdown"), t = et.querySelector("time");
+                    return c ? { cd: (c.textContent || "").trim(), utc: t ? (t.textContent || "").trim() : "" } : null;
+                };
+                const cell = (...k) => NL.h("div", null, ...k);
+                const ts = (v) => { const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
+                const recallTip = (m) => {
+                    const arr = ts(m.arrivesAt), now = Date.now(), dep = ts(m.departsAt) != null ? ts(m.departsAt) : arr != null && n(m.travelTime) > 0 ? arr - n(m.travelTime) * 1000 : null;
+                    const flown = dep != null ? Math.min(now, arr != null ? arr : now) - dep : n(m.travelTime) * 1000;
+                    if (!(flown > 0))
+                        return null;
+                    return "Recall now: home in " + dur(flown / 1000) + " (" + (NL.gl589 !== false ? NL.clock(now + flown) : new Date(now + flown).toISOString().slice(11, 16) + " UTC") + ")";
+                };
+                const label = (b) => (b.textContent || "").replace(/\s+/g, " ").trim();
+                const isRecall = (b) => /^\W*recall( all)?\W*$/i.test(label(b));
+                const acts = (card) => (card ? [...card.querySelectorAll("button.recall-btn")].filter((b) => !b.closest(".mission-header") && label(b)) : []);
+                const SEL = /^\W*select ships\W*$/i;
+                const picking = new Map();
+                let capGuard = 0;
+                const armCap = () => { capGuard = Date.now(); };
+                document.addEventListener("click", (e) => {
+                    const b = e.target.closest && e.target.closest(".missions-list[data-nl2-fat] > .mission-card[data-nl2-fat-open] button.recall-btn");
+                    if (b && e.isTrusted)
+                        armCap();
+                }, true);
+                const toast = (text) => {
+                    const t = NL.h("div", { class: "nl2-fat-toast" }, text);
+                    document.body.appendChild(t);
+                    setTimeout(() => t.remove(), 7000);
+                };
+                NL.watch(".confirm-overlay .confirm-dialog", (dlg) => {
+                    if (!capGuard || Date.now() - capGuard > 10000 || dlg.hasAttribute("data-nl2-capguard"))
+                        return;
+                    capGuard = 0;
+                    dlg.setAttribute("data-nl2-capguard", "");
+                    const msg = ((dlg.querySelector(".confirm-message") || {}).textContent || "").trim();
+                    if (NL.fl180 && NL.captureWarnText) {
+                        const hm = /(\d+)\s*(?:h\b|hours?)/i.exec(msg), w = NL.h("p", { class: "nl2-capwarn", style: { color: "rgb(254,202,202)", fontWeight: "700", margin: "0 0 8px", lineHeight: "1.35" } }, NL.captureWarnText(hm ? +hm[1] : 24));
+                        const at = dlg.querySelector(".confirm-message");
+                        if (at)
+                            at.before(w);
+                        else
+                            dlg.prepend(w);
+                        return;
+                    }
+                    const keep = dlg.querySelector(".confirm-btn-dismiss");
+                    if (keep)
+                        keep.click();
+                    else {
+                        const ov = dlg.closest(".confirm-overlay");
+                        if (ov)
+                            ov.click();
+                    }
+                    toast("Not recalled: it would end the station capture." + (msg ? " " + msg : ""));
+                });
+                const recallMission = (btn) => {
+                    const row = btn.closest("[data-nl2-fat-id], .nl2-fat-host tr[data-key]"), rid = row && (row.dataset.nl2FatId || row.dataset.key);
+                    const card = row ? document.querySelector(".mission-card[data-nl2-fat-mid=\"" + rid + "\"]") : btn.closest(".mission-card");
+                    return card ? missionOf(card) : null;
+                };
+                NL.watch(".missions-list .mission-card button.recall-btn", (btn) => { if (isRecall(btn) && !btn.hasAttribute("data-nl2-tip")) {
+                    const m = recallMission(btn), tip = m && recallTip(m);
+                    if (tip)
+                        btn.setAttribute("data-nl2-tip", tip);
+                } });
+                let rcHover = null;
+                document.addEventListener("mouseover", (e) => {
+                    const btn = e.target.closest && e.target.closest(".missions-list button.recall-btn, .missions-list button.nl2-fat-rc, .missions-list button.nl2-fat-tr");
+                    if (!btn || btn === (rcHover && rcHover.btn) || !isRecall(btn))
+                        return;
+                    if (rcHover)
+                        clearInterval(rcHover.t);
+                    const paint = () => {
+                        const m = recallMission(btn), tip = m && recallTip(m);
+                        if (!tip || !btn.isConnected || !btn.matches(":hover")) {
+                            clearInterval(rcHover && rcHover.t);
+                            rcHover = null;
+                            return;
+                        }
+                        if (btn.getAttribute("data-nl2-tip") !== tip)
+                            btn.setAttribute("data-nl2-tip", tip);
+                        const shown = document.querySelector(".nl2-tip");
+                        if (shown && shown.style.display !== "none" && /^Recall now:/.test(shown.textContent))
+                            shown.textContent = tip;
+                    };
+                    rcHover = { btn, t: setInterval(paint, 1000) };
+                    paint();
+                }, true);
+                const phaseEnd = (m) => { const mt = NL.fl289 && NL.mineTimes && NL.mineTimes(m); return mt && mt.phase ? mt.phase : phaseEnd0(m); };
+                const phaseEnd0 = (m) => (m.status === "outbound" || m.status === "in_combat" ? ts(m.arrivesAt) : m.status === "returning" ? ts(m.returnArrivesAt) : ts(m.returnDepartsAt) || ts(m.returnArrivesAt) || ts(m.arrivesAt));
+                const left = (t) => dur(Math.max(0, (t - Date.now()) / 1000));
+                function phaseCell(m, card) {
+                    const t = phaseEnd(m), nx = gameNext(card), id = String(m.id);
+                    if (t && t > Date.now())
+                        return NL.h("div", { title: nextLabel(m) + " " + dur(Math.max(0, (t - Date.now()) / 1000)) + " \u00B7 " + (NL.gl589 !== false ? NL.clock(t, { sec: true }) : new Date(t).toISOString().slice(11, 19) + " UTC") }, NL.h("span", { "data-nl2-fat-ph": String(t) }, left(t)));
+                    if (nx && nx.cd)
+                        return NL.h("div", { title: nx.utc || null }, NL.h("span", { class: /\d/.test(nx.cd) ? null : "nl2-d", "data-nl2-fat-cd": id }, nx.cd));
+                    return cell("\u2014");
+                }
+                const ONE_WAY = ["transfer", "leadership_move"];
+                const FL323_T = ["raid", "attack", "attack_moon", "attack_station", "attack_outpost"];
+                function homeOf(m) {
+                    if (m.missionType === "relocate_outpost") {
+                        const p = phaseEnd(m);
+                        return p ? { t: p, est: false, arrive: true } : null;
+                    }
+                    if (ONE_WAY.includes(m.missionType) && !ts(m.returnArrivesAt) && !ts(m.returnDepartsAt)) {
+                        const a = ts(m.arrivesAt);
+                        return a ? { t: a, est: false, arrive: true } : null;
+                    }
+                    if (NL.pveHomeBy) {
+                        try {
+                            const h = NL.pveHomeBy(m);
+                            if (h && h.t)
+                                return h;
+                        }
+                        catch (e) { }
+                    }
+                    const t = ts(m.returnArrivesAt) || (m.status === "returning" ? ts(m.returnArrivesAt) || ts(m.arrivesAt) : null);
+                    if (t)
+                        return { t, est: false };
+                    if (FL323_T.includes(m.missionType) && n(m.travelTime) > 0) {
+                        const b = ts(m.returnDepartsAt) || ts(m.arrivesAt);
+                        if (b)
+                            return { t: b + n(m.travelTime) * 1000, est: !ts(m.returnDepartsAt) };
+                    }
+                    if (NL.fl640 && m.missionType !== "patrol" && m.status !== "stationed") {
+                        const a = ts(m.arrivesAt), d = ts(m.departsAt), one = n(m.travelTime) > 0 ? n(m.travelTime) * 1000 : a && d && a > d ? a - d : 0, b = ts(m.returnDepartsAt) || a;
+                        if (one > 0 && b)
+                            return { t: b + one, est: true };
+                    }
+                    return null;
+                }
+                function homeCell(m) {
+                    const h = homeOf(m);
+                    if (!h || h.t <= Date.now())
+                        return cell(NL.h("span", { title: "Not enough data to estimate" }, "\u2014"));
+                    const at = NL.gl589 !== false ? NL.clock(h.t, { sec: true }) : new Date(h.t).toISOString().slice(11, 19) + " UTC";
+                    return cell(NL.h("span", { class: h.est ? "nl2-fat-est" : null, "data-nl2-fat-ph": String(h.t), title: (h.est ? "Estimated: part of the trip varies. " : "") + (h.arrive ? "Arrives at " : "Home at ") + at }, left(h.t)));
+                }
+                const ownPlanets = () => new Set([...document.querySelectorAll(".fleet-supply-source select option")].map((o) => (o.textContent || "").replace(/\s*\([^)]*\)\s*$/, "").trim()).filter(Boolean));
+                const isOwn = (name) => ownPlanets().has(name) || ((NL._g && NL._g.actPlanets) || []).some((p) => p && p.name === name);
+                const planetLink = (name) => (name && NL.planetLink && isOwn(name) ? NL.planetLink(name) : name && NL.openPlanet && ownPlanets().has(name)
+                    ? NL.h("a", { class: "nl2-fat-sys", href: "/shipyard", title: "Open " + name + "'s Shipyard", onclick: (e) => { e.preventDefault(); NL.openPlanet(name, "/shipyard"); } }, name)
+                    : name || "");
+                const ownMoonName = (id) => {
+                    const e = NL.cache.latest(/^\/api\/command-center\/empire-resources/), a = NL.cache.latest(/^\/api\/planets\/activity-summary$/);
+                    const m1 = e && e.data && (e.data.moons || []).find((x) => x && +x.id === +id);
+                    if (m1 && m1.name)
+                        return String(m1.name).trim();
+                    for (const p of (a && a.data && a.data.planets) || []) {
+                        const m2 = (p.moons || []).find((x) => x && +x.id === +id);
+                        if (m2 && m2.name)
+                            return String(m2.name).trim();
+                    }
+                    return "";
+                };
+                const toBlue = (el) => { if (NL.fl641 && el && el.classList && el.classList.contains("nl2-plink"))
+                    el.classList.add("nl2-fat-sys"); return el; };
+                const moonLink = (name) => (NL.planetLink ? NL.planetLink(name, { moon: true }) : NL.openMoon ? NL.h("a", { class: "nl2-fat-sys", href: "#", "data-nl2-tip": "Open " + name, onclick: (e) => { e.preventDefault(); NL.openMoon(name, "overview"); } }, name) : name);
+                const MFAM = { log: ["deliver", "transfer", "transport", "supply", "collect", "collect_moon", "leadership_move", "relocate_outpost"], exp: ["expedition", "explore", "survey", "xeno_survey", "investigate"], wh: ["wormhole"], har: ["mine", "mining", "collect_debris", "collect_station"], mil: ["attack", "attack_moon", "attack_station", "attack_pirates", "raid", "garrison", "defend", "defend_station", "defend_rift", "patrol", "clear_survey_guards"], spy: ["spy", "spy_moon", "spy_station"] };
+                const mFam = (t, txt) => { for (let x of [t, txt]) {
+                    x = String(x || "").trim().toLowerCase().replace(/\s+/g, "_");
+                    for (const k in MFAM)
+                        if (MFAM[k].includes(x) || MFAM[k].includes(x.replace(/s$/, "")))
+                            return k;
+                } return "oth"; };
+                const MT_RAW = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
+                const mLabel = (t) => (NL.missionLabel ? NL.missionLabel(t) : String(t || "").replace(/_/g, " "));
+                const plainBadge = (badge, m) => { let tx = fatOutMine(m) ? "Outpost Mining" : (badge.textContent || "").replace(/^[^A-Za-z0-9]+/, "").replace(/\s+/g, " ").trim(); if (MT_RAW.test(tx) || !tx)
+                    tx = mLabel((m && m.missionType) || tx); return NL.h("span", { class: badge.className, "data-nl2-mfam": mFam(m && m.missionType, tx) }, tx); };
+                const relocName = (m, src) => String((m.source && m.source.name) || m.sourceOutpostName || src || "").trim();
+                function row(card, m, i, z) {
+                    const id = m.id, badge = card.querySelector(".mission-type-badge");
+                    const link = card.querySelector("a.mission-route-link");
+                    const src = m.sourcePlanetName || ((card.querySelector(".mission-route > span") || {}).textContent || "").trim();
+                    const tgt = m.targetSystemName || m.targetPlanetName || (link ? (link.textContent || "").trim() : "");
+                    const sys = m.targetSystemName || (link ? (link.textContent || "").trim() : "");
+                    const fpl = m.targetMoonId == null && m.targetPlanetId != null && m.targetPlanetName ? String(m.targetPlanetName).trim() : "";
+                    const ownT = m.targetMoonId != null ? ownMoonName(m.targetMoonId) : m.targetPlanetName && isOwn(String(m.targetPlanetName).trim()) ? String(m.targetPlanetName).trim() : "";
+                    const ships = (m.fleetComposition || []).reduce((a, x) => a + n(x.quantity), 0) + (m.leadershipVessel ? 1 : 0);
+                    const shipTip = (m.fleetComposition || []).map((x) => fmtN(n(x.quantity)) + " " + shipNm(x)).join(", ");
+                    const ab = acts(card);
+                    const pk = picking.get(id);
+                    const rl = fatReloc(m);
+                    const actCell = pk === "open" ? cell() : cell(...ab.filter((b) => !(rl && isRecall(b))).map((b) => {
+                        const t = label(b), rec = isRecall(b), sel = SEL.test(t);
+                        const armedNow = rec && armed(id);
+                        return NL.h("button", { type: "button", class: "nl2-fat-rc" + (armedNow ? " nl2-fat-arm" : "") + (!rec ? " nl2-fat-mv" : ""), "data-nl2-tip": rec ? recallTip(m) : null, onclick: () => press(id, { t, rec, sel }) }, (rec ? "\u2715 " : sel ? "\u21B6 " : "") + (armedNow ? "Confirm" : t.replace(/^\W+/, "")));
+                    }));
+                    return NL.h("div", { class: "nl2-fat" + (z ? " nl2-z" : "") + (fatAtk(m) ? " nl2-fat-atk" : ""), "data-nl2-fat-id": String(id), style: { order: String(i) } }, cell(NL.h("span", { class: "nl2-fat-arc", title: "Show the game's card", onclick: () => toggle(id) }, open.has(id) ? "\u25BE" : "\u25B8"), rl ? NL.h("span", { class: badge ? badge.className : "mission-type-badge", "data-nl2-mfam": "log", "data-nl2-tip": "Outpost Relocation" }, "Relocation")
+                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : mLabel(m.missionType)), NL.fl181 && m.leadershipVessel ? NL.h("span", { class: "nl2-fat-star", "data-nl2-tip": "\u2605 " + leader(m, card) }, " \u2605") : null), cell(NL.h("span", { class: "nl2-fat-ty", "data-nl2-fat-ty": fatType(m) }, FAT_TYPE_LBL[fatType(m)])), ...(NL.fl178 ? [(() => { const d = rl ? NL.esc(relocName(m, src)) : detailHtml(m), el = NL.h("div"); el.innerHTML = d || "\u2013"; for (const t of el.querySelectorAll(".nxs-mtag"))
+                            t.replaceWith(t.getAttribute(NL.tipA || "data-nl2-tip") || t.getAttribute("title") || t.textContent); if (/^to\s/.test((el.textContent || "").trim()))
+                            el.textContent = "\u2013"; const tx = (el.textContent || "").trim(); if (tx && tx !== "\u2013" && tx !== "\u2014")
+                            el.setAttribute("data-nl2-tip", tx); return el; })()] : []), cell(planetLink(src) || "\u2013"), cell(ownT ? toBlue(m.targetMoonId != null ? moonLink(ownT) : planetLink(ownT)) : link ? NL.h("a", { class: "nl2-fat-sys", href: link.getAttribute("href") || "#", "data-nl2-tip": fpl ? "System " + sys : null, onclick: (e) => { e.preventDefault(); const g = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"] a.mission-route-link"); if (g)
+                            g.click(); } }, fpl || tgt) : fpl ? NL.h("span", { "data-nl2-tip": sys ? "System " + sys : null }, fpl) : planetLink(tgt) || "\u2013"), cell(NL.h("span", { class: "nl2-fat-st " + stCls(m) }, stTxt(card, m))), cell(NL.h("span", { title: shipTip || null }, fmtN(ships) + (ships === 1 ? " ship" : " ships"))), phaseCell(m, card), homeCell(m), cell(...cargo(m.cargo)), actCell);
+                }
+                function leader(m, card) {
+                    const v = m.leadershipVessel;
+                    if (!v)
+                        return null;
+                    if (typeof v === "object") {
+                        const nm = v.name || v.leaderName || v.commanderName || v.officerName || (v.leader && v.leader.name);
+                        const lv = v.level != null ? v.level : v.leaderLevel != null ? v.leaderLevel : v.leader && v.leader.level;
+                        if (nm)
+                            return nm + (lv != null ? " (Lv. " + lv + ")" : "");
+                    }
+                    return "Leader";
+                }
+                function detail(card, m, order) {
+                    const ships = (m.fleetComposition || []).filter((x) => n(x.quantity) > 0).slice().sort((a, b) => n(b.quantity) - n(a.quantity));
+                    const ld = leader(m, card);
+                    const total = ships.reduce((a, x) => a + n(x.quantity), 0) + (ld ? 1 : 0);
+                    const gb = [...card.querySelectorAll("button")].filter((b) => !b.closest(".mission-header") && !b.classList.contains("recall-btn") && (b.textContent || "").trim());
+                    const tHost = NL.table ? NL.h("div", { class: "nl2-fat-dt" }) : null;
+                    const rows = ships.map((x, i) => ({ key: "s" + i, name: shipNm(x), vals: { qty: fmtN(n(x.quantity)) }, sortVals: { qty: n(x.quantity) } }));
+                    if (ld)
+                        rows.push({ key: "lead", name: "\u2605 Leader: " + ld, vals: { qty: "1" }, sortVals: { qty: 1 }, cellCls: { ship: "nl2-fat-lead" } });
+                    if (tHost)
+                        NL.table.mount(tHost, { id: "fl-fat-det", cols: [{ k: "ship", l: "Ship", w: "flex", name: true }, { k: "qty", l: "Count", w: 120, align: "right" }] })
+                            .update(rows, { total: { label: "Total", vals: { qty: fmtN(total) } } });
+                    return NL.h("div", { class: "nl2-fat-det", style: { order: String(order) } }, tHost, gb.length ? NL.h("div", { class: "nl2-fat-btns" }, gb.map((b) => NL.h("button", { type: "button", class: "nl2-fat-gb", onclick: () => { b.click(); NL._kick(); } }, (b.textContent || "").trim()))) : null);
+                }
+                function toggle(id) {
+                    const card = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"]");
+                    const was = open.has(id);
+                    if (was)
+                        open.delete(id);
+                    else
+                        open.add(id);
+                    const hd = card && card.querySelector(".mission-header");
+                    if (hd && (card.getAttribute("data-expanded") === "true") === was)
+                        hd.click();
+                    paint();
+                }
+                const HEAD = ["Mission", "Type", ...(NL.fl178 ? ["Detail"] : []), "From", "To", "Status", "Ships", "Phase time", "Trip time", "Cargo", ""];
+                const detailHtml = (m) => { try {
+                    return NL.fl178 && NL.pve && NL.pve.detail ? NL.pve.detail(m) || "" : "";
+                }
+                catch (e) {
+                    return "";
+                } };
+                const rcArm = new Map();
+                const armed = (id) => !!NL.fl179 && rcArm.has(id) && Date.now() - rcArm.get(id) < 5000;
+                function press(id, a) {
+                    const g = acts(document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"]")).find((x) => label(x) === a.t);
+                    if (!g)
+                        return;
+                    if (NL.fl179 && a.rec && !armed(id)) {
+                        rcArm.set(id, Date.now());
+                        paint();
+                        setTimeout(() => { if (rcArm.has(id) && Date.now() - rcArm.get(id) >= 5000) {
+                            rcArm.delete(id);
+                            paint();
+                        } }, 5100);
+                        return;
+                    }
+                    rcArm.delete(id);
+                    if (a.sel)
+                        picking.set(id, "opening");
+                    else if (a.rec)
+                        armCap();
+                    g.click();
+                    paint();
+                }
+                const SECS = [{ k: "slots", t: "Uses fleet slots", sub: "" }, { k: "free", t: "No fleet slot", sub: "patrols, trade routes, leader moves" }];
+                const FLT = [["type", "Type"], ["mission", "Mission"], ["from", "From"], ["to", "To"], ["status", "Status"]];
+                let fltOpen = "";
+                const tyRank = (v) => { const i = FAT_TYPES.findIndex((x) => x[1] === v); return i < 0 ? 99 : i; };
+                const rowVals = (el) => Object.fromEntries(FLT.map(([f, h]) => { const i = HEAD.indexOf(h), c = i < 0 ? null : el.children[i]; return [f, c ? (c.textContent || "").replace(/[▸▾★]/g, "").replace(/\s+/g, " ").trim() : ""]; }));
+                const fltOn = (F) => FLT.some(([f]) => (F[f] || []).length > 0);
+                const fltPass = (F, v) => FLT.every(([f]) => !(F[f] || []).length || F[f].includes(v[f]));
+                const setF = (k, f, v) => { const x = st.get("flt", {}); (x[k] = x[k] || {})[f] = v; st.set("flt", x); paint(); };
+                const fltRow = (k, vs, F, ord) => NL.h("div", { class: "nl2-fat-flt", style: { order: String(ord) } }, ...FLT.map(([f, lbl]) => {
+                    const sel = F[f] || [], isOpen = fltOpen === k + ":" + f;
+                    const opts = [...new Set(vs.map((v) => v[f]).concat(sel))].filter((v) => v !== "").sort(f === "type" ? (a, b) => tyRank(a) - tyRank(b) : (a, b) => a.localeCompare(b));
+                    return NL.h("span", { class: "nl2-fat-fw" }, NL.h("button", { type: "button", class: "nl2-fat-fb" + (sel.length ? " nl2-on" : ""), "data-nl2-tip": sel.length ? lbl + ": " + sel.join(", ") : null, onclick: (e) => { e.stopPropagation(); fltOpen = isOpen ? "" : k + ":" + f; paint(); } }, lbl + ": " + (sel.length ? sel.join(", ") : "All") + " \u25BE"), isOpen ? NL.h("div", { class: "nl2-fat-fp", onclick: (e) => e.stopPropagation() }, NL.h("label", null, NL.h("input", { type: "checkbox", checked: !sel.length, onchange: () => setF(k, f, []) }), "All"), ...opts.map((v) => NL.h("label", null, NL.h("input", { type: "checkbox", checked: sel.includes(v), onchange: (e) => setF(k, f, e.target.checked ? sel.concat(v) : sel.filter((x) => x !== v)) }), v))) : null);
+                }), NL.h("button", { type: "button", class: "nl2-fat-fb", disabled: !fltOn(F), onclick: (e) => { e.stopPropagation(); const x = st.get("flt", {}); delete x[k]; st.set("flt", x); fltOpen = ""; paint(); } }, "Clear"));
+                document.addEventListener("click", () => { if (fltOpen) {
+                    fltOpen = "";
+                    paint();
+                } });
+                let tick = 0;
+                const ticker = () => {
+                    if (tick)
+                        return;
+                    tick = setInterval(() => {
+                        const els = document.querySelectorAll("[data-nl2-fat-cd]"), phs = document.querySelectorAll("[data-nl2-fat-ph]");
+                        if (!els.length && !phs.length && !ph466.size) {
+                            clearInterval(tick);
+                            tick = 0;
+                            return;
+                        }
+                        if (ph466.size && cur466)
+                            float466(cur466);
+                        for (const el of phs) {
+                            const t = left(+el.dataset.nl2FatPh);
+                            if (el.textContent !== t)
+                                el.textContent = t;
+                        }
+                        for (const el of els) {
+                            const card = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + el.dataset.nl2FatCd + "\"]"), nx = card && gameNext(card);
+                            if (nx && el.textContent !== nx.cd)
+                                el.textContent = nx.cd;
+                        }
+                    }, 1000);
+                };
+                const fatScroller = (el) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+                    const oy = getComputedStyle(e).overflowY;
+                    if ((oy === "auto" || oy === "scroll") && e.scrollHeight > e.clientHeight)
+                        return e;
+                } return document.scrollingElement; };
+                const fatEarly = (ms) => {
+                    const all = NL.slots && NL.slots.missions ? NL.slots.missions() : [];
+                    if (!all.length)
+                        return [];
+                    const have = new Set(ms.map((m) => String(m.id))), now = Date.now();
+                    return all.filter((m) => m && m.id != null && !have.has(String(m.id)) && (() => { const t = ts(m.departsAt) || ts(m.createdAt); return t != null && now - t < 180000 && t - now < 60000; })());
+                };
+                const earlyRow = (el) => {
+                    el.classList.add("nl2-fat-early");
+                    const ar = el.querySelector(".nl2-fat-arc");
+                    if (ar) {
+                        ar.textContent = "";
+                        ar.onclick = null;
+                        ar.removeAttribute("title");
+                    }
+                    el.lastChild.replaceChildren(NL.h("span", { class: "nl2-d", "data-nl2-tip": "Just launched: Recall shows once the game lists this fleet" }, "\u2026"));
+                };
+                const useT = () => !!(NL.table && NL.table.mount);
+                const ph466 = new Map();
+                const det466 = new Map();
+                let cur466 = null;
+                const ro466 = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (cur466)
+                    float466(cur466); }) : null;
+                function float466(list) {
+                    const lr = list.getBoundingClientRect();
+                    for (const [id, ph] of ph466) {
+                        const card = list.querySelector(":scope > .mission-card[data-nl2-fat-mid=\"" + id + "\"]");
+                        if (!card)
+                            continue;
+                        if (!ph.isConnected || !ph.offsetParent) {
+                            if (card.hasAttribute("data-nl2-fat-open")) {
+                                card.removeAttribute("data-nl2-fat-open");
+                                card.removeAttribute("data-nl2-fat-float");
+                            }
+                            continue;
+                        }
+                        if (!card.hasAttribute("data-nl2-fat-float")) {
+                            card.setAttribute("data-nl2-fat-open", "");
+                            card.setAttribute("data-nl2-fat-float", "");
+                            if (ro466)
+                                ro466.observe(card);
+                        }
+                        const pr = ph.getBoundingClientRect(), top = Math.round(pr.top - lr.top - list.clientTop) + "px", left = Math.round(pr.left - lr.left - list.clientLeft) + "px", w = Math.round(pr.width) + "px";
+                        if (card.style.top !== top)
+                            card.style.top = top;
+                        if (card.style.left !== left)
+                            card.style.left = left;
+                        if (card.style.width !== w)
+                            card.style.width = w;
+                        const h = card.offsetHeight + "px";
+                        if (ph.style.height !== h)
+                            ph.style.height = h;
+                    }
+                }
+                const unfloat = (c) => { c.removeAttribute("data-nl2-fat-open"); c.removeAttribute("data-nl2-fat-float"); for (const k of ["order", "top", "left", "width"])
+                    c.style.removeProperty(k); if (ro466)
+                    ro466.unobserve(c); };
+                const PILL = { trav: " nl2-t-pill-info", in: " nl2-t-pill-ok", ret: " nl2-t-pill-amber", retr: " nl2-t-pill-bad", oth: "" };
+                const sg = (x) => (x == null ? "" : typeof x === "string" ? "s:" + x : x.outerHTML);
+                const tx = (x) => (x == null ? "" : typeof x === "string" ? x : x.textContent || "").replace(/[▸▾★]/g, "").replace(/\s+/g, " ").trim();
+                const cargoT = (raw) => {
+                    let o = raw;
+                    if (typeof o === "string") {
+                        try {
+                            o = JSON.parse(o);
+                        }
+                        catch (e) {
+                            o = null;
+                        }
+                    }
+                    if (!o || typeof o !== "object")
+                        return { node: "\u2014", tip: "", n: 0 };
+                    const nodes = (l) => l.map(([k, v]) => (FLW_RES[k] ? NL.table.iconNum("/images/resources/" + k + ".webp", fmtC(v)) : NL.h("span", { class: "nl2-t-in" }, RES_NAME[k] + " " + fmtC(v))));
+                    const have = resPairs(o);
+                    if (have.length)
+                        return { node: NL.h("span", null, ...nodes(have)), tip: resTip(have), n: have.reduce((a, x) => a + x[1], 0) };
+                    let r = o.requested || o.requestedCargo;
+                    if (Array.isArray(r))
+                        r = Object.fromEntries(r.map((x) => [x && (x.resource || x.key || x.type), x && (x.quantity != null ? x.quantity : x.amount)]));
+                    const want = resPairs(r);
+                    return want.length ? { node: NL.h("span", null, "For: ", ...nodes(want)), tip: "For:\n" + resTip(want), n: 0 } : { node: "\u2014", tip: "", n: 0 };
+                };
+                const detCached = (card, m) => {
+                    const k = String(m.id), sig = card.querySelectorAll("button").length + ":" + JSON.stringify(m.fleetComposition || []) + ":" + leader(m, card);
+                    const c = det466.get(k);
+                    if (c && c.sig === sig)
+                        return c.node;
+                    const node = detail(card, m, 0);
+                    node.style.removeProperty("order");
+                    det466.set(k, { sig, node });
+                    return node;
+                };
+                const EX466 = "Fleet > Active";
+                const EARLY_TIP = "Just launched: Recall shows once the game lists this fleet";
+                function rowT(card, m) {
+                    const id = m.id, sid = String(id), early = !!card.__nlEarly, badge = card.querySelector(".mission-type-badge");
+                    const link = card.querySelector("a.mission-route-link");
+                    const src = m.sourcePlanetName || ((card.querySelector(".mission-route > span") || {}).textContent || "").trim();
+                    const tgt = m.targetSystemName || m.targetPlanetName || (link ? (link.textContent || "").trim() : "");
+                    const sys = m.targetSystemName || (link ? (link.textContent || "").trim() : "");
+                    const fpl = m.targetMoonId == null && m.targetPlanetId != null && m.targetPlanetName ? String(m.targetPlanetName).trim() : "";
+                    const ownT = m.targetMoonId != null ? ownMoonName(m.targetMoonId) : m.targetPlanetName && isOwn(String(m.targetPlanetName).trim()) ? String(m.targetPlanetName).trim() : "";
+                    const ships = (m.fleetComposition || []).reduce((a, x) => a + n(x.quantity), 0) + (m.leadershipVessel ? 1 : 0);
+                    const shipTip = (m.fleetComposition || []).map((x) => fmtN(n(x.quantity)) + " " + shipNm(x)).join(", ");
+                    const rl = fatReloc(m), pk = picking.get(id);
+                    const pill0 = rl ? NL.h("span", { class: badge ? badge.className : "mission-type-badge", "data-nl2-mfam": "log", "data-nl2-tip": "Outpost Relocation" }, "Relocation")
+                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : mLabel(m.missionType));
+                    const pill = NL.h("span", { class: "nl2-t-pill", "data-nl2-tip": pill0.getAttribute("data-nl2-tip") }, pill0.textContent);
+                    const mis = NL.h("span", null, pill, NL.fl181 && m.leadershipVessel ? NL.h("span", { class: "nl2-fat-star", "data-nl2-ex": EX466, "data-nl2-tip": "\u2605 " + leader(m, card) }, " \u2605") : null);
+                    const ty = NL.h("span", { class: "nl2-fat-ty", "data-nl2-ex": EX466, "data-nl2-fat-ty": fatType(m) }, FAT_TYPE_LBL[fatType(m)]);
+                    let dt = null, dtTip = "";
+                    if (NL.fl178) {
+                        const el = NL.h("span");
+                        el.innerHTML = (rl ? NL.esc(relocName(m, src)) : detailHtml(m)) || "\u2013";
+                        for (const t of el.querySelectorAll(".nxs-mtag"))
+                            t.replaceWith(t.getAttribute(NL.tipA || "data-nl2-tip") || t.getAttribute("title") || t.textContent);
+                        if (/^to\s/.test((el.textContent || "").trim()))
+                            el.textContent = "\u2013";
+                        const t = (el.textContent || "").trim();
+                        dt = t || "\u2013";
+                        if (t && t !== "\u2013" && t !== "\u2014")
+                            dtTip = t;
+                    }
+                    const from = planetLink(src) || "\u2013";
+                    const to = ownT ? toBlue(m.targetMoonId != null ? moonLink(ownT) : planetLink(ownT)) : link ? NL.h("a", { class: "nl2-fat-sys", href: link.getAttribute("href") || "#", "data-nl2-tip": fpl ? "System " + sys : null, onclick: (e) => { e.preventDefault(); const g = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"] a.mission-route-link"); if (g)
+                            g.click(); } }, fpl || tgt)
+                        : fpl && m.targetSystemId != null && NL.planetLink ? NL.planetLink(fpl, { own: false, systemId: m.targetSystemId })
+                            : fpl ? NL.h("span", { "data-nl2-tip": sys ? "System " + sys : null }, fpl) : toBlue(planetLink(tgt)) || "\u2013";
+                    const stt = stTxt(card, m), status = NL.h("span", { class: "nl2-t-pill" + PILL[stCls(m)] }, stt);
+                    const pc = phaseCell(m, card), hc = homeCell(m), ps = pc.firstChild && pc.firstChild.nodeType === 1 ? pc.firstChild : null, hs = hc.firstChild && hc.firstChild.nodeType === 1 ? hc.firstChild : null;
+                    const phase = ps ? (NL.tip(ps, pc.getAttribute(NL.tipA) || pc.getAttribute("data-nl2-tip")), ps) : "\u2014";
+                    const trip = hs && hs.hasAttribute("data-nl2-fat-ph") ? hs : "\u2014";
+                    if (trip !== "\u2014" && trip.classList.contains("nl2-fat-est"))
+                        trip.setAttribute("data-nl2-ex", EX466);
+                    const cg = cargoT(m.cargo);
+                    const ab = early ? [] : acts(card);
+                    const A = pk === "open" ? [] : ab.filter((b) => !(rl && isRecall(b))).slice(0, 3).map((b) => { const t = label(b); return { t, rec: isRecall(b), sel: SEL.test(t) }; });
+                    const vals = { mission: mis, from, to, status, ships: fmtN(ships) + (ships === 1 ? " ship" : " ships"), phase, trip, cargo: cg.node };
+                    if (ty)
+                        vals.type = ty;
+                    if (dt != null)
+                        vals.detail = dt;
+                    const sig = {};
+                    for (const k in vals)
+                        sig[k] = k === "phase" ? (ps ? "p" + (ps.getAttribute("data-nl2-fat-ph") || "c" + ps.getAttribute("data-nl2-fat-cd") + ps.className) : "\u2014") : k === "trip" ? (trip === "\u2014" ? "\u2014" : "t" + trip.getAttribute("data-nl2-fat-ph") + trip.className + trip.title) : sg(vals[k]);
+                    const ph = phaseEnd(m), h = homeOf(m);
+                    let det = null, op = false;
+                    if (!early) {
+                        if (pk === "open") {
+                            let el = ph466.get(sid);
+                            if (!el) {
+                                el = NL.h("div", { class: "nl2-fat-ph" });
+                                ph466.set(sid, el);
+                            }
+                            det = el;
+                            op = true;
+                        }
+                        else {
+                            det = () => detCached(card, m);
+                            op = open.has(id);
+                        }
+                    }
+                    return { key: sid, m, acts: A, vals, sig, detail: det, open: op, pick: pk === "open", tips: { ships: shipTip, cargo: cg.tip, detail: dtTip, trip: trip === "\u2014" ? "Not enough data to estimate" : "" }, sortVals: { mission: tx(mis), type: ty ? tyRank(ty.textContent) : 0, detail: dt || "", from: tx(from), to: tx(to), status: stt, ships, phase: ph && ph > Date.now() ? ph : Infinity, trip: h && h.t > Date.now() ? h.t : Infinity, cargo: cg.n }, cls: early ? "nl2-t-row-dim" : fatAtk(m) ? "nl2-t-row-bad" : "", emptyTip: early ? EARLY_TIP : pk === "open" ? "Choose the ships in the game's card below" : rl ? "The game has no Recall for an outpost relocation" : "", fv: { type: ty ? ty.textContent : "", mission: tx(mis), from: tx(from), to: tx(to), status: stt } };
+                }
+                const ACT466 = [0, 1, 2].map((i) => ({ k: "a" + i, show: (r) => !!r.acts[i], label: (r) => { const a = r.acts[i]; return (a.rec ? "\u2715 " : a.sel ? "\u21B6 " : "") + (a.rec && armed(r.m.id) ? "Confirm" : a.t.replace(/^\W+/, "")); }, cls: (r) => { const a = r.acts[i]; return "nl2-fat-tr " + (a.rec ? "nl2-t-b-bad" + (armed(r.m.id) ? " nl2-fat-arm" : "") : "nl2-t-b-info"); }, tip: (r) => (r.acts[i] && r.acts[i].rec ? recallTip(r.m) || "" : ""), run: (r) => { const a = r.acts[i]; if (a)
+                        press(r.m.id, a); } }));
+                const COLS466 = () => [{ k: "x", l: "", w: 26, expand: true, sort: false }, { k: "mission", l: "Mission", w: 150 }, { k: "type", l: "Type", w: 110 }, ...(NL.fl178 ? [{ k: "detail", l: "Detail", w: 130 }] : []), { k: "from", l: "From", w: 110 }, { k: "to", l: "To", w: 150 }, { k: "status", l: "Status", w: 120 }, { k: "ships", l: "Ships", w: 90 }, { k: "phase", l: "Phase time", w: 120 }, { k: "trip", l: "Trip time", w: 120 }, { k: "cargo", l: "Cargo", w: "flex" }];
+                function drop466(list) {
+                    const S = list._nl466;
+                    if (S) {
+                        S.t.destroy();
+                        S.host.remove();
+                        list._nl466 = null;
+                    }
+                    list.removeAttribute("data-nl2-fat-t");
+                    for (const c of list.querySelectorAll(":scope > .mission-card[data-nl2-fat-float]"))
+                        unfloat(c);
+                    ph466.clear();
+                    if (cur466 === list)
+                        cur466 = null;
+                }
+                function drawT(list, cards, groups, scr, scrTop) {
+                    list.querySelectorAll(":scope > .nl2-fat, :scope > .nl2-fat-sec, :scope > .nl2-fat-det, :scope > .nl2-fat-flt, :scope > .nl2-fat-none").forEach((e) => e.remove());
+                    if (!list.hasAttribute("data-nl2-fat-t"))
+                        list.setAttribute("data-nl2-fat-t", "");
+                    let S = list._nl466;
+                    if (!S || S.host.parentNode !== list) {
+                        if (S)
+                            S.t.destroy();
+                        const host = NL.h("div", { class: "nl2-fat-host" }), top = NL.h("div", { class: "nl2-fat-flt" });
+                        list.appendChild(host);
+                        const t = NL.table.mount(host, { id: "fl-active", cols: COLS466(), top: !NL.fl633 ? top : null, actions: { w: 104, list: ACT466, empty: { label: "\u2026", tip: (r) => r.emptyTip || "" } }, onExpand: (r) => { if (!r.pick)
+                                toggle(r.m.id); } });
+                        t.el.classList.add("nl2-fat");
+                        S = list._nl466 = { host, top, t, fh: NL.h("span", { class: "nl2-fat-flt nl2-fat-flth" }) };
+                    }
+                    cur466 = list;
+                    const F = st.get("flt", {}).all || {}, fon = fltOn(F);
+                    const built = {};
+                    for (const k of Object.keys(groups))
+                        built[k] = groups[k].map(([c, m]) => rowT(c, m));
+                    (NL.fl633 ? S.fh : S.top).replaceChildren(...fltRow("all", [].concat(...Object.values(built)).map((r) => r.fv), F, 0).childNodes);
+                    const keep = new Set();
+                    const secs = SECS.map((X) => {
+                        const all = built[X.k], shown = fon ? all.filter((r) => fltPass(F, r.fv)) : all;
+                        for (const r of shown)
+                            if (r.pick)
+                                keep.add(r.key);
+                        return { id: X.k, label: X.t, count: fon ? shown.length + " of " + all.length : all.length, sub: fon && all.length && !shown.length ? "Nothing matches the filter." : X.sub, rows: shown, ctl: NL.fl633 && X.k === "slots" ? S.fh : null };
+                    });
+                    for (const k of [...ph466.keys()])
+                        if (!keep.has(k))
+                            ph466.delete(k);
+                    for (const k of [...det466.keys()])
+                        if (!open.has(+k) && !open.has(k))
+                            det466.delete(k);
+                    for (const c of cards)
+                        if (!c.__nlEarly && !keep.has(c.getAttribute("data-nl2-fat-mid")) && (c.hasAttribute("data-nl2-fat-open") || c.hasAttribute("data-nl2-fat-float")))
+                            unfloat(c);
+                    S.t.update(secs);
+                    float466(list);
+                    if (scr && Math.abs(scr.scrollTop - scrTop) > 0.5)
+                        scr.scrollTop = scrTop;
+                    ticker();
+                }
+                if (NL.slots && NL.slots.on) {
+                    let last = "";
+                    NL.slots.on(() => { const k = (NL.slots.missions() || []).map((m) => m && m.id).join(","); if (k !== last) {
+                        last = k;
+                        NL._kick();
+                    } });
+                }
+                NL.watch(".missions-list", (list) => {
+                    const tab = document.querySelector(".fleet-command-navigation .fleet-tab.active");
+                    const isActive = tab && /^\s*active\b/i.test(tab.textContent || "");
+                    let cards = [...list.querySelectorAll(":scope > .mission-card")];
+                    let ms = cards.map(missionOf);
+                    const early = ms.every(Boolean) && (NL.fl431 === false || cards.length > 0) ? fatEarly(ms) : [];
+                    const on = NL.flTable.active.get() && isActive && cards.length + early.length > 0 && ms.every(Boolean);
+                    const ours = list.querySelectorAll(":scope > .nl2-fat, :scope > .nl2-fat-sec, :scope > .nl2-fat-det, :scope > .nl2-fat-flt, :scope > .nl2-fat-none");
+                    if (on && !list.hasAttribute("data-nl2-fat-ty"))
+                        list.setAttribute("data-nl2-fat-ty", "");
+                    if (!on) {
+                        list.removeAttribute("data-nl2-fat-ty");
+                        if (list._nl466 || list.hasAttribute("data-nl2-fat-t"))
+                            drop466(list);
+                        if (list.hasAttribute("data-nl2-fat")) {
+                            list.removeAttribute("data-nl2-fat");
+                            ours.forEach((e) => e.remove());
+                            cards.forEach((c) => { c.removeAttribute("data-nl2-fat-open"); c.style.removeProperty("order"); });
+                        }
+                        return;
+                    }
+                    cards.forEach((c, i) => { const v = String(ms[i].id); if (c.getAttribute("data-nl2-fat-mid") !== v)
+                        c.setAttribute("data-nl2-fat-mid", v); });
+                    if (early.length) {
+                        cards = cards.concat(early.map(() => { const g = document.createElement("div"); g.__nlEarly = true; return g; }));
+                        ms = ms.concat(early);
+                    }
+                    const groups = { slots: [], free: [] };
+                    cards.forEach((c, i) => groups[fatHolds(ms[i]) ? "slots" : "free"].push([c, ms[i]]));
+                    const tripT = (m) => { const h = homeOf(m); return h && h.t > Date.now() ? h.t : Infinity; };
+                    for (const k of Object.keys(groups)) {
+                        const t = new Map(groups[k].map(([, m]) => [m, tripT(m)]));
+                        groups[k].sort((a, b) => (t.get(a[1]) - t.get(b[1])) || 0);
+                    }
+                    for (const [id, v] of [...picking]) {
+                        const c = cards.find((x, i) => ms[i].id === id), sel = c && acts(c).some((b) => SEL.test(label(b)));
+                        if (!c)
+                            picking.delete(id);
+                        else if (!sel && v === "opening")
+                            picking.set(id, "open");
+                        else if (sel && v === "open")
+                            picking.delete(id);
+                    }
+                    const coll = st.get("collapsed", {}), flt = st.get("flt", {});
+                    const sig = SECS.map((S) => S.k + (coll[S.k] ? "c" : "") + ":" + groups[S.k].map(([c, m]) => [m.id, c.__nlEarly ? "early" : "", m.status, m.arrivesAt, m.returnArrivesAt, JSON.stringify(m.cargo || {}), acts(c).map(label).join("+") + (picking.get(m.id) || ""), (c.querySelector(".mission-status") || {}).textContent, !!gameNext(c), Math.round(((homeOf(m) || {}).t || 0) / 10000), (homeOf(m) || {}).est, open.has(m.id) ? c.querySelectorAll("button").length + ":" + JSON.stringify(m.fleetComposition || []).length : "", detailHtml(m), rcArm.has(m.id) ? "a" : ""].join("/")).join(",")).join("|") + "|" + [...open].join(",") + "|" + ver;
+                    if (list.getAttribute("data-nl2-fat") === sig)
+                        return;
+                    list.setAttribute("data-nl2-fat", sig);
+                    const scr = NL.fl435 !== false ? fatScroller(list) : null, scrTop = scr ? scr.scrollTop : 0;
+                    for (const id of [...open])
+                        if (!ms.some((m) => m.id === id))
+                            open.delete(id);
+                    if (useT()) {
+                        drawT(list, cards, groups, scr, scrTop);
+                        return;
+                    }
+                    if (list._nl466 || list.hasAttribute("data-nl2-fat-t"))
+                        drop466(list);
+                    ours.forEach((e) => e.remove());
+                    const out = [];
+                    let o = 0;
+                    for (const S of SECS) {
+                        const g = groups[S.k], c = !!coll[S.k];
+                        const F = flt[S.k] || {}, fon = fltOn(F);
+                        const built = c ? [] : g.map(([card, m]) => { const el = row(card, m, 0, false); if (card.__nlEarly)
+                            earlyRow(el); return [card, m, el, rowVals(el)]; });
+                        const shown = fon ? built.filter((x) => fltPass(F, x[3])) : built;
+                        for (const [card] of built)
+                            if (!shown.some((x) => x[0] === card)) {
+                                card.removeAttribute("data-nl2-fat-open");
+                                card.style.removeProperty("order");
+                            }
+                        out.push(NL.h("div", { class: "nl2-fat-sec", style: { order: String(o++) }, title: c ? "Show" : "Collapse", onclick: () => { const x = st.get("collapsed", {}); x[S.k] = !x[S.k]; st.set("collapsed", x); paint(); } }, (c ? "\u25B8 " : "\u25BE ") + S.t, NL.h("span", { class: "nl2-fat-n" + (fon && !c ? " nl2-on" : "") }, fon && !c ? "Showing " + shown.length + " of " + g.length : "(" + g.length + ")"), S.sub ? NL.h("span", { class: "nl2-fat-sub" }, S.sub) : ""));
+                        if (c || !g.length) {
+                            for (const [card] of g) {
+                                card.removeAttribute("data-nl2-fat-open");
+                                card.style.removeProperty("order");
+                            }
+                            continue;
+                        }
+                        out.push(fltRow(S.k, built.map((x) => x[3]), F, o++));
+                        out.push(NL.h("div", { class: "nl2-fat nl2-fat-h", style: { order: String(o++) } }, ...HEAD.map((h) => cell(h))));
+                        if (!shown.length)
+                            out.push(NL.h("div", { class: "nl2-fat-none", style: { order: String(o++) } }, "Nothing matches the filter."));
+                        shown.forEach(([card, m, el], i) => {
+                            el.style.order = String(o++);
+                            el.classList.toggle("nl2-z", i % 2 === 0);
+                            out.push(el);
+                            if (picking.get(m.id) === "open") {
+                                card.setAttribute("data-nl2-fat-open", "");
+                                card.style.order = String(o++);
+                                return;
+                            }
+                            card.removeAttribute("data-nl2-fat-open");
+                            card.style.removeProperty("order");
+                            if (open.has(m.id))
+                                out.push(detail(card, m, o++));
+                        });
+                    }
+                    for (const e of out)
+                        if (e.classList.contains("nl2-fat") && !e.classList.contains("nl2-fat-h"))
+                            for (const c of e.children)
+                                if (!c.hasAttribute("data-nl2-tip") && !c.querySelector("[data-nl2-fat-ph],[data-nl2-fat-cd],button")) {
+                                    const t = (c.textContent || "").replace(/[▸▾]/g, "").trim();
+                                    if (t && t !== "\u2013" && t !== "\u2014")
+                                        c.setAttribute("data-nl2-tip", t);
+                                }
+                    for (const e of out)
+                        list.appendChild(e);
+                    if (scr && Math.abs(scr.scrollTop - scrTop) > 0.5)
+                        scr.scrollTop = scrTop;
+                    ticker();
+                });
+            },
+        });
+    }
+    {
         NL.fl175 = true;
-        NL.fl202 = true;
         NL.fl203 = true;
         NL.fl225 = true;
         NL.fl260 = true;
-        NL.fl265 = true;
         NL.fl267 = true;
         NL.fl227 = true;
-        NL.whTbl = true;
         if (NL.option)
             NL.option({ key: "fl-wh.losspct", group: "Fleet Wormholes", label: "Bad run when losses reach (%)", type: "number", def: 10, min: 1, max: 100 });
         NL.feature({
@@ -23379,73 +23977,36 @@ nxtSnap | 92_gl_task_data | retired
       .wormhole-list[data-nl2-flw-tbl] > .wormhole-card,.expedition-reports-list[data-nl2-flw-tbl] > .expedition-report-card{display:none!important}
       .wormhole-list[data-nl2-flw-tbl],.expedition-reports-list[data-nl2-flw-tbl]{display:block!important}
       .nl2-flw-wide{grid-column:1/-1;width:100%;box-sizing:border-box}
-      .nl2-flw td.nl2-flw-nw{white-space:nowrap}
-      .nl2-flw .nl2-flw-enter{background:#1e3a5f;color:#bfdbfe;border:1px solid #3b82f6}
-      .nl2-flw .nl2-flw-ic{background:none;border:1px solid rgba(120,200,255,.2);color:#9fb3d1;padding:2px 5px;line-height:0}
-      .nl2-flw .nl2-flw-ic svg{width:14px;height:14px}
-      .nl2-flw .nl2-flw-ic.nl2-on{color:#fbbf24}
-      .nl2-flw a.nl2-flw-sys{color:#7fd4ff;text-decoration:none;cursor:pointer}.nl2-flw a.nl2-flw-sys:hover{text-decoration:underline}
-      .nl2-flw .nl2-flw-arc{cursor:pointer}
       .nl2-flw .nl2-flw-auto{color:#9fb3d1;font-size:13px;margin-top:2px}.nl2-flw .nl2-flw-auto .nl2-flw-t{color:#fbbf24;font-weight:600}
-      .nl2-flw .nl2-flw-st-trav{border-color:#60a5fa;color:#93c5fd}.nl2-flw .nl2-flw-st-in{border-color:#22c55e;color:#86efac}
-      .nl2-flw .nl2-flw-st-ret{border-color:#f59e0b;color:#fcd34d}.nl2-flw .nl2-flw-st-retr{border-color:#ef4444;color:#fca5a5}
-      .nl2-flw .nl2-flw-st-oth{border-color:#64748b;color:#cbd5e1}
       .nl2-flw.nl2-flw-t2{background:none;border:0;padding:0;overflow:visible}
       .nl2-flw .nl2-t .nl2-flw-t,.nl2-flw .nl2-t .nl2-flw-auto .nl2-flw-t{color:inherit;font-weight:inherit}.nl2-flw .nl2-t .nl2-flw-auto{font-size:inherit;margin:0}      
       .nl2-flw .nl2-flw-e2{font-size:14px}.nl2-flw .nl2-flw-e2r{display:grid;grid-template-columns:minmax(160px,1.2fr) 110px 2fr 2fr;gap:0 12px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06)}.nl2-flw .nl2-flw-e2r > div{min-width:0;overflow-wrap:anywhere}
       .nl2-flw-cb{display:flex;align-items:center;gap:6px;margin-left:auto;font:500 13.6px Rajdhani,"Exo 2",sans-serif;color:#c0cce0;cursor:pointer;white-space:nowrap;text-transform:none;letter-spacing:0}
       .nl2-flw-cb input{margin:0;cursor:pointer}
       .nl2-flw{overflow-x:auto;background:rgb(11,21,37);border:.8px solid rgba(120,200,255,.12);border-radius:8px;padding:6px 8px;margin-top:8px}
-      .nl2-flw table:where(:not(.nl2-t-tbl)){border-collapse:collapse;width:100%;font-size:15px;color:var(--nl2-text,#d9e6f7)}
-      .nl2-flw table:where(:not(.nl2-t-tbl)) th,.nl2-flw table:where(:not(.nl2-t-tbl)) td{padding:5px 9px;border-bottom:1px solid rgba(120,200,255,.1);text-align:left;vertical-align:top}
-      .nl2-flw table:where(:not(.nl2-t-tbl)) th{color:var(--nl2-head,#8fb3d9);font-weight:600;font-size:13.6px;white-space:nowrap}
-      .nl2-flw table:where(:not(.nl2-t-tbl)) th + th,.nl2-flw table:where(:not(.nl2-t-tbl)) td + td{border-left:1px solid rgba(120,200,255,.1)}
-      .nl2-flw tbody tr.nl2-z td{background:rgba(255,255,255,.035)}
-      .nl2-flw tbody tr.nl2-flw-run:hover td{background:rgba(56,189,248,.08)}
-      .nl2-flw tr.nl2-flw-enc td{background:rgba(56,189,248,.045);font-size:14px}
-      .nl2-flw td.nl2-flw-in{padding-left:24px}
       .nl2-flw .nl2-d{color:#56657a}
-      .nl2-flw .nl2-sys{color:#7e8fae}
-      .nl2-flw-run td.nl2-flw-id{cursor:pointer;white-space:nowrap}
-      .nl2-flw-ar{display:inline-block;width:14px;color:#7ed4ff}
       .nl2-flw-wc{display:inline-block;padding:1px 8px;border-radius:9px;font-weight:700;font-size:13px}
       .nl2-flw-wc1{background:#14532d;color:#86efac}.nl2-flw-wc2{background:#3f4f10;color:#d9f99d}.nl2-flw-wc3{background:#5a3209;color:#fdba74}.nl2-flw-wc4{background:#5b1515;color:#fca5a5}
       .nl2-flw-wc0{background:#334155;color:#cbd5e1}
-      .nl2-flw-st{display:inline-block;border:1px solid #9fb3d1;border-radius:3px;font-size:11.5px;font-weight:700;padding:0 5px;text-transform:uppercase}
       .nl2-flw-t{color:#fbbf24;font-weight:700;white-space:nowrap}
       .nl2-flw-u{color:#7e8fae;font-size:12px;margin-left:5px}
-      .nl2-flw td.nl2-flw-bad{background:rgba(239,68,68,.30)!important}
       .nl2-flw-lost{color:#f87171}.nl2-flw-dmg{color:#fbbf24}.nl2-flw-spy{color:#38bdf8}
       .nl2-flw .nl2-x267-ln{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
       .nl2-flw-oc{font-size:12px;font-weight:700;text-transform:uppercase;color:#cbd5e1}.nl2-flw-oc.nl2-flw-vic{color:#4ade80}
-      .nl2-flw button:where(:not(.nl2-t-btn)){font:600 13px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:2px 9px;cursor:pointer;margin-right:4px}
-      .nl2-flw .nl2-flw-cont{background:#14532d;color:#86efac;border:1px solid #22c55e}
-      .nl2-flw td.nl2-x265-act{text-align:right}.nl2-flw td.nl2-x265-act > button:last-child{margin-right:0}
-      .nl2-flw .nl2-x265-act .nl2-x167-go:not(:disabled){background:#14532d;color:#86efac;border:1px solid #22c55e}
-      .nl2-flw .nl2-flw-retr{background:#5b1515;color:#fca5a5;border:1px solid #ef4444}
-      .nl2-flw table.nl2-flw-1l{--nl2-btnw:90px;--nl2-rowh:32px}
-      .nl2-flw table.nl2-flw-1l th{font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-      .nl2-flw table.nl2-flw-1l td{vertical-align:middle}
-      .nl2-flw table.nl2-flw-1l button.nl2-btnw{padding:2px 4px}
-      .nl2-flw table.nl2-flw-1l td.nl2-flw-act{overflow:visible;white-space:nowrap}
-      .nl2-flw .nl2-flw-sub{font:600 13px Rajdhani,"Exo 2",sans-serif;color:#8fb3d9;text-transform:uppercase;letter-spacing:.04em;margin:4px 2px}
-      .nl2-flw table + .nl2-flw-sub{margin-top:14px}
+      .nl2-flw button:where(:not(.nl2-t-btn,.nl2-btn)){font:600 13px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:2px 9px;cursor:pointer;margin-right:4px}
+      .nl2-flw button.nl2-btn{padding:2px 9px;margin-right:4px}      
       .wormholes-tab > h4[data-nl2-x203]{display:flex;align-items:center}
       .wormholes-tab > h4:has(> .nl2-x241-one){display:flex;align-items:center}
       .nl2-x241-one{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font:500 14px Rajdhani,"Exo 2",sans-serif;color:#c0cce0;text-transform:none;letter-spacing:0;white-space:nowrap;cursor:pointer}
       .nl2-x241-one + .nl2-x203-hn{margin-left:14px}
       .nl2-flc-right > .nl2-x241-one{margin-left:0}
       h4 > .nl2-x241-one + .nl2-flw-cb{margin-left:14px}
-      .nl2-flw .nl2-x260-hid{margin-top:18px}
-      .nl2-flw .nl2-x260-bar{font:600 14px Rajdhani,"Exo 2",sans-serif;color:#8fb3d9;cursor:pointer;padding:4px 8px;user-select:none;border-top:1px solid #2a3446}
-      .nl2-flw .nl2-x260-bar:hover{color:#c9d4e3}
       .nl2-x203-hn{margin-left:auto;font:500 13px Rajdhani,"Exo 2",sans-serif;color:#9fb3c8;text-transform:none;letter-spacing:0;white-space:nowrap}
-      .nl2-x203-hn button{font:600 13px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:2px 9px;cursor:pointer;background:#1e3a5f;color:#bfdbfe;border:1px solid #3b82f6}
+      .nl2-x203-hn button{padding:2px 9px}      
       .wormholes-tab h4[data-nl2-flw-cxk]{cursor:pointer;user-select:none}
       .wormholes-tab h4 > .nl2-flw-cx{display:inline-block;width:16px;color:#7ed4ff;flex:none}
       .wormholes-tab > .wormhole-active[data-nl2-flw-cx] > :not(h4),.wormholes-tab > h4 ~ [data-nl2-flw-cx]:not(h4){display:none!important}`);
                 const st = ctx.store;
-                const open = new Set();
                 let tee = null;
                 NL.onData(/^\/api\/fleet\/wormhole-runs$/, (p, d) => { if (d && Array.isArray(d.runs)) {
                     tee = d;
@@ -23484,14 +24045,8 @@ nxtSnap | 92_gl_task_data | retired
                     return null;
                 }
                 function props(sec) {
-                    const fk = Object.keys(sec).find((k) => k.startsWith("__reactFiber"));
-                    let f = fk && sec[fk];
-                    for (let i = 0; i < 8 && f; i++, f = f.return) {
-                        const p = f.memoizedProps;
-                        if (p && Array.isArray(p.runs))
-                            return p;
-                    }
-                    return null;
+                    const f = NL.fiberUp(sec, (x) => !!x.memoizedProps && Array.isArray(x.memoizedProps.runs), 8);
+                    return f ? f.memoizedProps : null;
                 }
                 const cardId = (card) => { const m = /Run #(\d+)/.exec((card.querySelector(".wormhole-run-header") || card).textContent || ""); return m ? Number(m[1]) : null; };
                 const num = (v) => (Number.isFinite(+v) ? +v : 0);
@@ -23505,19 +24060,6 @@ nxtSnap | 92_gl_task_data | retired
                 const parts = (arr) => { const a = arr.filter(Boolean); if (!one())
                     return a.map((x) => NL.h("div", null, x)); const out = []; a.forEach((x, i) => { if (i)
                     out.push(" \u00B7 "); out.push(x); }); return out; };
-                function tipCells(tbl) {
-                    if (!one())
-                        return tbl;
-                    tbl.classList.add("nl2-tbl", "nl2-flw-1l");
-                    for (const td of tbl.querySelectorAll("tbody td")) {
-                        if (td.title || td.hasAttribute("data-nl2-tip") || td.querySelector("[data-nl2-cd],button,.nl2-x267-ln"))
-                            continue;
-                        const t = (td.textContent || "").replace(/\s+/g, " ").trim();
-                        if (t.length > 12)
-                            td.setAttribute(NL.tipsOn ? "data-nl2-tip" : "title", t);
-                    }
-                    return tbl;
-                }
                 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 const p2 = (n) => String(n).padStart(2, "0");
                 const finTxt = (s) => { if (!one())
@@ -23564,24 +24106,7 @@ nxtSnap | 92_gl_task_data | retired
                     setTimeout(paintAll, 30500);
                 }
                 function gameBtn(card, re) { return card && [...card.querySelectorAll("button")].find((b) => re.test((b.textContent || "").trim())); }
-                function sysLink(id, name) {
-                    if (!name && id == null)
-                        return dash();
-                    return NL.sysLink(id, name, { cls: "nl2-flw-sys" });
-                }
-                function arrow(runId, hasLog) {
-                    const ar = NL.h("span", { class: "nl2-flw-ar" + (hasLog ? " nl2-flw-arc" : ""), title: hasLog ? "Show or hide the encounters" : null }, hasLog ? (open.has(runId) ? "\u25BE" : "\u25B8") : "");
-                    if (hasLog)
-                        ar.addEventListener("click", () => { if (open.has(runId))
-                            open.delete(runId);
-                        else
-                            open.add(runId); paintAll(); });
-                    return ar;
-                }
-                const clsCell = (badge, runId, hasLog) => NL.h("td", { class: "nl2-flw-nw" }, arrow(runId, hasLog), badge);
-                const sysCell = (id, name) => NL.h("td", { class: "nl2-flw-nw" }, sysLink(id, name));
                 const ST_CLS = { traveling: "trav", outbound: "trav", inside: "in", returning: "ret", retreating: "retr" };
-                const stBadge = (stt) => NL.h("span", { class: "nl2-flw-st nl2-flw-st-" + (ST_CLS[stt] || "oth") }, String(stt || "").replace(/_/g, " "));
                 let misTee = null;
                 NL.onData(/^\/api\/fleet\/missions$/, (pth, d) => { if (d && Array.isArray(d.missions))
                     misTee = d.missions; });
@@ -23634,41 +24159,10 @@ nxtSnap | 92_gl_task_data | retired
                     const end = !left ? (stage != null ? stage : began) + WH_AUTO_MS / 2 : stage != null ? stage + WH_AUTO_MS / 2 + left * WH_AUTO_MS : began + WH_AUTO_MS + left * WH_AUTO_MS;
                     return end + fly;
                 }
-                const trip = () => NL.fl202 !== false;
                 const runSys = (r) => { const m = missionOf(r), w = whOf(r.wormholeId); return { id: (m && m.targetSystemId != null ? m.targetSystemId : w && w.sysId), name: (m && m.targetSystemName) || (w && w.sys) || "" }; };
                 function encRow(e, before, mid, after) {
                     const lt = loot(e.loot), spy = e.probeDetected ? NL.h("span", { class: "nl2-flw-spy" }, "Spy probe detected hazard \u2013 damage reduced") : null;
                     return { title: NL.h("td", { class: "nl2-flw-in" }, "#" + num(e.encounter) + " " + (e.title || String(e.type || "").replace(/_/g, " "))), oc: NL.h("span", { class: "nl2-flw-oc" + (e.outcome === "victory" ? " nl2-flw-vic" : "") }, String(e.outcome || "").replace(/_/g, " ")), loot: NL.h("td", null, lt && spy ? (one() ? [lt, " \u00B7 ", spy] : [lt, NL.h("br"), spy]) : lt || spy || dash()), ships: NL.h("td", null, shipsCell(shipSum([e.shipsLost]), shipSum([e.shipsDamaged]))) };
-                }
-                const blank = () => NL.h("td", null, "");
-                function table(runs, cards) {
-                    const rows = [];
-                    let z = false;
-                    for (const r of runs) {
-                        z = !z;
-                        const w = whOf(r.wormholeId), log = Array.isArray(r.encounterLog) ? r.encounterLog : [], sy = runSys(r);
-                        const lostAll = Array.isArray(r.totalShipsLost) && r.totalShipsLost.length ? shipSum([r.totalShipsLost]) : shipSum(log.map((e) => e.shipsLost));
-                        const dmgAll = shipSum(log.map((e) => e.shipsDamaged));
-                        const card = cards.get(r.id), acts = [];
-                        if (waiting(r) && !pendingOf(r)) {
-                            const c = gameBtn(card, CONT_RE), x = gameBtn(card, /retreat/i);
-                            if (c)
-                                acts.push(NL.h("button", { type: "button", class: "nl2-flw-cont" + (one() ? " nl2-btnw" : ""), onclick: () => decide(r, c, "continue") }, (c.textContent || "").trim() || "Continue"));
-                            if (x)
-                                acts.push(NL.h("button", { type: "button", class: "nl2-flw-retr" + (one() ? " nl2-btnw" : ""), onclick: () => decide(r, x, "retreat") }, "Retreat"));
-                        }
-                        const sh = runShares(r), lr = sh.lost;
-                        const bad = lr != null && lr >= lossPct();
-                        rows.push(NL.h("tr", { class: "nl2-flw-run" + (z ? " nl2-z" : "") }, clsCell(NL.h("span", { class: "nl2-flw-wc nl2-flw-wc" + (w ? Math.min(+((/^C(\d)/.exec(w.c) || [])[1] || 0), 4) : 0), title: w ? null : "Class not known: the wormhole closed before it was seen" }, w ? w.c : "?"), r.id, log.length > 0), sysCell(sy.id, sy.name), NL.h("td", null, r.x225 ? NL.h("span", { class: "nl2-flw-st nl2-flw-st-trav", title: "Launched; waiting for the game to list the run" }, "Launching") : stBadge(r.status)), NL.h("td", null, r.x225 ? dash() : num(r.currentEncounter) + "/" + num(r.totalEncounters)), NL.h("td", null, r.x225 ? dash() : nextCell(r)), ...(trip() ? [NL.h("td", null, (() => { const t = r.x225 ? null : tripOf(r); return t ? NL.h("span", { class: "nl2-flw-t", "data-nl2-cd": String(t) }, cd(t)) : dash(); })())] : []), NL.h("td", null, loot(r.totalLoot) || dash()), NL.h("td", bad ? { class: "nl2-flw-bad", title: "Losses are " + Math.round(lr * 100) + "% of the starting fleet value" } : null, shipsCell(lostAll, dmgAll, sh.lost, sh.dmg)), NL.h("td", one() ? { class: "nl2-flw-act" } : null, acts.length ? acts : "")));
-                        if (open.has(r.id))
-                            for (const e of log) {
-                                const x = encRow(e);
-                                rows.push(NL.h("tr", { class: "nl2-flw-enc" }, blank(), x.title, NL.h("td", { colspan: "2" }, x.oc), blank(), ...(trip() ? [blank()] : []), x.loot, x.ships, blank()));
-                            }
-                    }
-                    const head = ["Class", "System", "Status", "Encounter", "Next encounter", ...(trip() ? ["Trip time"] : []), "Loot so far", "Ships lost / damaged", ""];
-                    const widths = ["80px", "150px", "100px", "84px", "190px", ...(trip() ? ["110px"] : []), "", "", one() ? "200px" : "160px"];
-                    return tipCells(NL.h("table", null, NL.h("thead", null, NL.h("tr", null, head.map((t, i) => NL.h("th", widths[i] ? { style: { width: widths[i] } } : null, t)))), NL.h("tbody", null, rows)));
                 }
                 let tick = 0;
                 function ticker(on) {
@@ -23887,13 +24381,9 @@ nxtSnap | 92_gl_task_data | retired
                             box.remove();
                         return;
                     }
-                    const soon = (r) => { const m = missionOf(r) || {}; return ts(r.nextEncounterAt) || ts(/return|retreat/.test(r.status || "") ? m.returnArrivesAt : m.arrivesAt) || Infinity; };
                     const tt = (r) => tripOf(r) || Infinity, srt = (a, b) => (tt(a) - tt(b)) || (b.id - a.id);
-                    if (trip())
-                        runs.sort(srt);
-                    else
-                        runs.sort((a, b) => (waiting(b) - waiting(a)) || (soon(a) - soon(b)) || (b.id - a.id));
-                    const sig = (trip() ? "T" + runs.map((r) => tt(r)).join("/") + ":" : "") + runs.map((r) => [r.id, !!pendingOf(r), r.status, r.currentEncounter, r.nextEncounterAt, (r.encounterLog || []).length, waiting(r) && [...((cards.get(r.id) || {}).querySelectorAll ? cards.get(r.id).querySelectorAll("button") : [])].map((b) => (b.textContent || "").trim()).join("/"), (whOf(r.wormholeId) || {}).c, r.encounterStartedAt, (missionOf(r) || {}).arrivesAt, (missionOf(r) || {}).returnArrivesAt, runSys(r).name, badRun(r), pctTxt(runShares(r).dmg), pctTxt(runShares(r).lost)].join(":")).join(",") + "|" + [...open].join(",");
+                    runs.sort(srt);
+                    const sig = "T" + runs.map((r) => tt(r)).join("/") + ":" + runs.map((r) => [r.id, !!pendingOf(r), r.status, r.currentEncounter, r.nextEncounterAt, (r.encounterLog || []).length, waiting(r) && [...((cards.get(r.id) || {}).querySelectorAll ? cards.get(r.id).querySelectorAll("button") : [])].map((b) => (b.textContent || "").trim()).join("/"), (whOf(r.wormholeId) || {}).c, r.encounterStartedAt, (missionOf(r) || {}).arrivesAt, (missionOf(r) || {}).returnArrivesAt, runSys(r).name, badRun(r), pctTxt(runShares(r).dmg), pctTxt(runShares(r).lost)].join(":")).join(",");
                     if (box && box.dataset.sig === sig && box.dataset.ver === String(ver))
                         return;
                     if (!box) {
@@ -23902,15 +24392,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     box.dataset.sig = sig;
                     box.dataset.ver = String(ver);
-                    if (shT() && trip())
-                        activeShared(box, runs, cards);
-                    else if (!trip())
-                        box.replaceChildren(table(runs, cards));
-                    else {
-                        const pend = runs.filter((r) => waiting(r) && !pendingOf(r)), rest = runs.filter((r) => !pend.includes(r));
-                        const sub = (t) => NL.h("div", { class: "nl2-flw-sub" }, t);
-                        box.replaceChildren(...(pend.length ? [sub("Active \u2013 pending decision"), table(pend, cards), ...(rest.length ? [sub("Active"), table(rest, cards)] : [])] : [table(rest, cards)]));
-                    }
+                    activeShared(box, runs, cards);
                     ticker(true);
                 });
                 const CX_KEY = (t) => (/^\s*active/i.test(t) ? "active" : /^\s*detected/i.test(t) ? "detected" : /^\s*completed/i.test(t) ? "completed" : null);
@@ -23953,28 +24435,8 @@ nxtSnap | 92_gl_task_data | retired
                         }
                     }
                 });
-                const fkey = (el) => { const k = Object.keys(el).find((x) => x.startsWith("__reactFiber")); const f = k && el[k]; return f && f.key != null ? String(f.key) : null; };
+                const fkey = (el) => NL.fiberKey(el) || null;
                 const txt = (el, sel) => { const e = el && el.querySelector(sel); return e ? (e.textContent || "").trim() : ""; };
-                function placeBox(list, use, sig, build) {
-                    let box = list.querySelector(":scope > .nl2-flw");
-                    list.toggleAttribute("data-nl2-flw-tbl", use);
-                    if (!use) {
-                        if (box)
-                            box.remove();
-                        return;
-                    }
-                    if (box && box.dataset.sig === sig && box.dataset.ver === String(ver))
-                        return;
-                    if (!box) {
-                        box = NL.h("div", { class: "nl2-flw nl2-flw-wide" });
-                        list.appendChild(box);
-                    }
-                    box.dataset.sig = sig;
-                    box.dataset.ver = String(ver);
-                    box.replaceChildren(build());
-                    ticker(true);
-                }
-                const headRow = (head, widths) => NL.h("thead", null, NL.h("tr", null, head.map((t, i) => NL.h("th", widths[i] ? { style: { width: widths[i] } } : null, t))));
                 const pill = (c) => { const n = (/^C(\d)/i.exec(c || "") || [])[1]; return NL.h("span", { class: "nl2-flw-wc nl2-flw-wc" + (n ? Math.min(+n, 4) : 0) }, c ? String(c).toUpperCase() : "?"); };
                 let curWh = [];
                 function detected(list) {
@@ -23999,23 +24461,9 @@ nxtSnap | 92_gl_task_data | retired
                     const nHid = x167 ? rows.filter((r) => r.hid && !(x203 && r.sent)).length : 0, shown = x167 ? rows.filter((r) => !r.hid && !(x203 && r.sent)) : rows;
                     const x260 = x203 && NL.fl260 !== false, hidOpen = x260 && !!st.get("det.hidOpen", false), hidRows = x260 ? rows.filter((r) => r.hid && !r.sent) : [];
                     const sig = rows.map((r) => [r.sys, r.sysId, r.cls, r.used, r.exp, r.btn ? r.btn.disabled : "", r.near ? r.near.name + Math.round(r.near.dist) : "", r.hid ? "h" : "", r.sent ? "s" : ""].join(":")).join(",") + (x260 ? "|h" + hidOpen : "");
-                    const x265Cls = x203 && NL.fl265 !== false ? " nl2-x265-act" : "";
-                    const ex = (r) => !x167 ? [] : [
-                        NL.h("td", null, r.near ? r.near.name : dash()),
-                        NL.h("td", null, r.near ? Math.round(r.near.dist) + " ly" : dash()),
-                        NL.h("td", { class: "nl2-flw-nw" + x265Cls }, r.wo ? NL.h("button", { type: "button", class: "nl2-flw-enter nl2-x167-hide", title: "Hide this wormhole until it expires", onclick: () => { NL.pve.hide("wh", r.wo); NL._kick(); } }, "Hide") : "", " ", r.wo ? NL.h("button", { type: "button", class: "nl2-flw-enter nl2-x167-go", disabled: r.sent, onclick: () => { NL.pve.open("wh", r.wo, x241One() && !/^C4/i.test(r.cls || "") ? { oneClick: true } : undefined); } }, r.sent ? "Sent" : "Attack") : "", x203 && !r.wo && r.btn ? enterBtn(r) : "")
-                    ];
-                    const enterBtn = (r) => NL.h("button", { type: "button", class: "nl2-flw-enter", disabled: r.btn.disabled, onclick: () => { r.btn.click(); NL._kick(); } }, (r.btn.textContent || "").trim() || "Enter Wormhole");
-                    const head = ["Class", "System", "Mass", "Expires", ...(x167 ? ["Nearest Planet", "Distance", ""] : []), ""];
-                    const widths = x203 ? ["80px", "150px", "160px", "150px", "140px", "100px", "170px", ""] : ["80px", "150px", "160px", "", ...(x167 ? ["140px", "100px", "170px"] : []), "170px"];
                     const unhide = (id) => { if (NL.pve && NL.pve.unhide)
                         NL.pve.unhide("wh", id); NL._kick(); };
-                    const hidRow = (r, i) => NL.h("tr", { class: "nl2-flw-run" + (i % 2 ? "" : " nl2-z") }, NL.h("td", null, pill(r.cls)), NL.h("td", { class: "nl2-flw-nw" }, NL.h("span", { class: "nl2-flw-ar" }, ""), sysLink(r.sysId, r.sys)), NL.h("td", null, r.lim ? fmtN(num(String(r.used).replace(/,/g, ""))) + " / " + fmtN(num(String(r.lim).replace(/,/g, ""))) : dash()), NL.h("td", null, r.exp ? cdCell("", r.exp) : dash()), NL.h("td", null, r.near ? r.near.name : dash()), NL.h("td", null, r.near ? Math.round(r.near.dist) + " ly" : dash()), NL.h("td", { class: "nl2-flw-nw" + x265Cls }, NL.h("button", { type: "button", class: "nl2-flw-enter nl2-x260-un", title: "Show this wormhole in the table again", onclick: () => unhide(r.wo.id) }, "Unhide")), NL.h("td", null, ""));
-                    const hidBar = () => NL.h("div", { class: "nl2-x260-hid" }, NL.h("div", { class: "nl2-x260-bar", onclick: () => { st.set("det.hidOpen", !hidOpen); ver++; NL._kick(); } }, (hidOpen ? "\u25BE" : "\u25B8") + " Hidden (" + hidRows.length + ")"), hidOpen ? NL.h("table", { style: { tableLayout: "fixed" } }, headRow(head, widths), NL.h("tbody", null, hidRows.map(hidRow))) : null);
-                    const x203Table = () => NL.h("table", { style: { tableLayout: "fixed" } }, headRow(head, widths), NL.h("tbody", null, shown.length ? shown.map((r, i) => NL.h("tr", { class: "nl2-flw-run" + (i % 2 ? "" : " nl2-z") }, NL.h("td", null, pill(r.cls)), NL.h("td", { class: "nl2-flw-nw" }, NL.h("span", { class: "nl2-flw-ar" }, ""), sysLink(r.sysId, r.sys)), NL.h("td", null, r.lim ? fmtN(num(String(r.used).replace(/,/g, ""))) + " / " + fmtN(num(String(r.lim).replace(/,/g, ""))) : dash()), NL.h("td", null, r.exp ? cdCell("", r.exp) : dash()), ...ex(r), NL.h("td", null, ""))) : NL.h("tr", null, NL.h("td", { colspan: head.length, class: "nl2-d" }, "No wormholes to enter."))));
-                    if (x203)
-                        return { n: rows.length, sig, x203, x260, nHid: x260 ? 0 : nHid, nShown: shown.length, shown, hidRows, unhide, x167, build: () => (hidRows.length ? NL.h("div", null, x203Table(), hidBar()) : x203Table()) };
-                    return { n: rows.length, sig, build: () => NL.h("table", null, headRow(head, widths), NL.h("tbody", null, shown.map((r, i) => NL.h("tr", { class: "nl2-flw-run" + (i % 2 ? "" : " nl2-z") + (r.sent ? " nl2-x167-sent" : "") }, NL.h("td", null, pill(r.cls)), NL.h("td", { class: "nl2-flw-nw" }, NL.h("span", { class: "nl2-flw-ar" }, ""), sysLink(r.sysId, r.sys)), NL.h("td", null, r.lim ? fmtN(num(String(r.used).replace(/,/g, ""))) + " / " + fmtN(num(String(r.lim).replace(/,/g, ""))) : dash()), NL.h("td", null, r.exp ? cdCell("", r.exp) : dash()), ...ex(r), NL.h("td", null, r.btn ? NL.h("button", { type: "button", class: "nl2-flw-enter", disabled: r.btn.disabled, onclick: () => { r.btn.click(); NL._kick(); } }, (r.btn.textContent || "").trim() || "Enter Wormhole") : "")))), nHid ? NL.h("tfoot", null, NL.h("tr", null, NL.h("td", { colspan: head.length, class: "nl2-x167-foot" }, nHid + " hidden \u00B7 ", NL.h("button", { type: "button", class: "nl2-flw-enter", onclick: () => { NL.pve.unhideAll("wh"); NL._kick(); } }, "Show all")))) : null) };
+                    return { n: rows.length, sig, x203, x260, nHid: x260 ? 0 : nHid, nShown: shown.length, shown, hidRows, unhide, x167 };
                 }
                 const x241One = () => !!st.get("det.one", false);
                 function x241Box(dl, d, on) {
@@ -24081,7 +24529,7 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     }
                     if (!hn) {
-                        hn = NL.h("span", { class: "nl2-x203-hn" }, NL.h("span", null, ""), NL.h("button", { type: "button", title: "Show the wormholes you hid", onclick: () => { NL.pve.unhideAll("wh"); NL._kick(); } }, "Show all"));
+                        hn = NL.h("span", { class: "nl2-x203-hn" }, NL.h("span", null, ""), NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info", title: "Show the wormholes you hid", onclick: () => { NL.pve.unhideAll("wh"); NL._kick(); } }, "Show all"));
                     }
                     const t = d.nHid + " hidden \u00B7 ";
                     if (hn.firstChild.textContent !== t)
@@ -24093,30 +24541,9 @@ nxtSnap | 92_gl_task_data | retired
                     const cards = [...list.querySelectorAll(".expedition-report-card")].map((c) => [fkey(c), c]).filter(([id]) => id != null);
                     const byId = new Map((all || []).map((r) => [String(r.id), r]));
                     const rows = cards.map(([id, c]) => ({ id, c, r: byId.get(id) || null })).sort((a, b) => Number(b.id) - Number(a.id));
-                    const sig = rows.map((x) => [x.id, !!x.r, x.r ? pctTxt(runShares(x.r).lost) + pctTxt(runShares(x.r).dmg) : "", (whOf(x.r && x.r.wormholeId) || {}).c, (whOf(x.r && x.r.wormholeId) || {}).sysId].join(":")).join(",") + "|" + [...open].join(",");
-                    const build = () => {
-                        const out = [];
-                        rows.forEach(({ id, c, r }, i) => {
-                            const w = r ? whOf(r.wormholeId) : null, log = r && Array.isArray(r.encounterLog) ? r.encounterLog : [];
-                            const rewards = [...c.querySelectorAll(".leadership-reward-item")].map((it) => txt(it, ".leadership-reward-kind") + ": " + txt(it, "strong") + (txt(it, ".leadership-reward-rarity") ? " (" + txt(it, ".leadership-reward-rarity") + ")" : ""));
-                            const lost = r ? (Array.isArray(r.totalShipsLost) && r.totalShipsLost.length ? shipSum([r.totalShipsLost]) : shipSum(log.map((e) => e.shipsLost))) : [];
-                            const g = c.querySelector(".report-delete-btn"), del = g ? NL.h("button", { type: "button", class: "nl2-flw-ic", title: g.title || "Delete report", onclick: () => { g.click(); NL._kick(); } }) : null;
-                            if (del)
-                                for (const k of g.childNodes)
-                                    del.appendChild(k.cloneNode(true));
-                            const encTxt = (/Encounters:\s*([\d/]+)/.exec(txt(c, ".expedition-report-header")) || [])[1];
-                            out.push(NL.h("tr", { class: "nl2-flw-run" + (i % 2 ? "" : " nl2-z") }, clsCell(pill(w ? w.c : ""), Number(id), log.length > 0), sysCell(w ? w.sysId : null, w ? w.sys : ""), NL.h("td", null, r ? num(r.currentEncounter) + "/" + num(r.totalEncounters) : encTxt || dash()), NL.h("td", null, (r && loot(r.totalLoot)) || dash()), NL.h("td", null, rewards.length ? parts(rewards) : dash()), NL.h("td", null, r ? (() => { const sh = runShares(r); return shipsCell(lost, shipSum(log.map((e) => e.shipsDamaged)), sh.lost, sh.dmg); })() : dash()), NL.h("td", { class: "nl2-flw-nw", title: one() && txt(c, ".expedition-report-time") ? txt(c, ".expedition-report-time") : null }, finTxt(txt(c, ".expedition-report-time")) || dash()), NL.h("td", { class: "nl2-flw-nw" }, del || "")));
-                            if (open.has(Number(id)))
-                                for (const e of log) {
-                                    const x = encRow(e);
-                                    out.push(NL.h("tr", { class: "nl2-flw-enc" }, blank(), x.title, NL.h("td", null, x.oc), x.loot, blank(), x.ships, blank(), blank()));
-                                }
-                        });
-                        return tipCells(NL.h("table", null, headRow(["Class", "System", "Encounters", "Loot", "Reward", "Ships lost / damaged", "Finished", ""], ["80px", "150px", "92px", "", "220px", "", one() ? "100px" : "170px", "50px"]), NL.h("tbody", null, out)));
-                    };
-                    return { n: rows.length, sig, build, rows };
+                    const sig = rows.map((x) => [x.id, !!x.r, x.r ? pctTxt(runShares(x.r).lost) + pctTxt(runShares(x.r).dmg) : "", (whOf(x.r && x.r.wormholeId) || {}).c, (whOf(x.r && x.r.wormholeId) || {}).sysId].join(":")).join(",");
+                    return { n: rows.length, sig, rows };
                 }
-                const shT = () => !!(NL.whTbl && NL.table && typeof NL.table.mount === "function" && one());
                 const kids = (x) => (x == null || x === "" ? "\u2013" : Array.isArray(x) ? NL.h("span", null, ...x.filter((y) => y != null && y !== "")) : x);
                 const encTable = (log) => NL.h("div", { class: "nl2-flw-e2" }, ...log.map((e) => {
                     const x = encRow(e), c = (td) => NL.h("div", null, ...td.childNodes);
@@ -24222,20 +24649,14 @@ nxtSnap | 92_gl_task_data | retired
                     const dl = tab.querySelector(":scope > .wormhole-list");
                     if (dl) {
                         const d = detected(dl);
-                        if (shT() && d.x203 && d.x260 && d.x167)
-                            placeBoxT(dl, on && d.n > 0, d.sig, d, detectedShared);
-                        else
-                            placeBox(dl, on && d.n > 0, d.sig, d.build);
+                        placeBoxT(dl, on && d.n > 0, d.sig, d, detectedShared);
                         x203Head(dl, d, on);
                         x241Box(dl, d, on);
                     }
                     const cl = tab.querySelector(":scope > .expedition-reports-list");
                     if (cl) {
                         const c = completed(cl, (p && p.runs) || (tee && tee.runs));
-                        if (shT())
-                            placeBoxT(cl, on && c.n > 0, c.sig, c, completedShared);
-                        else
-                            placeBox(cl, on && c.n > 0, c.sig, c.build);
+                        placeBoxT(cl, on && c.n > 0, c.sig, c, completedShared);
                     }
                 });
             },
@@ -24339,7 +24760,7 @@ nxtSnap | 92_gl_task_data | retired
         box-shadow:0 12px 48px rgba(0,0,0,.6);color:var(--text-primary,rgb(241,246,255));font:500 14px Rajdhani,"Exo 2",sans-serif;padding:14px 16px}
       .nl2-fl-warn h3{margin:0 0 8px;font-size:17px;font-weight:700;color:var(--nl2-bad)}
       .nl2-fl-warn-foot{display:flex;justify-content:flex-end;margin-top:14px}
-      .nl2-fl-warn button{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.25);color:rgb(126,212,255);border-radius:4px;padding:5px 14px;font:inherit;cursor:pointer}`);
+      .nl2-fl-warn button{padding:0 14px}`);
                 const fresh = (re) => { const c = NL.cache.latest(re); return c && Date.now() - c.at < FL_FRESH ? c.data : null; };
                 const planetId = () => { if (NL.herePlanetId)
                     return NL.herePlanetId(); const l = NL.cache.latest(/^\/api\/planets\/\d+$/); return l ? Number(l.path.split("/").pop()) : null; };
@@ -24383,18 +24804,7 @@ nxtSnap | 92_gl_task_data | retired
                     list[0].def = true;
                     return NL.pickerSort(list, { kind: (t) => t.kind });
                 }
-                const shipsBody = NL.fleetShips1 && NL.fleetShipsBody ? NL.fleetShipsBody : (state) => {
-                    const by = new Map();
-                    for (const s of state.ships || []) {
-                        const e = by.get(s.key) || { shipDefId: Number(s.key), quantity: 0 };
-                        if (s.damaged)
-                            e.damagedQuantity = (e.damagedQuantity || 0) + flNum(s.qty);
-                        else
-                            e.quantity += flNum(s.qty);
-                        by.set(s.key, e);
-                    }
-                    return [...by.values()].filter((e) => e.quantity > 0 || e.damagedQuantity > 0);
-                };
+                const shipsBody = (s) => NL.fleetShipsBody(s);
                 const speedPart = (state) => { const f = flNum(state.speed) / 100; return f > 0 && f < 1 ? { speedFactor: f } : {}; };
                 function route(state) {
                     const t = state.target || {}, keep = sentinel(t) ? { ...state, ships: (state.ships || []).filter((x) => !capKeys.has(String(x.key))) } : state;
@@ -24568,7 +24978,7 @@ nxtSnap | 92_gl_task_data | retired
                         e.stopPropagation();
                         done();
                     } };
-                    const ok = NL.h("button", { type: "button", onclick: done }, "Confirm");
+                    const ok = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info", onclick: done }, "Confirm");
                     ov.append(NL.h("div", { class: "nl2-fl-warn", role: "alertdialog", "aria-modal": "true" }, NL.h("h3", null, "Change your bio planet"), NL.h("div", null, "The fleet has left " + name + ", your Fleet Bio Supply Planet. Change your Fleet Bio Supply Planet now."), NL.h("div", { class: "nl2-fl-warn-foot" }, ok)));
                     document.addEventListener("keydown", onKey, true);
                     document.body.appendChild(ov);
@@ -24823,8 +25233,6 @@ nxtSnap | 92_gl_task_data | retired
                 NL.evacuateReady = () => !!planetId() && !!NL.fleet;
             },
         });
-        const FLW_RES = { ore: "Ore", silicates: "Sil", hydrogen: "H\u2082", alloys: "Alloy", cryo_ice: "Cryo", plasma_core: "Plasma", bio_extract: "Bio", quantum_dust: "QD", dark_matter: "DM", antimatter: "AM" };
-        NL.flwRes = FLW_RES;
         const FL_SPD = [[20, "fast"], [12, "mid"], [0, "slow"]];
         NL.fl574 = true;
         NL.feature({
@@ -24907,10 +25315,7 @@ nxtSnap | 92_gl_task_data | retired
       ${P} > .nl2-brief .nl2-brief-d{color:rgb(127,147,173);font-weight:500}
       ${P} > .nl2-brief-ships{margin-top:12px}
       ${P} > .nl2-brief-ships[hidden]{display:none}
-      ${P} > .nl2-brief-ships table.nl2-tbl{width:100%;table-layout:fixed;font-size:15px;color:var(--nl2-text)}
-      ${P} > .nl2-brief-ships th{text-align:left;font-size:13.6px;font-weight:600;color:var(--nl2-head);border-bottom:1px solid rgba(148,163,184,.2)}
-      ${P} > .nl2-brief-ships td{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid rgba(148,163,184,.08);font-variant-numeric:tabular-nums}
-      ${P} > .nl2-brief-ships tr.nl2-tot td{color:var(--nl2-tip);font-weight:600;border-bottom:0}`);
+      `);
                 const txt = (el) => (el ? (el.textContent || "").replace(/\s+/g, " ").trim() : "");
                 const num = (t) => { const m = String(t || "").match(/\d[\d,]*(?:\.\d+)?/); return m ? +m[0].replace(/,/g, "") : null; };
                 const fmt = (n) => (n == null ? "\u2014" : Math.round(n).toLocaleString("en-US"));
@@ -25003,17 +25408,17 @@ nxtSnap | 92_gl_task_data | retired
                     set("now", NL.h("span", null, v.now || "")).hidden = !v.now;
                     if (!v.list.length) {
                         list.hidden = true;
-                        list.replaceChildren();
+                        if (list._nl2T)
+                            list._nl2T.update([], {});
                         return;
                     }
                     list.hidden = false;
-                    const body = v.list.map(([n, q]) => NL.h("tr", null, NL.h("td", null, n), NL.h("td", null, fmt(q))));
-                    if (v.list.length > 1)
-                        body.push(NL.h("tr", { class: "nl2-tot" }, NL.h("td", null, "Total"), NL.h("td", null, fmt(v.list.reduce((a, [, q]) => a + q, 0)))));
-                    const table = NL.h("table", { class: "nl2-tbl" }, NL.h("thead", null, NL.h("tr", null, NL.h("th", null, "Ship"), NL.h("th", null, "Qty"))), NL.h("tbody", null, ...body));
-                    if (NL.tableCols)
-                        NL.tableCols(table, [null, "80px"]);
-                    list.replaceChildren(table);
+                    if (!list._nl2T) {
+                        list.replaceChildren();
+                        list._nl2T = NL.table.mount(list, { id: "fl-brief-ships", cols: [{ k: "ship", l: "Ship", w: "flex", name: true }, { k: "qty", l: "Qty", w: 120, align: "right" }] });
+                    }
+                    const seen = {};
+                    list._nl2T.update(v.list.map(([n, q]) => { seen[n] = (seen[n] || 0) + 1; return { key: n + (seen[n] > 1 ? "#" + seen[n] : ""), name: n, vals: { qty: fmt(q) }, sortVals: { qty: q } }; }), v.list.length > 1 ? { total: { label: "Total", vals: { qty: fmt(v.list.reduce((a, [, q]) => a + q, 0)) } } } : {});
                 }
                 let tick = 0;
                 NL.watch(".fleet-form-actions", (panel) => {
@@ -25222,888 +25627,6 @@ nxtSnap | 92_gl_task_data | retired
             desc: "EM-019: hides the summary bar (Total ships, At bases, In transit...) at the top of Command Center > Fleet.",
             init() { NL.css("fl-cc-summary-hide", ".cc-fleet-overview > .cc-fleet-summary-grid{display:none!important}"); },
         });
-        const fatAtk = (m) => !!m && ["attack", "attack_moon", "attack_station", "raid"].includes(m.missionType) && m.status !== "returning";
-        NL.fl641 = true;
-        NL.fl640 = true;
-        NL.fl632 = true;
-        NL.fl633 = true;
-        const FAT_TYPES = [["pvp", "PVP"], ["tra", "Transport"], ["pve", "PVE"], ["spy", "Espionage"], ["min", "Mining"], ["oth", "Other"]];
-        const FAT_TYPE_LBL = Object.fromEntries(FAT_TYPES);
-        const FAT_TYPE_OF = {};
-        for (const [k, l] of Object.entries({
-            pvp: "attack attack_moon attack_station attack_outpost raid defend defend_station defend_outpost defend_rift defend_mining garrison garrison_moon garrison_station mine_deploy mine_sweep cyber_attack",
-            tra: "deliver transfer transport supply supply_station collect collect_moon collect_station market_deliver market_pickup artifact_deliver artifact_pickup artifact_transfer alliance_trade collect_debris",
-            pve: "attack_pirates scout_camp wormhole expedition explore investigate survey xeno_survey clear_survey_guards collect_salvage patrol rogue_base_attack genesis_core",
-            spy: "spy spy_moon spy_station spy_outpost recon_station",
-            min: "mine mining outpost_mining planet_mining",
-            oth: "relocate_outpost leadership_move build_outpost ai_scatter"
-        }))
-            for (const x of l.split(" "))
-                FAT_TYPE_OF[x] = k;
-        const fatOutMine = (m) => !!m && (m.missionType === "outpost_mining" || (m.missionType === "mine" && m.sourceOutpostId != null));
-        const fatType = (m) => FAT_TYPE_OF[String((m && m.missionType) || "").trim().toLowerCase()] || "oth";
-        const fatReloc = (m) => !!m && m.missionType === "relocate_outpost";
-        const fatHolds = (m) => !!(NL.slots && NL.slots.holds && NL.slots.holds(m));
-        NL.feature({
-            id: "fl-active-count",
-            set: "Fleet",
-            name: "Active tab counts fleet slots",
-            desc: "FL-204: the Fleet > Active tab count shows only fleets that use a fleet slot (patrols, trade routes and leader moves left out).",
-            init() {
-                let own = null, last = null;
-                const cnt = () => { const g = NL.slots && NL.slots.get(); return g && Number.isFinite(g.used) ? g.used : own; };
-                NL.onData(/^\/api\/fleet\/missions$/, (pth, d) => { if (d && Array.isArray(d.missions)) {
-                    own = d.missions.filter(fatHolds).length;
-                    NL._kick();
-                } });
-                if (NL.slots && NL.slots.on)
-                    NL.slots.on(() => { const v = cnt(); if (v !== last) {
-                        last = v;
-                        NL._kick();
-                    } });
-                NL.watch(".fleet-command-primary .fleet-tab", (b) => {
-                    const n = cnt();
-                    if (n == null)
-                        return;
-                    const ts = [...b.childNodes].filter((t) => t.nodeType === 3);
-                    ts.forEach((t, i) => {
-                        const r = /^(\s*Active\s*\()(\d+)(\)\s*)$/.exec(t.nodeValue);
-                        if (r) {
-                            if (r[2] !== String(n))
-                                t.nodeValue = r[1] + n + r[3];
-                            return;
-                        }
-                        if (/^\d+$/.test(t.nodeValue) && i > 0 && /Active\s*\(\s*$/.test(ts[i - 1].nodeValue) && t.nodeValue !== String(n))
-                            t.nodeValue = String(n);
-                    });
-                });
-            },
-        });
-        NL.feature({
-            id: "fl-active-table",
-            set: "Fleet",
-            name: "Active missions table",
-            desc: "FL-022: Fleet > Active as a table in two collapsible sections (missions using fleet slots, then the rest), with a Table View checkbox in the supply bar.",
-            init(ctx) {
-                const st = ctx.store;
-                const open = new Set();
-                if (NL.fl632) {
-                    let rfBusy = false;
-                    const rfBtn = NL.h("button", { type: "button", class: "nl2-fat-rf", "data-nl2-tip": "Re-read the active missions from the server" }, "Refresh");
-                    const rfPaint = () => { const t = rfBusy ? "Refreshing\u2026" : "Refresh"; if (rfBtn.textContent !== t)
-                        rfBtn.textContent = t; if (rfBtn.disabled !== rfBusy)
-                        rfBtn.disabled = rfBusy; };
-                    NL.flActiveRefresh = async () => {
-                        if (rfBusy)
-                            return;
-                        rfBusy = true;
-                        rfPaint();
-                        try {
-                            const jobs = [(NL.gameStore ? NL.gameStore(["fetchFleetMissions"]) : Promise.resolve(null))
-                                    .then((store) => store && store.getState().fetchFleetMissions(true))];
-                            if (NL.slots && typeof NL.slots.refresh === "function")
-                                jobs.push(Promise.resolve().then(() => NL.slots.refresh()));
-                            await Promise.race([Promise.allSettled(jobs), new Promise((r) => setTimeout(r, 15000))]);
-                        }
-                        finally {
-                            rfBusy = false;
-                            rfPaint();
-                            NL._kick();
-                        }
-                    };
-                    rfBtn.addEventListener("click", (e) => { e.stopPropagation(); NL.flActiveRefresh(); });
-                    NL.watch(".fleet-page .fleet-tab-content > .nl2-tstd-ctl[data-k=\"fl\"]", (row) => {
-                        const tab = document.querySelector(".fleet-command-navigation .fleet-tab.active");
-                        if (!(tab && /^\s*active\b/i.test(tab.textContent || ""))) {
-                            if (rfBtn.parentNode)
-                                rfBtn.remove();
-                            return;
-                        }
-                        const first = row.querySelector(":scope > label");
-                        if (rfBtn.parentNode !== row || rfBtn.nextElementSibling !== first)
-                            row.insertBefore(rfBtn, first);
-                    });
-                    NL.css("fl-active-refresh", ".nl2-tstd-ctl > button.nl2-fat-rf{font:600 13px Rajdhani,\"Exo 2\",sans-serif;background:rgba(56,189,248,.1);color:var(--nl2-info,rgba(56,189,248,1));border:1px solid rgba(56,189,248,.4);border-radius:5px;height:24px;min-width:84px;padding:0 10px;cursor:pointer}\n.nl2-tstd-ctl > button.nl2-fat-rf:disabled{opacity:.6;cursor:default}");
-                }
-                let ver = 0;
-                const paint = () => { ver++; NL._kick(); };
-                (NL.flTable = NL.flTable || {}).active = { get: () => st.get("table", true) !== false, set: (v) => { st.set("table", !!v); paint(); } };
-                const L = ".missions-list[data-nl2-fat]";
-                NL.css("fl-active-table", `
-      ${L}{display:flex!important;flex-direction:column!important;gap:0!important${NL.fl435 !== false ? ";overflow-anchor:none" : ""}}  
-      ${L} > .mission-card:not([data-nl2-fat-open]){display:none!important}
-      ${L} > .mission-card[data-nl2-fat-open]{margin:2px 0 6px 24px!important}
-      ${L} > .nl2-fat{display:grid;grid-template-columns:${NL.fl178 ? "150px 130px" : "150px"} 110px 150px 120px 90px 120px 120px minmax(160px,1fr) 232px;align-items:center;
-        font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text);border-bottom:1px solid rgba(120,200,255,.1);background:rgb(11,21,37)}
-      ${L} > .nl2-fat > div{padding:5px 9px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}  
-      ${L} > .nl2-fat > div > .mission-type-badge{display:inline-block;max-width:calc(100% - 18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-      ${L} > .nl2-fat > div + div{border-left:1px solid rgba(120,200,255,.1)}
-      ${L} > .nl2-fat.nl2-z{background:rgb(15,27,46)}
-      ${L} > .nl2-fat.nl2-fat-atk,${L} > .nl2-fat.nl2-fat-atk.nl2-z{background:rgb(72,18,26)}  
-      ${L} > .nl2-fat-h{color:var(--nl2-head);font-weight:600;font-size:13.6px;white-space:nowrap}
-      ${L} > .nl2-fat-sec{display:flex;align-items:center;gap:8px;font:700 15px Rajdhani,"Exo 2",sans-serif;color:rgb(207,227,247);padding:8px 4px 4px;cursor:pointer;user-select:none}
-      ${L} > .nl2-fat-sec .nl2-fat-n{color:rgb(136,170,170);font-weight:500}${L} > .nl2-fat-sec .nl2-fat-sub{color:rgb(127,147,168);font-size:12.5px;font-weight:500}
-      ${L} .nl2-fat-arc{cursor:pointer;color:rgb(127,212,255);margin-right:6px}
-      ${L} .nl2-fat-star{color:rgb(250,204,21);margin-left:2px}
-      ${L} .nl2-fat-rc.nl2-fat-arm{background:rgb(209,31,49)!important;border-color:rgb(255,138,148)!important;color:rgb(255,255,255)!important}
-      ${L} .nl2-fat-st{font:700 11.5px Rajdhani,"Exo 2",sans-serif;letter-spacing:.4px;padding:1px 6px;border-radius:3px;border:1px solid;text-transform:uppercase;white-space:nowrap}
-      ${L} .nl2-fat-st.trav{border-color:rgb(96,165,250);color:rgb(147,197,253)}${L} .nl2-fat-st.in{border-color:rgb(34,197,94);color:rgb(134,239,172)}
-      ${L} .nl2-fat-st.ret{border-color:rgb(245,158,11);color:var(--nl2-tip)}${L} .nl2-fat-st.retr{border-color:rgb(239,68,68);color:rgb(252,165,165)}${L} .nl2-fat-st.oth{border-color:rgb(100,116,139);color:rgb(203,213,225)}
-      ${L} a.nl2-fat-sys{color:rgb(127,212,255);text-decoration:none;cursor:pointer}${L} a.nl2-fat-sys:hover{text-decoration:underline}
-      ${L} > .nl2-fat > div:nth-child(5),${L} > .nl2-fat > div:nth-child(6){white-space:nowrap}  
-      ${L} .nl2-fat-ri{width:16px;height:16px;vertical-align:-3px;margin:-2px 3px -2px 10px}${L} .nl2-fat-cg > .nl2-fat-ri:first-child{margin-left:0}  
-      ${L} .nl2-fat-cg > span.nl2-fat-ra + span.nl2-fat-ra{margin-left:10px}
-      ${L} .nl2-fat-cd{color:var(--nl2-amber);font-weight:700}${L} .nl2-fat-utc{color:rgb(136,170,170);font-size:12.5px;margin-left:5px}
-      ${L} > .nl2-fat > div:last-child{display:flex;gap:4px;justify-content:flex-end;padding-top:2px;padding-bottom:2px}  
-      .nl2-fat-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:640px;background:rgba(8,16,32,.97);border:1px solid rgba(224,108,117,.6);color:rgb(224,108,117);padding:8px 16px;border-radius:6px;z-index:10001;font:600 14px Rajdhani,"Exo 2",sans-serif}
-      ${L} .nl2-fat-rc{background:rgb(91,21,21);color:rgb(252,165,165);border:1px solid rgb(239,68,68);border-radius:4px;padding:0 9px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;height:24px;line-height:22px;box-sizing:border-box}  
-      ${L} .nl2-fat-rc.nl2-fat-mv{background:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 12%,transparent);color:var(--nl2-info,rgb(56,189,248));border-color:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 55%,transparent)}  
-      ${L} .nl2-fat .mission-type-badge{margin:0}${L} .nl2-fat .mission-type-badge::before,${L} .nl2-fat .mission-type-badge::after{content:none!important;display:none!important}  
-      ${L} .nl2-fat .mission-type-badge[data-nl2-mfam]{display:inline-block!important;box-sizing:border-box!important;height:20px!important;padding:1px 9px 0!important;margin:0!important;border:1px solid!important;border-radius:10px!important;font:700 11.5px Rajdhani,"Exo 2",sans-serif!important;line-height:18px!important;letter-spacing:.4px;text-transform:uppercase;text-align:center!important;vertical-align:middle!important}  
-      ${L} .nl2-fat .mission-type-badge[data-nl2-mfam="log"]{color:rgb(125,211,252)!important;background:rgba(56,189,248,.14)!important;border-color:rgba(56,189,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="exp"]{color:rgb(216,180,254)!important;background:rgba(192,132,252,.14)!important;border-color:rgba(192,132,252,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="wh"]{color:rgb(249,168,212)!important;background:rgba(244,114,182,.14)!important;border-color:rgba(244,114,182,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="har"]{color:rgb(94,234,212)!important;background:rgba(45,212,191,.14)!important;border-color:rgba(45,212,191,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="mil"]{color:rgb(165,180,252)!important;background:rgba(129,140,248,.14)!important;border-color:rgba(129,140,248,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="spy"]{color:rgb(226,232,240)!important;background:rgba(203,213,225,.14)!important;border-color:rgba(203,213,225,.55)!important}${L} .nl2-fat .mission-type-badge[data-nl2-mfam="oth"]{color:rgb(203,213,225)!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}
-      ${L} .nl2-fat-est{font-style:italic;color:rgb(201,214,230)}
-      ${L} > .nl2-fat-det{margin:0 0 6px 24px;border-left:2px solid var(--nl2-info);background:rgb(9,17,31);padding:6px 10px;font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text)}
-      ${L} > .nl2-fat-det table{border-collapse:collapse;min-width:420px}
-      ${L} > .nl2-fat-det th{color:var(--nl2-head);font-weight:600;font-size:13.6px;text-align:left;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.12)}
-      ${L} > .nl2-fat-det td{padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.07)}
-      ${L} > .nl2-fat-det .nl2-fat-num{text-align:right}
-      ${L} > .nl2-fat-det tr.nl2-fat-tot td{font-weight:700;border-top:1px solid rgba(120,200,255,.2)}
-      ${L} > .nl2-fat-det .nl2-fat-lead{color:var(--nl2-amber)}
-      ${L} > .nl2-fat-det .nl2-fat-btns{display:flex;gap:8px;margin-top:6px}
-      ${L} > .nl2-fat-det .nl2-fat-gb{background:rgba(56,189,248,.11);color:rgb(125,211,252);border:1px solid rgba(56,189,248,.45);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}
-      ${L}[data-nl2-fat-ty] > .nl2-fat{grid-template-columns:150px 110px ${NL.fl178 ? "130px " : ""}110px 150px 120px 90px 120px 120px minmax(160px,1fr) 232px}
-      ${L}[data-nl2-fat-ty] .nl2-fat .mission-type-badge[data-nl2-mfam]{color:rgb(203,213,225)!important;background:rgba(148,163,184,.14)!important;border-color:rgba(148,163,184,.55)!important}  
-      ${L} .nl2-fat-ty{text-shadow:0 1px 1px rgba(0,0,0,.35);display:inline-block;box-sizing:border-box;height:20px;padding:1px 9px 0;border:1px solid;border-radius:10px;font:700 11.5px Rajdhani,"Exo 2",sans-serif;line-height:18px;letter-spacing:.4px;text-transform:uppercase;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-      ${Object.entries({ "pvp": ["color:rgb(249,168,212);background:rgba(244,114,182,.14);border-color:rgba(244,114,182,.55)", "color:rgb(255,255,255);background:rgb(219,39,119);border-color:rgb(219,39,119)"], "tra": ["color:rgb(125,211,252);background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55)", "color:rgb(255,255,255);background:rgb(2,132,199);border-color:rgb(2,132,199)"], "pve": ["color:rgb(216,180,254);background:rgba(192,132,252,.14);border-color:rgba(192,132,252,.55)", "color:rgb(255,255,255);background:rgb(147,51,234);border-color:rgb(147,51,234)"], "spy": ["color:rgb(165,180,252);background:rgba(129,140,248,.14);border-color:rgba(129,140,248,.55)", "color:rgb(255,255,255);background:rgb(79,70,229);border-color:rgb(79,70,229)"], "min": ["color:rgb(94,234,212);background:rgba(45,212,191,.14);border-color:rgba(45,212,191,.55)", "color:rgb(255,255,255);background:rgb(13,148,136);border-color:rgb(13,148,136)"], "oth": ["color:rgb(203,213,225);background:rgba(148,163,184,.14);border-color:rgba(148,163,184,.55)", "color:rgb(255,255,255);background:rgb(100,116,139);border-color:rgb(100,116,139)"] }).map(([k, v]) => L + " .nl2-fat-ty[data-nl2-fat-ty=\"" + k + "\"]{" + v[1] + "}").join("")}  
-      ${L} > .nl2-fat-flt{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:2px 4px 6px;font:600 13px Rajdhani,"Exo 2",sans-serif}
-      ${L} .nl2-fat-fw{position:relative}
-      ${L} .nl2-fat-fb{height:26px;max-width:240px;padding:0 10px;background:rgba(56,189,248,.08);color:rgb(207,227,247);border:1px solid rgba(120,200,255,.3);border-radius:4px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      ${L} .nl2-fat-fb:disabled{opacity:.45;cursor:default}
-      ${L} .nl2-fat-fb.nl2-on{border-color:rgb(245,158,11);color:var(--nl2-tip);box-shadow:0 0 6px rgba(245,158,11,.45)}  
-      ${L} .nl2-fat-fp{position:absolute;right:0;top:30px;z-index:40;min-width:180px;max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:6px 10px;background:rgb(9,17,31);border:1px solid rgba(120,200,255,.35);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.6)}
-      ${L} .nl2-fat-fp label{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--nl2-text);cursor:pointer;font-weight:500}
-      ${L} > .nl2-fat-sec .nl2-fat-n.nl2-on{color:var(--nl2-tip)}
-      ${L} > .nl2-fat-none{padding:8px 12px;color:rgb(136,170,170);font:15px Rajdhani,"Exo 2",sans-serif;background:rgb(11,21,37)}
-      ${L}[data-nl2-fat-t]{position:relative}${L} > .nl2-fat-host{order:-1;min-width:0}  
-      ${L} > .mission-card[data-nl2-fat-float]{position:absolute!important;z-index:5;margin:0!important;box-sizing:border-box}  
-      ${L} table.nl2-t-tbl td.nl2-t-act>button.nl2-fat-arm{background:rgb(209,31,49);border-color:rgb(255,138,148);color:rgb(255,255,255)}  
-      ${L} .nl2-fat-host .nl2-fat-flt{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:2px 4px 6px;font:600 13px Rajdhani,"Exo 2",sans-serif}
-      ${L} .nl2-fat-host tr.nl2-t-sec .nl2-fat-flth{display:inline-flex;flex-wrap:nowrap;gap:6px;padding:0;margin:-4px 0 0;vertical-align:middle}  
-      ${L} .nl2-fat-host .nl2-fat-det{margin:0 0 0 24px;border-left:2px solid var(--nl2-info,rgb(56,189,248));padding:6px 10px;font-size:14px}
-      ${L} .nl2-fat-host .nl2-fat-det table{border-collapse:collapse;min-width:420px}
-      ${L} .nl2-fat-host .nl2-fat-det th{height:auto;color:var(--nl2-head,rgb(143,179,217));font-weight:600;font-size:12.8px;text-align:left;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.12)}
-      ${L} .nl2-fat-host .nl2-fat-det td{height:auto;padding:3px 12px;border-bottom:1px solid rgba(120,200,255,.07)}
-      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-num{text-align:right}${L} .nl2-fat-host .nl2-fat-det tr.nl2-fat-tot td{font-weight:700;border-top:1px solid rgba(120,200,255,.2)}
-      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-lead{color:var(--nl2-amber,rgb(251,191,36))}${L} .nl2-fat-host .nl2-fat-det .nl2-fat-btns{display:flex;gap:8px;margin-top:6px}
-      ${L} .nl2-fat-host .nl2-fat-det .nl2-fat-gb{background:color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 11%,transparent);color:var(--nl2-info,rgb(56,189,248));border:1px solid color-mix(in srgb,var(--nl2-info,rgb(56,189,248)) 45%,transparent);border-radius:4px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer}`);
-                const fk = (e) => Object.keys(e).find((k) => k.startsWith("__reactFiber$"));
-                const missionOf = (card) => { const f = card[fk(card)]; for (let x = f, i = 0; x && i < 4; x = x.return, i++) {
-                    const p = x.memoizedProps;
-                    if (p && p.mission && p.mission.id != null)
-                        return p.mission;
-                } return null; };
-                const n = (v) => (Number.isFinite(+v) ? +v : 0);
-                const fmtN = (v) => Math.round(v).toLocaleString("en-US");
-                const dur = (sec) => (NL.cdShared ? NL.countdown(Math.max(0, n(sec)) * 1000) : dur0(sec));
-                const dur0 = (sec) => { sec = Math.max(0, Math.round(n(sec))); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60; return (h ? h + "h " : "") + (h || m ? m + "m " : "") + s2 + "s"; };
-                const RES_NAME = Object.assign({ artifact: "Artifact", artifacts: "Artifact" }, FLW_RES);
-                const RES_FULL = { ore: "Ore", silicates: "Silicates", hydrogen: "Hydrogen", alloys: "Alloys", cryo_ice: "Cryo-Ice", quantum_dust: "Quantum Dust", plasma_core: "Plasma Core", bio_extract: "Bio-Extract", dark_matter: "Dark Matter", antimatter: "Antimatter", artifact: "Artifact", artifacts: "Artifact" };
-                const resPairs = (o) => Object.entries(o || {}).filter(([k, v]) => RES_NAME[k] && n(v) > 0).map(([k, v]) => [k, n(v)]);
-                const fmtC = (v) => {
-                    if (Math.abs(v) < 1000)
-                        return fmtN(v);
-                    let i = 0, x = v;
-                    const U = ["", "K", "M", "B", "T"];
-                    while (Math.abs(+x.toPrecision(3)) >= 1000 && i < 4) {
-                        x /= 1000;
-                        i++;
-                    }
-                    return +x.toPrecision(3) + U[i];
-                };
-                const resNodes = (l) => l.flatMap(([k, v]) => (FLW_RES[k]
-                    ? [NL.h("img", { class: "game-resource-icon nl2-fat-ri", src: "/images/resources/" + k + ".webp", alt: RES_FULL[k] || k }), NL.h("span", { class: "nl2-fat-ra" }, fmtC(v))]
-                    : [NL.h("span", { class: "nl2-fat-ra" }, RES_NAME[k] + " " + fmtC(v))]));
-                const resTip = (l) => l.map(([k, v]) => (RES_FULL[k] || RES_NAME[k]) + " " + fmtN(v)).join("\n");
-                const cargo = (raw) => {
-                    let o = raw;
-                    if (typeof o === "string") {
-                        try {
-                            o = JSON.parse(o);
-                        }
-                        catch (e) {
-                            o = null;
-                        }
-                    }
-                    if (!o || typeof o !== "object")
-                        return ["\u2014"];
-                    const have = resPairs(o);
-                    if (have.length)
-                        return [NL.h("span", { class: "nl2-fat-cg", "data-nl2-tip": resTip(have) }, ...resNodes(have))];
-                    let r = o.requested || o.requestedCargo;
-                    if (Array.isArray(r))
-                        r = Object.fromEntries(r.map((x) => [x && (x.resource || x.key || x.type), x && (x.quantity != null ? x.quantity : x.amount)]));
-                    const want = resPairs(r);
-                    return want.length ? [NL.h("span", { class: "nl2-fat-cg", "data-nl2-tip": "For:\n" + resTip(want) }, "For: ", ...resNodes(want))] : ["\u2014"];
-                };
-                const ST = { outbound: "trav", returning: "ret", retreating: "retr", recalled: "ret" };
-                const stCls = (m) => ST[m.status] || (/return/.test(m.status || "") ? "ret" : m.status ? "in" : "oth");
-                const stTxt = (card, m) => ((card.querySelector(".mission-status") || {}).textContent || m.status || "").replace(/^[^A-Za-z]+/, "").trim();
-                const nextLabel = (m) => (m.status === "outbound" ? "Arrives in" : /return|recall/.test(m.status || "") ? "Home in" : "Done in");
-                const gameNext = (card) => {
-                    const et = card.querySelector(".mission-event-time");
-                    if (!et)
-                        return null;
-                    const c = et.querySelector(".fleet-countdown"), t = et.querySelector("time");
-                    return c ? { cd: (c.textContent || "").trim(), utc: t ? (t.textContent || "").trim() : "" } : null;
-                };
-                const cell = (...k) => NL.h("div", null, ...k);
-                const ts = (v) => { const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
-                const recallTip = (m) => {
-                    const arr = ts(m.arrivesAt), now = Date.now(), dep = ts(m.departsAt) != null ? ts(m.departsAt) : arr != null && n(m.travelTime) > 0 ? arr - n(m.travelTime) * 1000 : null;
-                    const flown = dep != null ? Math.min(now, arr != null ? arr : now) - dep : n(m.travelTime) * 1000;
-                    if (!(flown > 0))
-                        return null;
-                    return "Recall now: home in " + dur(flown / 1000) + " (" + (NL.gl589 !== false ? NL.clock(now + flown) : new Date(now + flown).toISOString().slice(11, 16) + " UTC") + ")";
-                };
-                const label = (b) => (b.textContent || "").replace(/\s+/g, " ").trim();
-                const isRecall = (b) => /^\W*recall( all)?\W*$/i.test(label(b));
-                const acts = (card) => (card ? [...card.querySelectorAll("button.recall-btn")].filter((b) => !b.closest(".mission-header") && label(b)) : []);
-                const SEL = /^\W*select ships\W*$/i;
-                const picking = new Map();
-                let capGuard = 0;
-                const armCap = () => { capGuard = Date.now(); };
-                document.addEventListener("click", (e) => {
-                    const b = e.target.closest && e.target.closest(".missions-list[data-nl2-fat] > .mission-card[data-nl2-fat-open] button.recall-btn");
-                    if (b && e.isTrusted)
-                        armCap();
-                }, true);
-                const toast = (text) => {
-                    const t = NL.h("div", { class: "nl2-fat-toast" }, text);
-                    document.body.appendChild(t);
-                    setTimeout(() => t.remove(), 7000);
-                };
-                NL.watch(".confirm-overlay .confirm-dialog", (dlg) => {
-                    if (!capGuard || Date.now() - capGuard > 10000 || dlg.hasAttribute("data-nl2-capguard"))
-                        return;
-                    capGuard = 0;
-                    dlg.setAttribute("data-nl2-capguard", "");
-                    const msg = ((dlg.querySelector(".confirm-message") || {}).textContent || "").trim();
-                    if (NL.fl180 && NL.captureWarnText) {
-                        const hm = /(\d+)\s*(?:h\b|hours?)/i.exec(msg), w = NL.h("p", { class: "nl2-capwarn", style: { color: "rgb(254,202,202)", fontWeight: "700", margin: "0 0 8px", lineHeight: "1.35" } }, NL.captureWarnText(hm ? +hm[1] : 24));
-                        const at = dlg.querySelector(".confirm-message");
-                        if (at)
-                            at.before(w);
-                        else
-                            dlg.prepend(w);
-                        return;
-                    }
-                    const keep = dlg.querySelector(".confirm-btn-dismiss");
-                    if (keep)
-                        keep.click();
-                    else {
-                        const ov = dlg.closest(".confirm-overlay");
-                        if (ov)
-                            ov.click();
-                    }
-                    toast("Not recalled: it would end the station capture." + (msg ? " " + msg : ""));
-                });
-                const recallMission = (btn) => {
-                    const row = btn.closest("[data-nl2-fat-id], .nl2-fat-host tr[data-key]"), rid = row && (row.dataset.nl2FatId || row.dataset.key);
-                    const card = row ? document.querySelector(".mission-card[data-nl2-fat-mid=\"" + rid + "\"]") : btn.closest(".mission-card");
-                    return card ? missionOf(card) : null;
-                };
-                NL.watch(".missions-list .mission-card button.recall-btn", (btn) => { if (isRecall(btn) && !btn.hasAttribute("data-nl2-tip")) {
-                    const m = recallMission(btn), tip = m && recallTip(m);
-                    if (tip)
-                        btn.setAttribute("data-nl2-tip", tip);
-                } });
-                let rcHover = null;
-                document.addEventListener("mouseover", (e) => {
-                    const btn = e.target.closest && e.target.closest(".missions-list button.recall-btn, .missions-list button.nl2-fat-rc, .missions-list button.nl2-fat-tr");
-                    if (!btn || btn === (rcHover && rcHover.btn) || !isRecall(btn))
-                        return;
-                    if (rcHover)
-                        clearInterval(rcHover.t);
-                    const paint = () => {
-                        const m = recallMission(btn), tip = m && recallTip(m);
-                        if (!tip || !btn.isConnected || !btn.matches(":hover")) {
-                            clearInterval(rcHover && rcHover.t);
-                            rcHover = null;
-                            return;
-                        }
-                        if (btn.getAttribute("data-nl2-tip") !== tip)
-                            btn.setAttribute("data-nl2-tip", tip);
-                        const shown = document.querySelector(".nl2-tip");
-                        if (shown && shown.style.display !== "none" && /^Recall now:/.test(shown.textContent))
-                            shown.textContent = tip;
-                    };
-                    rcHover = { btn, t: setInterval(paint, 1000) };
-                    paint();
-                }, true);
-                const phaseEnd = (m) => { const mt = NL.fl289 && NL.mineTimes && NL.mineTimes(m); return mt && mt.phase ? mt.phase : phaseEnd0(m); };
-                const phaseEnd0 = (m) => (m.status === "outbound" || m.status === "in_combat" ? ts(m.arrivesAt) : m.status === "returning" ? ts(m.returnArrivesAt) : ts(m.returnDepartsAt) || ts(m.returnArrivesAt) || ts(m.arrivesAt));
-                const left = (t) => dur(Math.max(0, (t - Date.now()) / 1000));
-                function phaseCell(m, card) {
-                    const t = phaseEnd(m), nx = gameNext(card), id = String(m.id);
-                    if (t && t > Date.now())
-                        return NL.h("div", { title: nextLabel(m) + " " + dur(Math.max(0, (t - Date.now()) / 1000)) + " \u00B7 " + (NL.gl589 !== false ? NL.clock(t, { sec: true }) : new Date(t).toISOString().slice(11, 19) + " UTC") }, NL.h("span", { "data-nl2-fat-ph": String(t) }, left(t)));
-                    if (nx && nx.cd)
-                        return NL.h("div", { title: nx.utc || null }, NL.h("span", { class: /\d/.test(nx.cd) ? null : "nl2-d", "data-nl2-fat-cd": id }, nx.cd));
-                    return cell("\u2014");
-                }
-                const ONE_WAY = ["transfer", "leadership_move"];
-                const FL323_T = ["raid", "attack", "attack_moon", "attack_station", "attack_outpost"];
-                function homeOf(m) {
-                    if (m.missionType === "relocate_outpost") {
-                        const p = phaseEnd(m);
-                        return p ? { t: p, est: false, arrive: true } : null;
-                    }
-                    if (ONE_WAY.includes(m.missionType) && !ts(m.returnArrivesAt) && !ts(m.returnDepartsAt)) {
-                        const a = ts(m.arrivesAt);
-                        return a ? { t: a, est: false, arrive: true } : null;
-                    }
-                    if (NL.pveHomeBy) {
-                        try {
-                            const h = NL.pveHomeBy(m);
-                            if (h && h.t)
-                                return h;
-                        }
-                        catch (e) { }
-                    }
-                    const t = ts(m.returnArrivesAt) || (m.status === "returning" ? ts(m.returnArrivesAt) || ts(m.arrivesAt) : null);
-                    if (t)
-                        return { t, est: false };
-                    if (FL323_T.includes(m.missionType) && n(m.travelTime) > 0) {
-                        const b = ts(m.returnDepartsAt) || ts(m.arrivesAt);
-                        if (b)
-                            return { t: b + n(m.travelTime) * 1000, est: !ts(m.returnDepartsAt) };
-                    }
-                    if (NL.fl640 && m.missionType !== "patrol" && m.status !== "stationed") {
-                        const a = ts(m.arrivesAt), d = ts(m.departsAt), one = n(m.travelTime) > 0 ? n(m.travelTime) * 1000 : a && d && a > d ? a - d : 0, b = ts(m.returnDepartsAt) || a;
-                        if (one > 0 && b)
-                            return { t: b + one, est: true };
-                    }
-                    return null;
-                }
-                function homeCell(m) {
-                    const h = homeOf(m);
-                    if (!h || h.t <= Date.now())
-                        return cell(NL.h("span", { title: "Not enough data to estimate" }, "\u2014"));
-                    const at = NL.gl589 !== false ? NL.clock(h.t, { sec: true }) : new Date(h.t).toISOString().slice(11, 19) + " UTC";
-                    return cell(NL.h("span", { class: h.est ? "nl2-fat-est" : null, "data-nl2-fat-ph": String(h.t), title: (h.est ? "Estimated: part of the trip varies. " : "") + (h.arrive ? "Arrives at " : "Home at ") + at }, left(h.t)));
-                }
-                const ownPlanets = () => new Set([...document.querySelectorAll(".fleet-supply-source select option")].map((o) => (o.textContent || "").replace(/\s*\([^)]*\)\s*$/, "").trim()).filter(Boolean));
-                const isOwn = (name) => ownPlanets().has(name) || ((NL._g && NL._g.actPlanets) || []).some((p) => p && p.name === name);
-                const planetLink = (name) => (name && NL.planetLink && isOwn(name) ? NL.planetLink(name) : name && NL.openPlanet && ownPlanets().has(name)
-                    ? NL.h("a", { class: "nl2-fat-sys", href: "/shipyard", title: "Open " + name + "'s Shipyard", onclick: (e) => { e.preventDefault(); NL.openPlanet(name, "/shipyard"); } }, name)
-                    : name || "");
-                const ownMoonName = (id) => {
-                    const e = NL.cache.latest(/^\/api\/command-center\/empire-resources/), a = NL.cache.latest(/^\/api\/planets\/activity-summary$/);
-                    const m1 = e && e.data && (e.data.moons || []).find((x) => x && +x.id === +id);
-                    if (m1 && m1.name)
-                        return String(m1.name).trim();
-                    for (const p of (a && a.data && a.data.planets) || []) {
-                        const m2 = (p.moons || []).find((x) => x && +x.id === +id);
-                        if (m2 && m2.name)
-                            return String(m2.name).trim();
-                    }
-                    return "";
-                };
-                const toBlue = (el) => { if (NL.fl641 && el && el.classList && el.classList.contains("nl2-plink"))
-                    el.classList.add("nl2-fat-sys"); return el; };
-                const moonLink = (name) => (NL.planetLink ? NL.planetLink(name, { moon: true }) : NL.openMoon ? NL.h("a", { class: "nl2-fat-sys", href: "#", "data-nl2-tip": "Open " + name, onclick: (e) => { e.preventDefault(); NL.openMoon(name, "overview"); } }, name) : name);
-                const MFAM = { log: ["deliver", "transfer", "transport", "supply", "collect", "collect_moon", "leadership_move", "relocate_outpost"], exp: ["expedition", "explore", "survey", "xeno_survey", "investigate"], wh: ["wormhole"], har: ["mine", "mining", "collect_debris", "collect_station"], mil: ["attack", "attack_moon", "attack_station", "attack_pirates", "raid", "garrison", "defend", "defend_station", "defend_rift", "patrol", "clear_survey_guards"], spy: ["spy", "spy_moon", "spy_station"] };
-                const mFam = (t, txt) => { for (let x of [t, txt]) {
-                    x = String(x || "").trim().toLowerCase().replace(/\s+/g, "_");
-                    for (const k in MFAM)
-                        if (MFAM[k].includes(x) || MFAM[k].includes(x.replace(/s$/, "")))
-                            return k;
-                } return "oth"; };
-                const MT_RAW = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
-                const mLabel = (t) => (NL.missionLabel ? NL.missionLabel(t) : String(t || "").replace(/_/g, " "));
-                const plainBadge = (badge, m) => { let tx = fatOutMine(m) ? "Outpost Mining" : (badge.textContent || "").replace(/^[^A-Za-z0-9]+/, "").replace(/\s+/g, " ").trim(); if (MT_RAW.test(tx) || !tx)
-                    tx = mLabel((m && m.missionType) || tx); return NL.h("span", { class: badge.className, "data-nl2-mfam": mFam(m && m.missionType, tx) }, tx); };
-                const relocName = (m, src) => String((m.source && m.source.name) || m.sourceOutpostName || src || "").trim();
-                function row(card, m, i, z) {
-                    const id = m.id, badge = card.querySelector(".mission-type-badge");
-                    const link = card.querySelector("a.mission-route-link");
-                    const src = m.sourcePlanetName || ((card.querySelector(".mission-route > span") || {}).textContent || "").trim();
-                    const tgt = m.targetSystemName || m.targetPlanetName || (link ? (link.textContent || "").trim() : "");
-                    const sys = m.targetSystemName || (link ? (link.textContent || "").trim() : "");
-                    const fpl = m.targetMoonId == null && m.targetPlanetId != null && m.targetPlanetName ? String(m.targetPlanetName).trim() : "";
-                    const ownT = m.targetMoonId != null ? ownMoonName(m.targetMoonId) : m.targetPlanetName && isOwn(String(m.targetPlanetName).trim()) ? String(m.targetPlanetName).trim() : "";
-                    const ships = (m.fleetComposition || []).reduce((a, x) => a + n(x.quantity), 0) + (m.leadershipVessel ? 1 : 0);
-                    const shipTip = (m.fleetComposition || []).map((x) => fmtN(n(x.quantity)) + " " + (x.shipName || x.shipKey)).join(", ");
-                    const ab = acts(card);
-                    const pk = picking.get(id);
-                    const rl = fatReloc(m);
-                    const actCell = pk === "open" ? cell() : cell(...ab.filter((b) => !(rl && isRecall(b))).map((b) => {
-                        const t = label(b), rec = isRecall(b), sel = SEL.test(t);
-                        const armedNow = rec && armed(id);
-                        return NL.h("button", { type: "button", class: "nl2-fat-rc" + (armedNow ? " nl2-fat-arm" : "") + (!rec ? " nl2-fat-mv" : ""), "data-nl2-tip": rec ? recallTip(m) : null, onclick: () => press(id, { t, rec, sel }) }, (rec ? "\u2715 " : sel ? "\u21B6 " : "") + (armedNow ? "Confirm" : t.replace(/^\W+/, "")));
-                    }));
-                    return NL.h("div", { class: "nl2-fat" + (z ? " nl2-z" : "") + (fatAtk(m) ? " nl2-fat-atk" : ""), "data-nl2-fat-id": String(id), style: { order: String(i) } }, cell(NL.h("span", { class: "nl2-fat-arc", title: "Show the game's card", onclick: () => toggle(id) }, open.has(id) ? "\u25BE" : "\u25B8"), rl ? NL.h("span", { class: badge ? badge.className : "mission-type-badge", "data-nl2-mfam": "log", "data-nl2-tip": "Outpost Relocation" }, "Relocation")
-                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : mLabel(m.missionType)), NL.fl181 && m.leadershipVessel ? NL.h("span", { class: "nl2-fat-star", "data-nl2-tip": "\u2605 " + leader(m, card) }, " \u2605") : null), cell(NL.h("span", { class: "nl2-fat-ty", "data-nl2-fat-ty": fatType(m) }, FAT_TYPE_LBL[fatType(m)])), ...(NL.fl178 ? [(() => { const d = rl ? NL.esc(relocName(m, src)) : detailHtml(m), el = NL.h("div"); el.innerHTML = d || "\u2013"; for (const t of el.querySelectorAll(".nxs-mtag"))
-                            t.replaceWith(t.getAttribute(NL.tipA || "data-nl2-tip") || t.getAttribute("title") || t.textContent); if (/^to\s/.test((el.textContent || "").trim()))
-                            el.textContent = "\u2013"; const tx = (el.textContent || "").trim(); if (tx && tx !== "\u2013" && tx !== "\u2014")
-                            el.setAttribute("data-nl2-tip", tx); return el; })()] : []), cell(planetLink(src) || "\u2013"), cell(ownT ? toBlue(m.targetMoonId != null ? moonLink(ownT) : planetLink(ownT)) : link ? NL.h("a", { class: "nl2-fat-sys", href: link.getAttribute("href") || "#", "data-nl2-tip": fpl ? "System " + sys : null, onclick: (e) => { e.preventDefault(); const g = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"] a.mission-route-link"); if (g)
-                            g.click(); } }, fpl || tgt) : fpl ? NL.h("span", { "data-nl2-tip": sys ? "System " + sys : null }, fpl) : planetLink(tgt) || "\u2013"), cell(NL.h("span", { class: "nl2-fat-st " + stCls(m) }, stTxt(card, m))), cell(NL.h("span", { title: shipTip || null }, fmtN(ships) + (ships === 1 ? " ship" : " ships"))), phaseCell(m, card), homeCell(m), cell(...cargo(m.cargo)), actCell);
-                }
-                function leader(m, card) {
-                    const v = m.leadershipVessel;
-                    if (!v)
-                        return null;
-                    if (typeof v === "object") {
-                        const nm = v.name || v.leaderName || v.commanderName || v.officerName || (v.leader && v.leader.name);
-                        const lv = v.level != null ? v.level : v.leaderLevel != null ? v.leaderLevel : v.leader && v.leader.level;
-                        if (nm)
-                            return nm + (lv != null ? " (Lv. " + lv + ")" : "");
-                    }
-                    return "Leader";
-                }
-                function detail(card, m, order) {
-                    const ships = (m.fleetComposition || []).filter((x) => n(x.quantity) > 0).slice().sort((a, b) => n(b.quantity) - n(a.quantity));
-                    const ld = leader(m, card);
-                    const total = ships.reduce((a, x) => a + n(x.quantity), 0) + (ld ? 1 : 0);
-                    const gb = [...card.querySelectorAll("button")].filter((b) => !b.closest(".mission-header") && !b.classList.contains("recall-btn") && (b.textContent || "").trim());
-                    return NL.h("div", { class: "nl2-fat-det", style: { order: String(order) } }, NL.h("table", null, NL.h("thead", null, NL.h("tr", null, NL.h("th", null, "Ship"), NL.h("th", { class: "nl2-fat-num" }, "Count"))), NL.h("tbody", null, ships.map((x) => NL.h("tr", null, NL.h("td", null, x.shipName || x.shipKey || ("#" + x.shipDefId)), NL.h("td", { class: "nl2-fat-num" }, fmtN(n(x.quantity))))), ld ? NL.h("tr", null, NL.h("td", { class: "nl2-fat-lead" }, "\u2605 Leader: " + ld), NL.h("td", { class: "nl2-fat-num" }, "1")) : null, NL.h("tr", { class: "nl2-fat-tot" }, NL.h("td", null, "Total"), NL.h("td", { class: "nl2-fat-num" }, fmtN(total))))), gb.length ? NL.h("div", { class: "nl2-fat-btns" }, gb.map((b) => NL.h("button", { type: "button", class: "nl2-fat-gb", onclick: () => { b.click(); NL._kick(); } }, (b.textContent || "").trim()))) : null);
-                }
-                function toggle(id) {
-                    const card = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"]");
-                    const was = open.has(id);
-                    if (was)
-                        open.delete(id);
-                    else
-                        open.add(id);
-                    const hd = card && card.querySelector(".mission-header");
-                    if (hd && (card.getAttribute("data-expanded") === "true") === was)
-                        hd.click();
-                    paint();
-                }
-                const HEAD = ["Mission", "Type", ...(NL.fl178 ? ["Detail"] : []), "From", "To", "Status", "Ships", "Phase time", "Trip time", "Cargo", ""];
-                const detailHtml = (m) => { try {
-                    return NL.fl178 && NL.pve && NL.pve.detail ? NL.pve.detail(m) || "" : "";
-                }
-                catch (e) {
-                    return "";
-                } };
-                const rcArm = new Map();
-                const armed = (id) => !!NL.fl179 && rcArm.has(id) && Date.now() - rcArm.get(id) < 5000;
-                function press(id, a) {
-                    const g = acts(document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"]")).find((x) => label(x) === a.t);
-                    if (!g)
-                        return;
-                    if (NL.fl179 && a.rec && !armed(id)) {
-                        rcArm.set(id, Date.now());
-                        paint();
-                        setTimeout(() => { if (rcArm.has(id) && Date.now() - rcArm.get(id) >= 5000) {
-                            rcArm.delete(id);
-                            paint();
-                        } }, 5100);
-                        return;
-                    }
-                    rcArm.delete(id);
-                    if (a.sel)
-                        picking.set(id, "opening");
-                    else if (a.rec)
-                        armCap();
-                    g.click();
-                    paint();
-                }
-                const SECS = [{ k: "slots", t: "Uses fleet slots", sub: "" }, { k: "free", t: "No fleet slot", sub: "patrols, trade routes, leader moves" }];
-                const FLT = [["type", "Type"], ["mission", "Mission"], ["from", "From"], ["to", "To"], ["status", "Status"]];
-                let fltOpen = "";
-                const tyRank = (v) => { const i = FAT_TYPES.findIndex((x) => x[1] === v); return i < 0 ? 99 : i; };
-                const rowVals = (el) => Object.fromEntries(FLT.map(([f, h]) => { const i = HEAD.indexOf(h), c = i < 0 ? null : el.children[i]; return [f, c ? (c.textContent || "").replace(/[▸▾★]/g, "").replace(/\s+/g, " ").trim() : ""]; }));
-                const fltOn = (F) => FLT.some(([f]) => (F[f] || []).length > 0);
-                const fltPass = (F, v) => FLT.every(([f]) => !(F[f] || []).length || F[f].includes(v[f]));
-                const setF = (k, f, v) => { const x = st.get("flt", {}); (x[k] = x[k] || {})[f] = v; st.set("flt", x); paint(); };
-                const fltRow = (k, vs, F, ord) => NL.h("div", { class: "nl2-fat-flt", style: { order: String(ord) } }, ...FLT.map(([f, lbl]) => {
-                    const sel = F[f] || [], isOpen = fltOpen === k + ":" + f;
-                    const opts = [...new Set(vs.map((v) => v[f]).concat(sel))].filter((v) => v !== "").sort(f === "type" ? (a, b) => tyRank(a) - tyRank(b) : (a, b) => a.localeCompare(b));
-                    return NL.h("span", { class: "nl2-fat-fw" }, NL.h("button", { type: "button", class: "nl2-fat-fb" + (sel.length ? " nl2-on" : ""), "data-nl2-tip": sel.length ? lbl + ": " + sel.join(", ") : null, onclick: (e) => { e.stopPropagation(); fltOpen = isOpen ? "" : k + ":" + f; paint(); } }, lbl + ": " + (sel.length ? sel.join(", ") : "All") + " \u25BE"), isOpen ? NL.h("div", { class: "nl2-fat-fp", onclick: (e) => e.stopPropagation() }, NL.h("label", null, NL.h("input", { type: "checkbox", checked: !sel.length, onchange: () => setF(k, f, []) }), "All"), ...opts.map((v) => NL.h("label", null, NL.h("input", { type: "checkbox", checked: sel.includes(v), onchange: (e) => setF(k, f, e.target.checked ? sel.concat(v) : sel.filter((x) => x !== v)) }), v))) : null);
-                }), NL.h("button", { type: "button", class: "nl2-fat-fb", disabled: !fltOn(F), onclick: (e) => { e.stopPropagation(); const x = st.get("flt", {}); delete x[k]; st.set("flt", x); fltOpen = ""; paint(); } }, "Clear"));
-                document.addEventListener("click", () => { if (fltOpen) {
-                    fltOpen = "";
-                    paint();
-                } });
-                let tick = 0;
-                const ticker = () => {
-                    if (tick)
-                        return;
-                    tick = setInterval(() => {
-                        const els = document.querySelectorAll("[data-nl2-fat-cd]"), phs = document.querySelectorAll("[data-nl2-fat-ph]");
-                        if (!els.length && !phs.length && !ph466.size) {
-                            clearInterval(tick);
-                            tick = 0;
-                            return;
-                        }
-                        if (ph466.size && cur466)
-                            float466(cur466);
-                        for (const el of phs) {
-                            const t = left(+el.dataset.nl2FatPh);
-                            if (el.textContent !== t)
-                                el.textContent = t;
-                        }
-                        for (const el of els) {
-                            const card = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + el.dataset.nl2FatCd + "\"]"), nx = card && gameNext(card);
-                            if (nx && el.textContent !== nx.cd)
-                                el.textContent = nx.cd;
-                        }
-                    }, 1000);
-                };
-                const fatScroller = (el) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
-                    const oy = getComputedStyle(e).overflowY;
-                    if ((oy === "auto" || oy === "scroll") && e.scrollHeight > e.clientHeight)
-                        return e;
-                } return document.scrollingElement; };
-                const fatEarly = (ms) => {
-                    const all = NL.slots && NL.slots.missions ? NL.slots.missions() : [];
-                    if (!all.length)
-                        return [];
-                    const have = new Set(ms.map((m) => String(m.id))), now = Date.now();
-                    return all.filter((m) => m && m.id != null && !have.has(String(m.id)) && (() => { const t = ts(m.departsAt) || ts(m.createdAt); return t != null && now - t < 180000 && t - now < 60000; })());
-                };
-                const earlyRow = (el) => {
-                    el.classList.add("nl2-fat-early");
-                    const ar = el.querySelector(".nl2-fat-arc");
-                    if (ar) {
-                        ar.textContent = "";
-                        ar.onclick = null;
-                        ar.removeAttribute("title");
-                    }
-                    el.lastChild.replaceChildren(NL.h("span", { class: "nl2-d", "data-nl2-tip": "Just launched: Recall shows once the game lists this fleet" }, "\u2026"));
-                };
-                const useT = () => !!(NL.table && NL.table.mount);
-                const ph466 = new Map();
-                const det466 = new Map();
-                let cur466 = null;
-                const ro466 = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (cur466)
-                    float466(cur466); }) : null;
-                function float466(list) {
-                    const lr = list.getBoundingClientRect();
-                    for (const [id, ph] of ph466) {
-                        const card = list.querySelector(":scope > .mission-card[data-nl2-fat-mid=\"" + id + "\"]");
-                        if (!card)
-                            continue;
-                        if (!ph.isConnected || !ph.offsetParent) {
-                            if (card.hasAttribute("data-nl2-fat-open")) {
-                                card.removeAttribute("data-nl2-fat-open");
-                                card.removeAttribute("data-nl2-fat-float");
-                            }
-                            continue;
-                        }
-                        if (!card.hasAttribute("data-nl2-fat-float")) {
-                            card.setAttribute("data-nl2-fat-open", "");
-                            card.setAttribute("data-nl2-fat-float", "");
-                            if (ro466)
-                                ro466.observe(card);
-                        }
-                        const pr = ph.getBoundingClientRect(), top = Math.round(pr.top - lr.top - list.clientTop) + "px", left = Math.round(pr.left - lr.left - list.clientLeft) + "px", w = Math.round(pr.width) + "px";
-                        if (card.style.top !== top)
-                            card.style.top = top;
-                        if (card.style.left !== left)
-                            card.style.left = left;
-                        if (card.style.width !== w)
-                            card.style.width = w;
-                        const h = card.offsetHeight + "px";
-                        if (ph.style.height !== h)
-                            ph.style.height = h;
-                    }
-                }
-                const unfloat = (c) => { c.removeAttribute("data-nl2-fat-open"); c.removeAttribute("data-nl2-fat-float"); for (const k of ["order", "top", "left", "width"])
-                    c.style.removeProperty(k); if (ro466)
-                    ro466.unobserve(c); };
-                const PILL = { trav: " nl2-t-pill-info", in: " nl2-t-pill-ok", ret: " nl2-t-pill-amber", retr: " nl2-t-pill-bad", oth: "" };
-                const sg = (x) => (x == null ? "" : typeof x === "string" ? "s:" + x : x.outerHTML);
-                const tx = (x) => (x == null ? "" : typeof x === "string" ? x : x.textContent || "").replace(/[▸▾★]/g, "").replace(/\s+/g, " ").trim();
-                const cargoT = (raw) => {
-                    let o = raw;
-                    if (typeof o === "string") {
-                        try {
-                            o = JSON.parse(o);
-                        }
-                        catch (e) {
-                            o = null;
-                        }
-                    }
-                    if (!o || typeof o !== "object")
-                        return { node: "\u2014", tip: "", n: 0 };
-                    const nodes = (l) => l.map(([k, v]) => (FLW_RES[k] ? NL.table.iconNum("/images/resources/" + k + ".webp", fmtC(v)) : NL.h("span", { class: "nl2-t-in" }, RES_NAME[k] + " " + fmtC(v))));
-                    const have = resPairs(o);
-                    if (have.length)
-                        return { node: NL.h("span", null, ...nodes(have)), tip: resTip(have), n: have.reduce((a, x) => a + x[1], 0) };
-                    let r = o.requested || o.requestedCargo;
-                    if (Array.isArray(r))
-                        r = Object.fromEntries(r.map((x) => [x && (x.resource || x.key || x.type), x && (x.quantity != null ? x.quantity : x.amount)]));
-                    const want = resPairs(r);
-                    return want.length ? { node: NL.h("span", null, "For: ", ...nodes(want)), tip: "For:\n" + resTip(want), n: 0 } : { node: "\u2014", tip: "", n: 0 };
-                };
-                const detCached = (card, m) => {
-                    const k = String(m.id), sig = card.querySelectorAll("button").length + ":" + JSON.stringify(m.fleetComposition || []) + ":" + leader(m, card);
-                    const c = det466.get(k);
-                    if (c && c.sig === sig)
-                        return c.node;
-                    const node = detail(card, m, 0);
-                    node.style.removeProperty("order");
-                    det466.set(k, { sig, node });
-                    return node;
-                };
-                const EX466 = "Fleet > Active";
-                const EARLY_TIP = "Just launched: Recall shows once the game lists this fleet";
-                function rowT(card, m) {
-                    const id = m.id, sid = String(id), early = !!card.__nlEarly, badge = card.querySelector(".mission-type-badge");
-                    const link = card.querySelector("a.mission-route-link");
-                    const src = m.sourcePlanetName || ((card.querySelector(".mission-route > span") || {}).textContent || "").trim();
-                    const tgt = m.targetSystemName || m.targetPlanetName || (link ? (link.textContent || "").trim() : "");
-                    const sys = m.targetSystemName || (link ? (link.textContent || "").trim() : "");
-                    const fpl = m.targetMoonId == null && m.targetPlanetId != null && m.targetPlanetName ? String(m.targetPlanetName).trim() : "";
-                    const ownT = m.targetMoonId != null ? ownMoonName(m.targetMoonId) : m.targetPlanetName && isOwn(String(m.targetPlanetName).trim()) ? String(m.targetPlanetName).trim() : "";
-                    const ships = (m.fleetComposition || []).reduce((a, x) => a + n(x.quantity), 0) + (m.leadershipVessel ? 1 : 0);
-                    const shipTip = (m.fleetComposition || []).map((x) => fmtN(n(x.quantity)) + " " + (x.shipName || x.shipKey)).join(", ");
-                    const rl = fatReloc(m), pk = picking.get(id);
-                    const pill0 = rl ? NL.h("span", { class: badge ? badge.className : "mission-type-badge", "data-nl2-mfam": "log", "data-nl2-tip": "Outpost Relocation" }, "Relocation")
-                        : badge ? plainBadge(badge, m) : NL.h("span", { class: "mission-type-badge", "data-nl2-mfam": mFam(m.missionType) }, fatOutMine(m) ? "Outpost Mining" : mLabel(m.missionType));
-                    const pill = NL.h("span", { class: "nl2-t-pill", "data-nl2-tip": pill0.getAttribute("data-nl2-tip") }, pill0.textContent);
-                    const mis = NL.h("span", null, pill, NL.fl181 && m.leadershipVessel ? NL.h("span", { class: "nl2-fat-star", "data-nl2-ex": EX466, "data-nl2-tip": "\u2605 " + leader(m, card) }, " \u2605") : null);
-                    const ty = NL.h("span", { class: "nl2-fat-ty", "data-nl2-ex": EX466, "data-nl2-fat-ty": fatType(m) }, FAT_TYPE_LBL[fatType(m)]);
-                    let dt = null, dtTip = "";
-                    if (NL.fl178) {
-                        const el = NL.h("span");
-                        el.innerHTML = (rl ? NL.esc(relocName(m, src)) : detailHtml(m)) || "\u2013";
-                        for (const t of el.querySelectorAll(".nxs-mtag"))
-                            t.replaceWith(t.getAttribute(NL.tipA || "data-nl2-tip") || t.getAttribute("title") || t.textContent);
-                        if (/^to\s/.test((el.textContent || "").trim()))
-                            el.textContent = "\u2013";
-                        const t = (el.textContent || "").trim();
-                        dt = t || "\u2013";
-                        if (t && t !== "\u2013" && t !== "\u2014")
-                            dtTip = t;
-                    }
-                    const from = planetLink(src) || "\u2013";
-                    const to = ownT ? toBlue(m.targetMoonId != null ? moonLink(ownT) : planetLink(ownT)) : link ? NL.h("a", { class: "nl2-fat-sys", href: link.getAttribute("href") || "#", "data-nl2-tip": fpl ? "System " + sys : null, onclick: (e) => { e.preventDefault(); const g = document.querySelector(".mission-card[data-nl2-fat-mid=\"" + id + "\"] a.mission-route-link"); if (g)
-                            g.click(); } }, fpl || tgt)
-                        : fpl && m.targetSystemId != null && NL.planetLink ? NL.planetLink(fpl, { own: false, systemId: m.targetSystemId })
-                            : fpl ? NL.h("span", { "data-nl2-tip": sys ? "System " + sys : null }, fpl) : toBlue(planetLink(tgt)) || "\u2013";
-                    const stt = stTxt(card, m), status = NL.h("span", { class: "nl2-t-pill" + PILL[stCls(m)] }, stt);
-                    const pc = phaseCell(m, card), hc = homeCell(m), ps = pc.firstChild && pc.firstChild.nodeType === 1 ? pc.firstChild : null, hs = hc.firstChild && hc.firstChild.nodeType === 1 ? hc.firstChild : null;
-                    const phase = ps ? (NL.tip(ps, pc.getAttribute(NL.tipA) || pc.getAttribute("data-nl2-tip")), ps) : "\u2014";
-                    const trip = hs && hs.hasAttribute("data-nl2-fat-ph") ? hs : "\u2014";
-                    if (trip !== "\u2014" && trip.classList.contains("nl2-fat-est"))
-                        trip.setAttribute("data-nl2-ex", EX466);
-                    const cg = cargoT(m.cargo);
-                    const ab = early ? [] : acts(card);
-                    const A = pk === "open" ? [] : ab.filter((b) => !(rl && isRecall(b))).slice(0, 3).map((b) => { const t = label(b); return { t, rec: isRecall(b), sel: SEL.test(t) }; });
-                    const vals = { mission: mis, from, to, status, ships: fmtN(ships) + (ships === 1 ? " ship" : " ships"), phase, trip, cargo: cg.node };
-                    if (ty)
-                        vals.type = ty;
-                    if (dt != null)
-                        vals.detail = dt;
-                    const sig = {};
-                    for (const k in vals)
-                        sig[k] = k === "phase" ? (ps ? "p" + (ps.getAttribute("data-nl2-fat-ph") || "c" + ps.getAttribute("data-nl2-fat-cd") + ps.className) : "\u2014") : k === "trip" ? (trip === "\u2014" ? "\u2014" : "t" + trip.getAttribute("data-nl2-fat-ph") + trip.className + trip.title) : sg(vals[k]);
-                    const ph = phaseEnd(m), h = homeOf(m);
-                    let det = null, op = false;
-                    if (!early) {
-                        if (pk === "open") {
-                            let el = ph466.get(sid);
-                            if (!el) {
-                                el = NL.h("div", { class: "nl2-fat-ph" });
-                                ph466.set(sid, el);
-                            }
-                            det = el;
-                            op = true;
-                        }
-                        else {
-                            det = () => detCached(card, m);
-                            op = open.has(id);
-                        }
-                    }
-                    return { key: sid, m, acts: A, vals, sig, detail: det, open: op, pick: pk === "open", tips: { ships: shipTip, cargo: cg.tip, detail: dtTip, trip: trip === "\u2014" ? "Not enough data to estimate" : "" }, sortVals: { mission: tx(mis), type: ty ? tyRank(ty.textContent) : 0, detail: dt || "", from: tx(from), to: tx(to), status: stt, ships, phase: ph && ph > Date.now() ? ph : Infinity, trip: h && h.t > Date.now() ? h.t : Infinity, cargo: cg.n }, cls: early ? "nl2-t-row-dim" : fatAtk(m) ? "nl2-t-row-bad" : "", emptyTip: early ? EARLY_TIP : pk === "open" ? "Choose the ships in the game's card below" : rl ? "The game has no Recall for an outpost relocation" : "", fv: { type: ty ? ty.textContent : "", mission: tx(mis), from: tx(from), to: tx(to), status: stt } };
-                }
-                const ACT466 = [0, 1, 2].map((i) => ({ k: "a" + i, show: (r) => !!r.acts[i], label: (r) => { const a = r.acts[i]; return (a.rec ? "\u2715 " : a.sel ? "\u21B6 " : "") + (a.rec && armed(r.m.id) ? "Confirm" : a.t.replace(/^\W+/, "")); }, cls: (r) => { const a = r.acts[i]; return "nl2-fat-tr " + (a.rec ? "nl2-t-b-bad" + (armed(r.m.id) ? " nl2-fat-arm" : "") : "nl2-t-b-info"); }, tip: (r) => (r.acts[i] && r.acts[i].rec ? recallTip(r.m) || "" : ""), run: (r) => { const a = r.acts[i]; if (a)
-                        press(r.m.id, a); } }));
-                const COLS466 = () => [{ k: "x", l: "", w: 26, expand: true, sort: false }, { k: "mission", l: "Mission", w: 150 }, { k: "type", l: "Type", w: 110 }, ...(NL.fl178 ? [{ k: "detail", l: "Detail", w: 130 }] : []), { k: "from", l: "From", w: 110 }, { k: "to", l: "To", w: 150 }, { k: "status", l: "Status", w: 120 }, { k: "ships", l: "Ships", w: 90 }, { k: "phase", l: "Phase time", w: 120 }, { k: "trip", l: "Trip time", w: 120 }, { k: "cargo", l: "Cargo", w: "flex" }];
-                function drop466(list) {
-                    const S = list._nl466;
-                    if (S) {
-                        S.t.destroy();
-                        S.host.remove();
-                        list._nl466 = null;
-                    }
-                    list.removeAttribute("data-nl2-fat-t");
-                    for (const c of list.querySelectorAll(":scope > .mission-card[data-nl2-fat-float]"))
-                        unfloat(c);
-                    ph466.clear();
-                    if (cur466 === list)
-                        cur466 = null;
-                }
-                function drawT(list, cards, groups, scr, scrTop) {
-                    list.querySelectorAll(":scope > .nl2-fat, :scope > .nl2-fat-sec, :scope > .nl2-fat-det, :scope > .nl2-fat-flt, :scope > .nl2-fat-none").forEach((e) => e.remove());
-                    if (!list.hasAttribute("data-nl2-fat-t"))
-                        list.setAttribute("data-nl2-fat-t", "");
-                    let S = list._nl466;
-                    if (!S || S.host.parentNode !== list) {
-                        if (S)
-                            S.t.destroy();
-                        const host = NL.h("div", { class: "nl2-fat-host" }), top = NL.h("div", { class: "nl2-fat-flt" });
-                        list.appendChild(host);
-                        const t = NL.table.mount(host, { id: "fl-active", cols: COLS466(), top: !NL.fl633 ? top : null, actions: { w: 104, list: ACT466, empty: { label: "\u2026", tip: (r) => r.emptyTip || "" } }, onExpand: (r) => { if (!r.pick)
-                                toggle(r.m.id); } });
-                        t.el.classList.add("nl2-fat");
-                        S = list._nl466 = { host, top, t, fh: NL.h("span", { class: "nl2-fat-flt nl2-fat-flth" }) };
-                    }
-                    cur466 = list;
-                    const F = st.get("flt", {}).all || {}, fon = fltOn(F);
-                    const built = {};
-                    for (const k of Object.keys(groups))
-                        built[k] = groups[k].map(([c, m]) => rowT(c, m));
-                    (NL.fl633 ? S.fh : S.top).replaceChildren(...fltRow("all", [].concat(...Object.values(built)).map((r) => r.fv), F, 0).childNodes);
-                    const keep = new Set();
-                    const secs = SECS.map((X) => {
-                        const all = built[X.k], shown = fon ? all.filter((r) => fltPass(F, r.fv)) : all;
-                        for (const r of shown)
-                            if (r.pick)
-                                keep.add(r.key);
-                        return { id: X.k, label: X.t, count: fon ? shown.length + " of " + all.length : all.length, sub: fon && all.length && !shown.length ? "Nothing matches the filter." : X.sub, rows: shown, ctl: NL.fl633 && X.k === "slots" ? S.fh : null };
-                    });
-                    for (const k of [...ph466.keys()])
-                        if (!keep.has(k))
-                            ph466.delete(k);
-                    for (const k of [...det466.keys()])
-                        if (!open.has(+k) && !open.has(k))
-                            det466.delete(k);
-                    for (const c of cards)
-                        if (!c.__nlEarly && !keep.has(c.getAttribute("data-nl2-fat-mid")) && (c.hasAttribute("data-nl2-fat-open") || c.hasAttribute("data-nl2-fat-float")))
-                            unfloat(c);
-                    S.t.update(secs);
-                    float466(list);
-                    if (scr && Math.abs(scr.scrollTop - scrTop) > 0.5)
-                        scr.scrollTop = scrTop;
-                    ticker();
-                }
-                if (NL.slots && NL.slots.on) {
-                    let last = "";
-                    NL.slots.on(() => { const k = (NL.slots.missions() || []).map((m) => m && m.id).join(","); if (k !== last) {
-                        last = k;
-                        NL._kick();
-                    } });
-                }
-                NL.watch(".missions-list", (list) => {
-                    const tab = document.querySelector(".fleet-command-navigation .fleet-tab.active");
-                    const isActive = tab && /^\s*active\b/i.test(tab.textContent || "");
-                    let cards = [...list.querySelectorAll(":scope > .mission-card")];
-                    let ms = cards.map(missionOf);
-                    const early = ms.every(Boolean) && (NL.fl431 === false || cards.length > 0) ? fatEarly(ms) : [];
-                    const on = NL.flTable.active.get() && isActive && cards.length + early.length > 0 && ms.every(Boolean);
-                    const ours = list.querySelectorAll(":scope > .nl2-fat, :scope > .nl2-fat-sec, :scope > .nl2-fat-det, :scope > .nl2-fat-flt, :scope > .nl2-fat-none");
-                    if (on && !list.hasAttribute("data-nl2-fat-ty"))
-                        list.setAttribute("data-nl2-fat-ty", "");
-                    if (!on) {
-                        list.removeAttribute("data-nl2-fat-ty");
-                        if (list._nl466 || list.hasAttribute("data-nl2-fat-t"))
-                            drop466(list);
-                        if (list.hasAttribute("data-nl2-fat")) {
-                            list.removeAttribute("data-nl2-fat");
-                            ours.forEach((e) => e.remove());
-                            cards.forEach((c) => { c.removeAttribute("data-nl2-fat-open"); c.style.removeProperty("order"); });
-                        }
-                        return;
-                    }
-                    cards.forEach((c, i) => { const v = String(ms[i].id); if (c.getAttribute("data-nl2-fat-mid") !== v)
-                        c.setAttribute("data-nl2-fat-mid", v); });
-                    if (early.length) {
-                        cards = cards.concat(early.map(() => { const g = document.createElement("div"); g.__nlEarly = true; return g; }));
-                        ms = ms.concat(early);
-                    }
-                    const groups = { slots: [], free: [] };
-                    cards.forEach((c, i) => groups[fatHolds(ms[i]) ? "slots" : "free"].push([c, ms[i]]));
-                    const tripT = (m) => { const h = homeOf(m); return h && h.t > Date.now() ? h.t : Infinity; };
-                    for (const k of Object.keys(groups)) {
-                        const t = new Map(groups[k].map(([, m]) => [m, tripT(m)]));
-                        groups[k].sort((a, b) => (t.get(a[1]) - t.get(b[1])) || 0);
-                    }
-                    for (const [id, v] of [...picking]) {
-                        const c = cards.find((x, i) => ms[i].id === id), sel = c && acts(c).some((b) => SEL.test(label(b)));
-                        if (!c)
-                            picking.delete(id);
-                        else if (!sel && v === "opening")
-                            picking.set(id, "open");
-                        else if (sel && v === "open")
-                            picking.delete(id);
-                    }
-                    const coll = st.get("collapsed", {}), flt = st.get("flt", {});
-                    const sig = SECS.map((S) => S.k + (coll[S.k] ? "c" : "") + ":" + groups[S.k].map(([c, m]) => [m.id, c.__nlEarly ? "early" : "", m.status, m.arrivesAt, m.returnArrivesAt, JSON.stringify(m.cargo || {}), acts(c).map(label).join("+") + (picking.get(m.id) || ""), (c.querySelector(".mission-status") || {}).textContent, !!gameNext(c), Math.round(((homeOf(m) || {}).t || 0) / 10000), (homeOf(m) || {}).est, open.has(m.id) ? c.querySelectorAll("button").length + ":" + JSON.stringify(m.fleetComposition || []).length : "", detailHtml(m), rcArm.has(m.id) ? "a" : ""].join("/")).join(",")).join("|") + "|" + [...open].join(",") + "|" + ver;
-                    if (list.getAttribute("data-nl2-fat") === sig)
-                        return;
-                    list.setAttribute("data-nl2-fat", sig);
-                    const scr = NL.fl435 !== false ? fatScroller(list) : null, scrTop = scr ? scr.scrollTop : 0;
-                    for (const id of [...open])
-                        if (!ms.some((m) => m.id === id))
-                            open.delete(id);
-                    if (useT()) {
-                        drawT(list, cards, groups, scr, scrTop);
-                        return;
-                    }
-                    if (list._nl466 || list.hasAttribute("data-nl2-fat-t"))
-                        drop466(list);
-                    ours.forEach((e) => e.remove());
-                    const out = [];
-                    let o = 0;
-                    for (const S of SECS) {
-                        const g = groups[S.k], c = !!coll[S.k];
-                        const F = flt[S.k] || {}, fon = fltOn(F);
-                        const built = c ? [] : g.map(([card, m]) => { const el = row(card, m, 0, false); if (card.__nlEarly)
-                            earlyRow(el); return [card, m, el, rowVals(el)]; });
-                        const shown = fon ? built.filter((x) => fltPass(F, x[3])) : built;
-                        for (const [card] of built)
-                            if (!shown.some((x) => x[0] === card)) {
-                                card.removeAttribute("data-nl2-fat-open");
-                                card.style.removeProperty("order");
-                            }
-                        out.push(NL.h("div", { class: "nl2-fat-sec", style: { order: String(o++) }, title: c ? "Show" : "Collapse", onclick: () => { const x = st.get("collapsed", {}); x[S.k] = !x[S.k]; st.set("collapsed", x); paint(); } }, (c ? "\u25B8 " : "\u25BE ") + S.t, NL.h("span", { class: "nl2-fat-n" + (fon && !c ? " nl2-on" : "") }, fon && !c ? "Showing " + shown.length + " of " + g.length : "(" + g.length + ")"), S.sub ? NL.h("span", { class: "nl2-fat-sub" }, S.sub) : ""));
-                        if (c || !g.length) {
-                            for (const [card] of g) {
-                                card.removeAttribute("data-nl2-fat-open");
-                                card.style.removeProperty("order");
-                            }
-                            continue;
-                        }
-                        out.push(fltRow(S.k, built.map((x) => x[3]), F, o++));
-                        out.push(NL.h("div", { class: "nl2-fat nl2-fat-h", style: { order: String(o++) } }, ...HEAD.map((h) => cell(h))));
-                        if (!shown.length)
-                            out.push(NL.h("div", { class: "nl2-fat-none", style: { order: String(o++) } }, "Nothing matches the filter."));
-                        shown.forEach(([card, m, el], i) => {
-                            el.style.order = String(o++);
-                            el.classList.toggle("nl2-z", i % 2 === 0);
-                            out.push(el);
-                            if (picking.get(m.id) === "open") {
-                                card.setAttribute("data-nl2-fat-open", "");
-                                card.style.order = String(o++);
-                                return;
-                            }
-                            card.removeAttribute("data-nl2-fat-open");
-                            card.style.removeProperty("order");
-                            if (open.has(m.id))
-                                out.push(detail(card, m, o++));
-                        });
-                    }
-                    for (const e of out)
-                        if (e.classList.contains("nl2-fat") && !e.classList.contains("nl2-fat-h"))
-                            for (const c of e.children)
-                                if (!c.hasAttribute("data-nl2-tip") && !c.querySelector("[data-nl2-fat-ph],[data-nl2-fat-cd],button")) {
-                                    const t = (c.textContent || "").replace(/[▸▾]/g, "").trim();
-                                    if (t && t !== "\u2013" && t !== "\u2014")
-                                        c.setAttribute("data-nl2-tip", t);
-                                }
-                    for (const e of out)
-                        list.appendChild(e);
-                    if (scr && Math.abs(scr.scrollTop - scrTop) > 0.5)
-                        scr.scrollTop = scrTop;
-                    ticker();
-                });
-            },
-        });
         const FL_TICK_BIO_INLINE = true;
         NL.feature({
             id: "fl-bio-tick",
@@ -26269,9 +25792,8 @@ nxtSnap | 92_gl_task_data | retired
                     return d;
                 } };
                 const txt = (el, sel) => { const x = el && (sel ? el.querySelector(sel) : el); return x ? x.textContent.replace(/\s+/g, " ").trim() : ""; };
-                const fiberOf = (el) => { const k = Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
                 function cardInfo(c) {
-                    for (let f = fiberOf(c), i = 0; f && i < 4; f = f.return, i++) {
+                    for (let f = NL.fiber(c), i = 0; f && i < 4; f = f.return, i++) {
                         const p = f.memoizedProps;
                         if (p && p.report && typeof p.report === "object")
                             return { key: f.key != null ? String(f.key) : "x" + (p.report.id || ""), r: p.report };
@@ -27057,17 +26579,9 @@ nxtSnap | 92_gl_task_data | retired
       ${T} .report-card > .nl2-esp-card-rc{margin-left:auto;align-self:center;padding-right:10px}
       ${T} .nl2-esp-lv{font-weight:700;margin-right:4px}${T} .nl2-esp-lv-green{color:#4ade80}${T} .nl2-esp-lv-amber{color:#fbbf24}${T} .nl2-esp-lv-blue{color:#60a5fa}`);
                 const txt = (el, sel) => { const x = sel ? el.querySelector(sel) : el; return x ? x.textContent.replace(/\s+/g, " ").trim() : ""; };
-                const fk = (e) => Object.keys(e).find((k) => k.startsWith("__reactFiber$"));
                 function tabProps(tab) {
-                    const k = fk(tab);
-                    if (!k)
-                        return null;
-                    for (let f = tab[k], i = 0; f && i < 6; f = f.return, i++) {
-                        const p = f.memoizedProps;
-                        if (p && Array.isArray(p.reports))
-                            return p;
-                    }
-                    return null;
+                    const f = NL.fiberUp(tab, (x) => x.memoizedProps && Array.isArray(x.memoizedProps.reports), 6);
+                    return f ? f.memoizedProps : null;
                 }
                 const clock = (t) => NL.clock(t);
                 function colour(el) {
@@ -27441,11 +26955,10 @@ nxtSnap | 92_gl_task_data | retired
       .combat-sim-side-heading > .nl2-ssf-mine{margin-left:auto;display:flex;align-items:center;gap:6px;font:600 14px Rajdhani,"Exo 2",sans-serif;color:var(--text-muted,#c0cce0);cursor:pointer;user-select:none;white-space:nowrap}
       .combat-sim-side-heading > .nl2-ssf-mine input{margin:0;accent-color:#38bdf8;cursor:pointer}
       .combat-sim-side-heading > .nl2-ssf-mine.nl2-ssf-off{opacity:.5;cursor:default}
-      .combat-sim-side-heading > .nl2-ssf-clr{margin-left:10px;padding:2px 10px;font:600 13px Rajdhani,"Exo 2",sans-serif;color:#7dd3fc;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.35);border-radius:4px;cursor:pointer}
+      .combat-sim-side-heading > .nl2-ssf-clr{margin-left:10px}      
       .qol-import > p.nl2-ssf-note{color:#fbbf24}
       .combat-sim-ship > .nl2-ssf-av{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:600 13px Rajdhani,"Exo 2",sans-serif;color:var(--text-muted,#c0cce0);white-space:nowrap}
-      .combat-sim-ship > .nl2-ssf-av button{padding:2px 8px;font:600 12px Rajdhani,"Exo 2",sans-serif;color:#7dd3fc;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.35);border-radius:4px;cursor:pointer}
-      .combat-sim-ship > .nl2-ssf-av button:disabled{opacity:.4;cursor:default}`);
+      .combat-sim-ship > .nl2-ssf-av button{height:22px;padding:0 8px}      `);
                 let store = null, storeP = null;
                 const loadStore = () => store ? Promise.resolve(store) : storeP || (storeP = (async () => {
                     const u = performance.getEntriesByType("resource").map((e) => e.name.split("?")[0]).find((n) => /\/mountApp[^/]*\.js$/.test(n));
@@ -27461,17 +26974,9 @@ nxtSnap | 92_gl_task_data | retired
                     return store;
                 })().catch(() => null).then((s) => { if (!s)
                     storeP = null; return s; }));
-                const fk = (e, pre) => Object.keys(e).find((k) => k.startsWith(pre || "__reactFiber$"));
                 function propsOf(el) {
-                    const k = el && fk(el);
-                    if (!k)
-                        return null;
-                    for (let f = el[k], i = 0; f && i < 6; f = f.return, i++) {
-                        const p = f.memoizedProps;
-                        if (p && Array.isArray(p.reports))
-                            return p;
-                    }
-                    return null;
+                    const f = NL.fiberUp(el, (x) => x.memoizedProps && Array.isArray(x.memoizedProps.reports), 6);
+                    return f ? f.memoizedProps : null;
                 }
                 const tOf = (r) => Date.parse(r.createdAt || (r.intel && r.intel.capturedAt) || 0) || 0;
                 const isL2 = (r) => {
@@ -27484,9 +26989,9 @@ nxtSnap | 92_gl_task_data | retired
                     const cur = P && id != null ? (P.reports || []).find((r) => String(r.id) === String(id)) : null;
                     return cur ? { P, cur } : null;
                 }
+                const samePl = (cur) => (r) => cur.targetUserId != null ? r.targetUserId === cur.targetUserId : !!cur.targetUsername && r.targetUsername === cur.targetUsername;
                 function researchOf(P, cur) {
-                    const same = (r) => cur.targetUserId != null ? r.targetUserId === cur.targetUserId
-                        : !!cur.targetUsername && r.targetUsername === cur.targetUsername;
+                    const same = samePl(cur);
                     let best = null;
                     for (const r of P.reports || []) {
                         const cr = r && r.intel && r.intel.combatResearch;
@@ -27497,6 +27002,24 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return best;
                 }
+                const live = (r) => r.expiresAt == null || Date.parse(r.expiresAt) > Date.now();
+                const at = (r) => String(r.targetPlanetId) + "|" + String(r.targetMoonId == null ? "" : r.targetMoonId);
+                function bonusOf(P, cur) {
+                    const same = samePl(cur), newest = (ok) => { let b = null; for (const r of P.reports || [])
+                        if (r && r.intel && (r === cur || same(r)) && live(r) && ok(r.intel) && (!b || tOf(r) > tOf(b)))
+                            b = r; return b; };
+                    const arts = newest((i) => Array.isArray(i.combatArtifacts)), lead = newest((i) => !!(i.combatLeadership && i.combatLeadership.vessel)) || newest((i) => !!i.combatLeadership);
+                    return { arts, lead };
+                }
+                function graft(intel, cur, { arts, lead }) {
+                    if (arts)
+                        Object.assign(intel, { combatArtifacts: at(arts) === at(cur) ? arts.intel.combatArtifacts : arts.intel.combatArtifacts.filter((a) => a && a.effectType !== "defense_hp_bonus"), combatArtifactsElsewhere: arts.intel.combatArtifactsElsewhere || 0 });
+                    if (lead)
+                        intel.combatLeadership = lead.intel.combatLeadership;
+                    return intel;
+                }
+                const bonusNote = ({ arts, lead }, cur) => (arts && arts !== cur ? " Artifacts are from the spy report of " + NL.clock(tOf(arts)) + " (#" + arts.id + ")." : "")
+                    + (lead && lead !== cur ? " Leader is from the spy report of " + NL.clock(tOf(lead)) + " (#" + lead.id + ")." : "");
                 function fillCopy(P, cur) {
                     const i = cur.intel || {}, f = i.fleet || {};
                     const ships = (Array.isArray(f.ships) ? f.ships : []).map((s) => {
@@ -27508,25 +27031,44 @@ nxtSnap | 92_gl_task_data | retired
                     const intel = Object.assign({}, i, { fleet: Object.assign({}, f, { ships }), defenses });
                     if (src)
                         Object.assign(intel, { tier: 4, detected: false, combatResearch: src.intel.combatResearch });
-                    return { copy: Object.assign({}, cur, { intel }), src };
+                    const bon = bonusOf(P, cur);
+                    graft(intel, cur, bon);
+                    return { copy: Object.assign({}, cur, { intel }), src, bon };
                 }
                 let note = null;
                 {
-                    NL.watch(".fleet-tab-content .spy-report-detail", (det) => { const o = openReport(det); if (o && isL2(o.cur))
+                    const isEx = (r) => !isL2(r) && !!(r && r.intel && r.intel.tier === 4);
+                    NL.watch(".fleet-tab-content .spy-report-detail", (det) => { const o = openReport(det); if (o && (isL2(o.cur) || isEx(o.cur)))
                         loadStore(); });
                     window.addEventListener("click", (ev) => {
                         const btn = ev.target && ev.target.closest && ev.target.closest(".spy-report-detail .qol-tools button");
                         if (!btn || !store)
                             return;
                         const o = openReport(btn.closest(".spy-report-detail"));
-                        if (!o || !isL2(o.cur))
+                        if (!o || !(isL2(o.cur) || isEx(o.cur)))
                             return;
-                        const { copy, src } = fillCopy(o.P, o.cur);
+                        if (isEx(o.cur)) {
+                            const bon = bonusOf(o.P, o.cur);
+                            if ((!bon.arts || bon.arts === o.cur) && (!bon.lead || bon.lead === o.cur))
+                                return;
+                            const copy = Object.assign({}, o.cur, { intel: graft(Object.assign({}, o.cur.intel), o.cur, bon) });
+                            ev.preventDefault();
+                            ev.stopImmediatePropagation();
+                            note = { id: o.cur.id, text: bonusNote(bon, o.cur).trim() };
+                            try {
+                                store.getState().openCombatSimulatorFromReport(copy);
+                            }
+                            catch (e) {
+                                note = null;
+                            }
+                            return;
+                        }
+                        const { copy, src, bon } = fillCopy(o.P, o.cur);
                         ev.preventDefault();
                         ev.stopImmediatePropagation();
                         note = { id: o.cur.id, text: "Level 2 report: ships and defenses are set to the top of each range. "
                                 + (src ? "Research is from the spy report of " + NL.clock(tOf(src)) + " (#" + src.id + ")."
-                                    : "No spy report has this player's research, so research is left blank.") };
+                                    : "No spy report has this player's research, so research is left blank.") + bonusNote(bon, o.cur) };
                         try {
                             store.getState().openCombatSimulatorFromReport(copy);
                         }
@@ -27555,12 +27097,11 @@ nxtSnap | 92_gl_task_data | retired
                     });
                 }
                 {
-                    const fk2 = (e, p) => Object.keys(e).find((k) => k.startsWith(p));
-                    const setV = (inp, v) => { const pk = fk2(inp, "__reactProps$"), pr = pk && inp[pk]; if (pr && typeof pr.onChange === "function") {
+                    const setV = (inp, v) => { const pr = NL.fiberProps(inp); if (pr && typeof pr.onChange === "function") {
                         pr.onChange({ target: { value: v }, currentTarget: { value: v } });
                         return;
                     } NL.setInput(inp, v, { change: false }); };
-                    const keyOf = (lab) => { const k = fk2(lab, "__reactFiber$"), f = k && lab[k]; return f && f.key != null ? String(f.key) : null; };
+                    const keyOf = (lab) => NL.fiberKey(lab) || null;
                     const asked = {};
                     function availOf() {
                         const h = NL.here && NL.here();
@@ -27600,7 +27141,7 @@ nxtSnap | 92_gl_task_data | retired
                             const k = keyOf(lab), nm = inp.getAttribute("aria-label") || "";
                             const n = (k != null && A.byId[k] != null ? A.byId[k] : A.byName[nm]) || 0;
                             if (!box) {
-                                const b = NL.h("button", { type: "button", "aria-label": "Max " + nm }, "Max");
+                                const b = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info", "aria-label": "Max " + nm }, "Max");
                                 b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); const v = +b.dataset.n || 0; if (v > 0)
                                     setV(lab.querySelector("input"), String(v)); });
                                 box = NL.h("span", { class: "nl2-ssf-av" }, NL.h("span", { class: "nl2-ssf-n" }), b);
@@ -27623,14 +27164,14 @@ nxtSnap | 92_gl_task_data | retired
                 const sideEl = (name) => document.querySelector(".combat-sim-modal .combat-sim-side-" + name);
                 const nameOf = (side) => (side.className.match(/combat-sim-side-(attacker|defender)/) || [])[1] || null;
                 function setVal(inp, v) {
-                    const pk = fk(inp, "__reactProps$"), pr = pk && inp[pk];
+                    const pr = NL.fiberProps(inp);
                     if (pr && typeof pr.onChange === "function") {
                         pr.onChange({ target: { value: v }, currentTarget: { value: v } });
                         return;
                     }
                     NL.setInput(inp, v, { change: false });
                 }
-                const rowKey = (lab) => { const k = fk(lab), f = k && lab[k]; return f && f.key != null ? String(f.key) : null; };
+                const rowKey = (lab) => NL.fiberKey(lab) || null;
                 const rows = (side) => [...side.querySelectorAll(".combat-sim-ship-list label.combat-sim-ship")].map((lab) => ({ lab, k: rowKey(lab), inp: lab.querySelector("input") })).filter((r) => r.inp);
                 async function fill(name) {
                     const s = st[name], id = NL.herePlanetId();
@@ -27725,7 +27266,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     let clr = head.querySelector(":scope > .nl2-ssf-clr");
                     if (!clr) {
-                        clr = NL.h("button", { type: "button", class: "nl2-ssf-clr", "aria-label": "Clear " + name + " ships" }, "Clear");
+                        clr = NL.h("button", { type: "button", class: "nl2-ssf-clr nl2-btn nl2-t-b-info", "aria-label": "Clear " + name + " ships" }, "Clear");
                         clr.addEventListener("click", (e) => { e.preventDefault(); const c = st[name]; c.on = false; c.done = null; const sd = sideEl(name); if (sd)
                             for (const r of rows(sd))
                                 if (r.inp.value !== "")
@@ -28162,7 +27703,7 @@ nxtSnap | 92_gl_task_data | retired
                     return NL.getJson(path, ctx);
                 }
                 const SHIP_AGE = 3000;
-                const shipsBody = NL.fleetShips1 && NL.fleetShipsBody ? NL.fleetShipsBody : (st) => st.ships.filter((s) => s.qty > 0).map((s) => ({ shipDefId: Number(s.key), quantity: s.qty }));
+                const shipsBody = (s) => NL.fleetShipsBody(s);
                 function spec(r, kind, o) {
                     const stealth = kind === "stealth", moon = r.kind === "moon", allow = stealth ? STEALTH_SHIPS : SPY_SHIPS;
                     const ck = (o && o.cfg ? o.cfg + "." : "") + kind;
@@ -28545,22 +28086,12 @@ nxtSnap | 92_gl_task_data | retired
                 NL.css("fl-spy-nav", `
       ${D}{position:relative}
       ${D} > .nl2-esn{position:absolute;top:14px;right:16px;display:flex;align-items:center;gap:10px;font-family:Rajdhani,"Exo 2",sans-serif;z-index:2}
-      ${D} > .nl2-esn .nl2-esn-b{height:26px;padding:1px 12px;border-radius:5px;font:600 14px Rajdhani,"Exo 2",sans-serif;cursor:pointer;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.4);color:#7dd3fc}
-      ${D} > .nl2-esn .nl2-esn-b:hover:not(:disabled){background:rgba(56,189,248,.18)}
-      ${D} > .nl2-esn .nl2-esn-b:disabled{cursor:default;background:rgba(148,163,184,.08);border-color:rgba(148,163,184,.3);color:#64748b}
+      ${D} > .nl2-esn .nl2-esn-b{padding:0 12px}      
       ${D} > .nl2-esn .nl2-esn-n{font-size:14px;font-weight:600;color:var(--text-muted,#c0cce0);min-width:64px;text-align:center}
       .fleet-tab-content[data-nl2-esn-busy] .fleet-section{opacity:.45;pointer-events:none}`);
-                const fk = (e) => Object.keys(e).find((k) => k.startsWith("__reactFiber$"));
                 function propsOf(el) {
-                    const k = el && fk(el);
-                    if (!k)
-                        return null;
-                    for (let f = el[k], i = 0; f && i < 6; f = f.return, i++) {
-                        const p = f.memoizedProps;
-                        if (p && Array.isArray(p.reports))
-                            return p;
-                    }
-                    return null;
+                    const f = NL.fiberUp(el, (x) => x.memoizedProps && Array.isArray(x.memoizedProps.reports), 6);
+                    return f ? f.memoizedProps : null;
                 }
                 const listOf = (tab) => { const h = [...tab.children].find((x) => x.tagName === "H4"), l = h && h.nextElementSibling; return l && l.classList.contains("reports-list") ? l : null; };
                 const txt = (el, sel) => { const x = el && el.querySelector(sel); return x ? x.textContent.replace(/\s+/g, " ").trim() : ""; };
@@ -28665,7 +28196,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const btn = (lab, j) => {
                         const t = o[j];
-                        return NL.h("button", { type: "button", class: "nl2-esn-b", disabled: !t, "data-nl2-tip": t ? (t.label || (j < i ? "Newer report" : "Older report")) : (j < i ? "This is the newest report" : "This is the oldest report"), onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (t)
+                        return NL.h("button", { type: "button", class: "nl2-esn-b nl2-btn nl2-t-b-info", disabled: !t, "data-nl2-tip": t ? (t.label || (j < i ? "Newer report" : "Older report")) : (j < i ? "This is the newest report" : "This is the oldest report"), onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (t)
                                 go(d, t, j); } }, lab);
                     };
                     const nb = NL.h("div", { class: "nl2-esn" }, btn("\u25C2 Previous", i - 1), NL.h("span", { class: "nl2-esn-n" }, (i + 1) + " / " + o.length), btn("Next \u25B8", i + 1));
@@ -28798,17 +28329,9 @@ nxtSnap | 92_gl_task_data | retired
                 const RESEARCH = { adaptive_shields: "Adaptive Shields", advanced_shielding: "Advanced Shielding", assault_tactics: "Assault Tactics", basic_armor: "Basic Armor Plating", battleship_design: "Battleship Design", bomber_wing: "Bomber Wing Doctrine", carrier_operations: "Carrier Operations", composite_armor: "Composite Armor", cruiser_design: "Cruiser Design", dreadnought_design: "Dreadnought Design", fighter_doctrine: "Fighter Doctrine", fleet_auxiliary: "Fleet Auxiliary Systems", fleet_tactics: "Fleet Tactics", fortress_protocols: "Fortress Protocols", heavy_armor: "Heavy Armor", ion_cannons: "Ion Cannons", kinetic_weapons: "Kinetic Weapons", laser_weapons: "Laser Weapons", mine_warfare: "Mine Warfare", missile_systems: "Missile Systems", phase_shields: "Phase Shields", plasma_weapons: "Plasma Weapons", point_defense: "Point Defense Systems", shield_harmonics: "Shield Harmonics", shield_theory: "Shield Theory", torpedo_systems: "Torpedo Systems", weapons_overcharge: "Weapons Overcharge", stealth_technology: "Stealth Technology", titan_design: "Titan Design", ship_mastery: "Ship Mastery" };
                 const titled = (k) => String(k).split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
                 const LEVEL = { 1: "(1) Broad fleet estimate", 2: "(2) Ship types and count ranges", 3: "(3) Exact intelligence" };
-                const fk = (e) => Object.keys(e).find((k) => k.startsWith("__reactFiber$"));
                 function propsOf(el) {
-                    const k = el && fk(el);
-                    if (!k)
-                        return null;
-                    for (let f = el[k], i = 0; f && i < 6; f = f.return, i++) {
-                        const p = f.memoizedProps;
-                        if (p && Array.isArray(p.reports))
-                            return p;
-                    }
-                    return null;
+                    const f = NL.fiberUp(el, (x) => x.memoizedProps && Array.isArray(x.memoizedProps.reports), 6);
+                    return f ? f.memoizedProps : null;
                 }
                 const tOf = (r) => Date.parse(r.createdAt || (r.intel && r.intel.capturedAt) || 0) || 0;
                 function levelOf(r) {
@@ -28897,6 +28420,8 @@ nxtSnap | 92_gl_task_data | retired
                     return out;
                 }
                 const SECS = [["ships", "Ships"], ["resources", "Resources"], ["defenses", "Defenses"]];
+                const ART_FX = { ship_attack_bonus: "Attack", ship_hp_bonus: "Ship hull", shield_bonus: "Shields", defense_hp_bonus: "Defense hull" };
+                const LEAD_FX = { attackBonus: "Attack", shipHpBonus: "Ship hull", shieldRegenBonus: "Shield regen", lightShipDodgeBonus: "Light ship dodge" };
                 function priorOf(P, cur) {
                     const t = tOf(cur), pid = cur.targetPlanetId == null ? null : cur.targetPlanetId, mid = cur.targetMoonId == null ? null : cur.targetMoonId;
                     if (pid == null && mid == null)
@@ -29024,6 +28549,17 @@ nxtSnap | 92_gl_task_data | retired
                     const bonus = game ? [...game.querySelectorAll(".spy-research-bonus-list li")].map((li) => li.textContent.replace(/\s+/g, " ").trim()).filter(Boolean) : [];
                     if (s.research && bonus.length)
                         add("bonus", "Technology bonuses", bonus.map((b, i) => ({ key: "b" + i, span: { from: "item", to: "v", cell: b }, tips: { _span: b } })));
+                    const ci = cur.intel || {}, arts = Array.isArray(ci.combatArtifacts) ? ci.combatArtifacts : null, lead = ci.combatLeadership;
+                    if (arts || lead) {
+                        const pct = (v) => "+" + Number((v * 100).toFixed(2)) + "% ";
+                        const when = (a) => a.permanent ? "permanent" : Date.parse(a.activeFrom) > Date.now() ? "from " + NL.clock(Date.parse(a.activeFrom)) : a.activeUntil ? "until " + NL.clock(Date.parse(a.activeUntil)) : "";
+                        const rows = (arts || []).map((a, n) => ({ key: "a" + n, vals: { item: (a.name || titled(a.key || "artifact")) + (a.level != null ? " Lv " + a.level : ""), v: (Number.isFinite(a.effectValue) ? pct(a.effectValue) + (ART_FX[a.effectType] || titled(a.effectType || "")).toLowerCase() : "\u2014") + (when(a) ? " \u00B7 " + when(a) : "") } }));
+                        rows.push({ key: "ae", vals: { item: "Artifacts on other worlds", v: NL.fmt(Number.isSafeInteger(ci.combatArtifactsElsewhere) ? ci.combatArtifactsElsewhere : 0) } });
+                        const lb = (lead && lead.leaderBonuses) || {}, fx = Object.keys(lb).filter((k) => Number.isFinite(lb[k]) && lb[k] > 0).map((k) => pct(lb[k]) + (LEAD_FX[k] || titled(k)).toLowerCase())
+                            .concat(((lead && lead.effects) || []).filter((e) => e && Number.isFinite(e.value) && e.value > 0).map((e) => pct(e.value) + titled(e.type || "").toLowerCase()));
+                        rows.push({ key: "ld", vals: { item: "Leader", v: fx.length ? fx.join(", ") : "None seen" } });
+                        add("combat", "Combat bonuses", rows);
+                    }
                     if (secs.length) {
                         const host = NL.h("div", { class: "nl2-spt-main" });
                         out.append(host);
@@ -29267,17 +28803,9 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-sptp .nl2-spy-q b{color:var(--nl2-link,#7dd3fc);font-weight:700}
       .nl2-sptp .nl2-spy-q > div{line-height:24px} .nl2-sptp .nl2-spy-q b.nl2-spy-est{font-style:italic;color:var(--nl2-amber,#fbbf24)}
       ${D} .command-intel-ships h5[data-nl2-bulks]::after,${D} .command-intel-resources h5[data-nl2-bulks]::after{content:attr(data-nl2-bulks);margin-left:10px;font:500 13px Rajdhani,"Exo 2",sans-serif;color:#94a3b8}`);
-                const fk = (e) => Object.keys(e).find((k) => k.startsWith("__reactFiber$"));
                 function propsOf(el) {
-                    const k = el && fk(el);
-                    if (!k)
-                        return null;
-                    for (let f = el[k], i = 0; f && i < 6; f = f.return, i++) {
-                        const p = f.memoizedProps;
-                        if (p && Array.isArray(p.reports))
-                            return p;
-                    }
-                    return null;
+                    const f = NL.fiberUp(el, (x) => x.memoizedProps && Array.isArray(x.memoizedProps.reports), 6);
+                    return f ? f.memoizedProps : null;
                 }
                 const top = (v) => (v == null ? 0 : typeof v === "number" ? v : Number(v.max != null ? v.max : v.min) || 0);
                 let bulkBusy = false;
@@ -30059,17 +29587,16 @@ nxtSnap | 92_gl_task_data | retired
                 function fl222Show() {
                     if (!fl222Want || Date.now() - fl222Want > 10000)
                         return;
-                    const sec = [...document.querySelectorAll(".fleet-page .nl2-ftr:not(.nl2-ftr-x) .nl2-ftr-sec")].find((h) => /^[▸▾]?Routes\(/.test(h.textContent.replace(/\s+/g, "")));
+                    const sec = T468.routes && T468.routes.table.isConnected ? T468.routes.table.querySelector("tbody[data-sec=\"routes\"] > tr.nl2-t-sec") : null;
                     if (!sec) {
                         setTimeout(fl222Show, 300);
                         return;
                     }
                     fl222Want = 0;
-                    if (st.get("collapsed", {}).routes) {
-                        const c = { ...st.get("collapsed", {}) };
-                        c.routes = false;
-                        st.set("collapsed", c);
-                        changed();
+                    const chev = sec.querySelector(".nl2-t-chev");
+                    if (chev && chev.textContent === "\u25B8") {
+                        for (const t of ["pointerdown", "pointerup"])
+                            sec.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0 }));
                         setTimeout(() => { fl222Want = Date.now(); fl222Show(); }, 300);
                         return;
                     }
@@ -30376,7 +29903,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (t.kind !== "supply")
                         for (const h of await hubTargets(planetById(src) || { id: src }))
                             targets.push(h);
-                    const shipsBody = NL.fleetShips1 && NL.fleetShipsBody ? NL.fleetShipsBody : (s) => (s.ships || []).filter((x) => trN(x.qty) > 0).map((x) => ({ shipDefId: Number(x.key), quantity: trN(x.qty) }));
+                    const shipsBody = (s) => NL.fleetShipsBody(s);
                     const route = (s) => {
                         const mt = t.kind === "supply" && s.mission === "transfer" ? "transfer" : t.kind === "supply" ? "deliver" : "transfer";
                         const tg = s.target || {}, base = { useHighway: !!s.highway, missionType: mt, ships: shipsBody(s), ...(trN(s.speed) > 0 && trN(s.speed) < 100 ? { speedFactor: trN(s.speed) / 100 } : {}) };
@@ -30561,29 +30088,23 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-ftr th + th,.nl2-ftr td + td{border-left:1px solid rgba(120,200,255,.1)}
       ${NL.flZebra === true ? ".nl2-ftr tbody tr:nth-child(even) td{background:rgba(255,255,255,.035)}" : ""}  
       .nl2-ftr .nl2-ftr-r{text-align:right}
-      .nl2-ftr .nl2-ftr-box .nl2-ftr-r{text-align:left}.nl2-ftr .nl2-ftr-cov{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
+      .nl2-ftr .nl2-ftr-box .nl2-ftr-r{text-align:left}
       .nl2-ftr a.nl2-ftr-l{color:rgb(127,212,255);text-decoration:none;cursor:pointer}.nl2-ftr a.nl2-ftr-l:hover{text-decoration:underline}
       .nl2-ftr img.nl2-ftr-ic{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
-      .nl2-ftr .nl2-ftr-rs{margin-right:10px}
       .nl2-ftr .nl2-ftr-t{color:var(--nl2-amber);font-weight:700}
-      .nl2-ftr .nl2-ftr-est{font-style:italic;color:rgb(201,214,230)}
       .nl2-ftr .nl2-ftr-d{color:rgb(86,101,122)}
-      .nl2-ftr .nl2-ftr-short{color:var(--nl2-bad)}
       .nl2-ftr .nl2-ftr-resume{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
       .nl2-ftr-toast{position:fixed;right:20px;bottom:20px;z-index:2147483000;background:rgb(10,19,34);color:rgb(241,246,255);border:1px solid rgb(245,158,11);border-radius:6px;padding:8px 12px;font-size:14px}
       .nl2-ftr tbody tr td.nl2-ftr-empty{background:rgba(245,158,11,.22);box-shadow:inset 3px 0 0 rgb(245,158,11)}
       .nl2-ftr .nl2-ftr-st{display:inline-block;border:1px solid;border-radius:3px;font-size:11.5px;font-weight:700;padding:0 5px;text-transform:uppercase}
-      .nl2-ftr .nl2-ftr-trav{border-color:rgb(96,165,250);color:rgb(147,197,253)}.nl2-ftr .nl2-ftr-in{border-color:rgb(34,197,94);color:rgb(134,239,172)}.nl2-ftr .nl2-ftr-oth{border-color:rgb(100,116,139);color:rgb(203,213,225)}
       .nl2-ftr tr.nl2-ftr-enr td{color:rgb(107,122,144)}.nl2-ftr tr.nl2-ftr-enr a.nl2-ftr-l{color:rgb(79,125,153)}.nl2-ftr tr.nl2-ftr-enr img{opacity:.45}
-      .nl2-ftr tr.nl2-ftr-tot td{color:var(--nl2-amber);font-weight:700}
-      .nl2-ftr button{font:600 13px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:2px 9px;margin-right:4px;cursor:pointer}
+      .nl2-ftr button:not(.nl2-t-btn){font:600 13px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:2px 9px;margin-right:4px;cursor:pointer}   
       .nl2-ftr td.nl2-ftr-acts{text-align:right;overflow:visible}.nl2-ftr td.nl2-ftr-acts button{margin:0 0 0 4px}.nl2-ftr td.nl2-ftr-acts button.nl2-c-blue{min-width:96px}.nl2-ftr td.nl2-ftr-acts .nl2-ftr-gap{display:inline-block;width:100px}.nl2-ftr .nl2-ftr-hide{text-align:center}.nl2-ftr td.nl2-ftr-hide input{cursor:pointer;margin:0}   
       .nl2-ftr td.nl2-ftr-acts.nl2-ftr-tr button,.nl2-ftr td.nl2-ftr-acts.nl2-ftr-tr .nl2-ftr-gap{width:112px;min-width:0;box-sizing:border-box;padding:2px 4px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}   
       .nl2-ftr .nl2-ftr-hb{background:none;color:rgb(159,179,209);border:1px solid rgba(120,200,255,.25)}
       .nl2-ftr-empty{color:rgb(127,147,168);padding:8px 6px}
       .fleet-page .nl2-ftr-tab .nl2-ftr-badge{background:rgb(245,158,11)!important;color:rgb(17,17,17)!important}
       .fleet-page[data-nl2-ftr] .nl2-flc-tv{display:none!important}
-      .nl2-ftr .nl2-ftr-amb{border-color:rgb(245,158,11);color:var(--nl2-tip)}
       .nl2-ftr-ov{position:fixed;inset:0;background:rgba(2,6,14,.6);z-index:10001;display:flex;align-items:center;justify-content:center;padding:16px}
       .nl2-ftr-dlg{width:min(600px,calc(100vw - 24px));box-sizing:border-box;background:rgba(8,16,32,.98);border:1px solid rgba(120,200,255,.3);border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.7);padding:14px 16px;color:rgb(241,246,255);font:500 15px Rajdhani,"Exo 2",sans-serif}
       .nl2-ftr-dlg h3{display:flex;align-items:center;margin:0 0 10px;font-size:17px;font-weight:700}
@@ -30597,14 +30118,11 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-ftr-dnote{color:rgb(159,179,209);font-size:13px;margin-top:8px}.nl2-ftr-dmsg{margin-top:6px;color:rgb(232,196,106);min-height:0}.nl2-ftr-dmsg.nl2-ftr-bad{color:var(--nl2-bad)}.nl2-ftr-dmsg.nl2-ftr-ok{color:rgb(134,239,172)}
       .nl2-ftr-dfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.nl2-ftr-dfoot button{font:600 14px Rajdhani,"Exo 2",sans-serif;border-radius:4px;padding:4px 12px;cursor:pointer}
       .nl2-ftr-dfoot .nl2-ftr-hb{background:none;color:rgb(159,179,209);border:1px solid rgba(120,200,255,.25)}
-      .nl2-ftr tr.nl2-ftr-rte td{background:rgba(126,212,255,.08)!important}.nl2-ftr tr.nl2-ftr-rte select,.nl2-ftr tr.nl2-ftr-rte input[type=number]{background:rgba(5,10,20,.96);border:1px solid rgba(120,200,255,.3);border-radius:4px;color:rgb(241,246,255);font:500 13px Rajdhani,"Exo 2",sans-serif;padding:1px 4px;width:100%;box-sizing:border-box}
-      .nl2-ftr tr.nl2-ftr-rte input.nl2-ftr-rtbad{border-color:var(--nl2-bad)}.nl2-ftr tr.nl2-ftr-rte td.nl2-ftr-rtm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0;color:rgb(159,179,209)}.nl2-ftr tr.nl2-ftr-rte td.nl2-ftr-rtm.nl2-ftr-bad{color:var(--nl2-bad)}
       .nl2-ftr .nl2-ftr-rtes{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}.nl2-ftr .nl2-ftr-rtf{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--nl2-head,rgb(143,179,217))}
       .nl2-ftr .nl2-ftr-rtes .nl2-ftr-rtm{flex:1 1 220px;color:var(--nl2-dim,rgb(138,163,192));font-size:13.5px}.nl2-ftr .nl2-ftr-rtb{display:flex;gap:6px}.nl2-ftr .nl2-ftr-t468+.nl2-ftr-t468{margin-top:14px}  
       .nl2-ftr .nl2-ftr-rtmsg{padding:4px 6px 6px;color:rgb(134,239,172)}.nl2-ftr .nl2-ftr-rtmsg.nl2-ftr-bad{color:var(--nl2-bad)}.nl2-ftr .nl2-ftr-rtmsg button{margin-left:8px}   
       .logi-section[data-nl2-ftr-route]{outline:2px solid rgb(245,158,11);outline-offset:4px;border-radius:6px}`);
                 const icon = (k) => NL.h("img", { class: "nl2-ftr-ic", src: "/images/resources/" + k + ".webp", alt: "", "data-nl2-tip": trName(k) });
-                const resCell = (res) => NL.h("td", null, ...Object.entries(res).filter(([, v]) => v > 0).map(([k, v]) => NL.h("span", { class: "nl2-ftr-rs" }, icon(k), trFmt(v))));
                 const place = (p) => {
                     if (!p)
                         return NL.h("span", { class: "nl2-ftr-d" }, "\u2014");
@@ -30618,13 +30136,6 @@ nxtSnap | 92_gl_task_data | retired
                             g.click();
                     } } : () => NL.openPlanet && NL.openPlanet(p.name, "/shipyard");
                     return NL.h("a", { class: "nl2-ftr-l", onclick: (e) => { e.preventDefault(); go(); } }, p.name);
-                };
-                const cd = (at) => NL.h("span", { class: "nl2-ftr-t", "data-nl2-ftr-cd": String(at), "data-nl2-tip": trClock(at) }, trDur((at - Date.now()) / 1000));
-                const hideBox = (k) => {
-                    const cb = NL.h("input", { type: "checkbox", "data-nl2-tip": "Hide this row (untick to show it again)" });
-                    cb.checked = isHid(k);
-                    cb.addEventListener("change", () => setHide(k, cb.checked));
-                    return NL.h("td", { class: "nl2-ftr-hide" }, cb);
                 };
                 const LABEL = { h2: "Supply", supply: "Supply", move: "Transfer", outpost: "Collect", moon: "Collect", bring: "Bring resources", relocate: "Open outpost" };
                 const COLS = [["Task", "110px", (t) => t.task], ["From", "150px", (t) => t.from && t.from.name], ["To", "150px", (t) => t.to && t.to.name], ["To move", "", (t) => -Object.values(t.res).reduce((a, b) => a + b, 0)], ["Ships", "170px", (t) => t.ships && t.ships.text], ["Trip time", "100px", (t) => (t.mission ? homeAt(t.mission) : Infinity)], ["Why", "280px", (t) => t.due], ["Status", "100px", (t) => (t.mission ? 0 : 1)], ["", TR_ACTS_W, null], ["Hide", TR_HIDE_W, null]];
@@ -30652,23 +30163,6 @@ nxtSnap | 92_gl_task_data | retired
                     if (t.kind === "h2")
                         return ["Hydrogen low:", ...(t.whyLines || [t.why])].join("\n");
                     return (t.whyLines || String(t.why || "").split(/ · |, /)).join("\n");
-                }
-                function activeTable(list) {
-                    const sort = st.get("sort", { c: 6, d: 1 });
-                    const col = COLS[sort.c] || COLS[6];
-                    const rows = list.slice().sort((a, b) => (!!a.mission - !!b.mission) || ((col[2](a) > col[2](b) ? 1 : col[2](a) < col[2](b) ? -1 : 0) * sort.d) || a.due - b.due);
-                    const head = NL.h("tr", null, ...COLS.map(([l, , f], i) => NL.h("th", { class: (i === 5 ? "nl2-ftr-r" : "") + (f ? "" : " nl2-ftr-nos") + (l === "Hide" ? " nl2-ftr-hide" : ""), onclick: f ? () => { st.set("sort", { c: i, d: sort.c === i ? -sort.d : 1 }); changed(); } : null }, l + (sort.c === i ? (sort.d > 0 ? " \u25B4" : " \u25BE") : ""))));
-                    const body = rows.map((t) => {
-                        const bare = t.kind === "move", dash = () => NL.h("span", { class: "nl2-ftr-d" }, "\u2014");
-                        const plan = bare ? null : routePlan(t);
-                        const actBtn = NL.h("button", { type: "button", class: "nl2-c-blue", disabled: !!t.mission, "data-nl2-tip": t.noShips ? "No cargo ships on " + t.from.name + ": call them from its planet" : null, onclick: (e) => act(t, e.currentTarget) }, t.noShips ? "Call Ships" : LABEL[t.kind]);
-                        const mHub = t.kind === "moon" && noRoute([t]).length ? routeHubs(t)[0] || null : undefined;
-                        const routeBtn = mHub !== undefined ? NL.h("button", { type: "button", class: "nl2-c-blue", disabled: !mHub, "data-nl2-tip": mHub ? "Collect Moon route from " + t.from.name + " to " + mHub.name + " (" + mHub.used + "/" + mHub.max + " routes)" : "No hub planet with a free route slot", onclick: () => routeDialog(t) }, "Make route")
-                            : plan ? NL.h("button", { type: "button", class: "nl2-c-blue", "data-nl2-tip": plan.mode + ": " + trName(plan.k) + " from " + plan.from.name + " to " + plan.to.name + ", when \u2265 " + trFmt(plan.trig) + ", send " + trFmt(plan.amt), onclick: (e) => makeRoute(t, e.currentTarget) }, "Make route") : null;
-                        const sh = bare ? NL.h("td", null, dash()) : t.noShips ? NL.h("td", { class: "nl2-ftr-d" }, "no ships on moon") : t.ships ? NL.h("td", { class: "nl2-ftr-est" + (t.ships.short ? " nl2-ftr-short" : ""), "data-nl2-tip": t.ships.short ? "Only " + t.ships.have + " there" : null }, t.ships.text) : NL.h("td", { class: "nl2-ftr-d" }, "\u2014");
-                        return NL.h("tr", { class: t.mission ? "nl2-ftr-enr" : null, "data-nl2-ftr-key": t.key }, NL.h("td", null, t.task), NL.h("td", t.from && t.from.empty ? { class: "nl2-ftr-empty", "data-nl2-tip": t.from.name + " holds none of this" } : null, place(t.from)), NL.h("td", null, t.to && !bare ? place(t.to) : dash()), bare ? NL.h("td", null, dash()) : resCell(t.res), sh, NL.h("td", { class: "nl2-ftr-r" }, t.mission && homeAt(t.mission) ? cd(homeAt(t.mission)) : NL.h("span", { class: "nl2-ftr-d" }, "\u2014")), NL.h("td", { "data-nl2-tip": whyTip(t), onpointerover: (e) => e.currentTarget.setAttribute("data-nl2-tip", whyTip(t)) }, (WHY_CAT[t.kind] || t.why) + (t.fl209p ? " \u00B7 Route paused" : "")), NL.h("td", null, t.mission ? NL.h("span", { class: "nl2-ftr-st nl2-ftr-trav" }, "en route") : ""), NL.h("td", { class: "nl2-ftr-acts" + " nl2-ftr-tr" }, routeBtn || NL.h("span", { class: "nl2-ftr-gap" }), actBtn), hideBox(t.key));
-                    });
-                    return NL.h("table", null, NL.h("colgroup", null, ...COLS.map(([, w]) => NL.h("col", { style: w ? "width:" + w : null }))), NL.h("thead", null, head), NL.h("tbody", null, ...body));
                 }
                 const MODE = { supply: "Planet \u2192 Planet", collect_outpost: "Collect Outpost", collect_moon: "Collect Moon", collect_station: "Collect Station", supply_outpost: "Supply Outpost", supply_moon: "Supply Moon" };
                 async function resumeRoutes(ids) {
@@ -30740,22 +30234,6 @@ nxtSnap | 92_gl_task_data | retired
                     const to = r.destinationPlanetId != null ? { t: "planet", id: +r.destinationPlanetId, name: pName(r.destinationPlanetId) } : r.destinationMoonId != null ? { t: "moon", id: +r.destinationMoonId, name: moonName(r.destinationMoonId) }
                         : r.destinationOutpostId != null ? { t: "outpost", id: +r.destinationOutpostId, name: ouName(r.destinationOutpostId) } : null;
                     return { from, to };
-                }
-                function routeTable(list, wantHid) {
-                    const rows = tRoutes().filter((r) => isHid("rt" + r.id) === !!wantHid).map((r) => {
-                        const { from, to } = rtEnds(r);
-                        const hubPid = /^collect_/.test(r.routeMode) ? r.destinationPlanetId : r.sourcePlanetId, hub = hubs().find((h) => +h.planetId === +hubPid);
-                        const cov = list.filter((t) => covers(r, t)), k = rk(r);
-                        const paused = rtPaused(r), ran = trTs(r.lastExecuted);
-                        if (rtEdit && rtEdit.id === r.id)
-                            return rtEditRow(r, paused, ran);
-                        return NL.h("tr", null, NL.h("td", null, MODE[r.routeMode] || String(r.routeMode || "\u2014")), NL.h("td", null, place(from)), NL.h("td", null, place(to)), NL.h("td", null, k ? icon(k) : "", k ? trName(k) : String(r.resourceType || "\u2014")), NL.h("td", { class: "nl2-ftr-r" }, trFmt(r.threshold)), NL.h("td", { class: "nl2-ftr-r" }, trFmt(r.amount)), NL.h("td", null, hub ? trClean(hub.planetName) + " (" + trN(hub.routeCount) + "/" + trN(hub.hubLevel) + ")" : "\u2014"), (() => {
-                            const txt = cov.map((t) => t.task + " " + t.from.name + " (" + t.why + ")").join("; ");
-                            return NL.h("td", cov.length ? { class: "nl2-ftr-cov", "data-nl2-tip": cov.map((t) => t.task + " " + t.from.name + " (" + t.why + ")").join("\n") } : null, cov.length ? txt : NL.h("span", { class: "nl2-ftr-d" }, "\u2014"));
-                        })(), NL.h("td", null, paused ? NL.h("span", { class: "nl2-ftr-st nl2-ftr-oth" }, "paused") : NL.h("span", { class: "nl2-ftr-st nl2-ftr-in" }, "active")), NL.h("td", null, ran != null ? NL.h("span", { "data-nl2-tip": trClock(ran) }, trAgo(ran)) : NL.h("span", { class: "nl2-ftr-d" }, "never run")), NL.h("td", { class: "nl2-ftr-acts" + " nl2-ftr-tr" }, rtTogBtn(r, paused), NL.h("button", { type: "button", class: "nl2-ftr-hb nl2-c-ok nl2-ftr-rted", disabled: !!(rtEdit && rtEdit.busy), "data-nl2-tip": "Change this route (To, Resource, Trigger, Send)", onclick: () => rtStart(r) }, "Edit"), rtDelBtn(r)), hideBox("rt" + r.id));
-                    });
-                    const ws = ["130px", "150px", "150px", "160px", "110px", "110px", "150px", "", "100px", "110px", TR_ACTS_W, TR_HIDE_W], ls = ["Route", "From", "To", "Resource", "Trigger \u2265", "Send", "Hub", "Covers", "Status", "Last run", "", "Hide"];
-                    return NL.h("table", null, NL.h("colgroup", null, ...ws.map((w) => NL.h("col", { style: w ? "width:" + w : null }))), NL.h("thead", null, NL.h("tr", null, ...ls.map((l, i) => NL.h("th", { class: "nl2-ftr-nos" + (i === 4 || i === 5 ? " nl2-ftr-r" : "") + (l === "Hide" ? " nl2-ftr-hide" : "") }, l)))), NL.h("tbody", null, ...rows));
                 }
                 let rtEdit = null, rtMsg = null;
                 const rtHubOf = (mode, srcPid, dstPid) => (/^collect_/.test(mode) ? dstPid : srcPid);
@@ -30857,10 +30335,6 @@ nxtSnap | 92_gl_task_data | retired
                     rtMsg = d.ok ? null : { text: "Not " + (paused ? "resumed" : "paused") + ": " + d.err + ". The route is unchanged.", bad: true, at: Date.now() };
                     changed();
                 }
-                function rtTogBtn(r, paused) {
-                    const busy = rtTog && rtTog.id === r.id;
-                    return NL.h("button", { type: "button", class: "nl2-ftr-hb " + (paused ? "nl2-c-amber" : "nl2-c-blue") + " nl2-ftr-rtpause", disabled: !!(rtTog || (rtEdit && rtEdit.busy) || (rtDel && rtDel.busy)), onclick: () => rtToggle(r, paused) }, busy ? (paused ? "Resuming\u2026" : "Pausing\u2026") : paused ? "Resume" : "Pause");
-                }
                 async function rtPause(id) { if (id == null)
                     return false; await trSleep(1000); return (await rtCall("/api/logistics/routes/" + id, "PATCH", { isActive: false })).ok; }
                 function rtStart(r) {
@@ -30952,52 +30426,8 @@ nxtSnap | 92_gl_task_data | retired
                     trToast("Route lost: make it again on Logistics: " + rtDesc(r));
                     return done("Not saved: " + c2.err + ", and the original could not be put back (" + back.err + "). Make it again on Logistics: " + rtDesc(r) + ".", true, false);
                 }
-                function rtEditRow(r, paused, ran) {
-                    const ed = rtEdit, { from } = rtEnds(r);
-                    const num = (f) => {
-                        const i = NL.h("input", { type: "number", min: "1", step: "1000", value: String(ed[f]), disabled: ed.busy, class: ed[f] > 0 ? null : "nl2-ftr-rtbad" });
-                        i.addEventListener("input", () => { ed[f] = Math.floor(trN(i.value)); i.classList.toggle("nl2-ftr-rtbad", !(ed[f] > 0)); upd(); });
-                        i.addEventListener("keydown", (e) => { if (e.key === "Enter") {
-                            e.preventDefault();
-                            rtSave(r);
-                        }
-                        else if (e.key === "Escape") {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            rtEdit = null;
-                            changed();
-                        } });
-                        return i;
-                    };
-                    const toSel = NL.h("select", { disabled: ed.busy || ed.tos.length < 2, onchange: () => { ed.to = ed.tos[+toSel.value] || null; upd(); } }, ...ed.tos.map((o, i) => NL.h("option", { value: String(i), selected: !!ed.to && o.key === ed.to.key }, o.label)));
-                    const kSel = NL.h("select", { disabled: ed.busy, onchange: () => { ed.k = kSel.value; upd(); } }, ...TR_RES.map(([k, , nm]) => NL.h("option", { value: k, selected: k === ed.k }, nm)));
-                    const hubTd = NL.h("td"), msgTd = NL.h("td", { class: "nl2-ftr-rtm" });
-                    const save = NL.h("button", { type: "button", class: "nl2-c-blue nl2-ftr-rtsave", onclick: () => rtSave(r) }, ed.busy ? "Saving\u2026" : "Save");
-                    const cancel = NL.h("button", { type: "button", class: "nl2-ftr-hb nl2-ftr-rtcan", disabled: ed.busy, onclick: () => { rtEdit = null; changed(); } }, "Cancel");
-                    function upd() {
-                        const body = rtBody(r, ed), pid = rtHubOf(r.routeMode, body.sourcePlanetId, body.destinationPlanetId), h = hubs().find((x) => +x.planetId === +pid);
-                        hubTd.textContent = h ? trClean(h.planetName) + " (" + trN(h.routeCount) + "/" + trN(h.hubLevel) + ")" : "\u2014";
-                        const why = ed.busy ? "" : rtCheck(r, ed), full = pid != null && rtFree(pid) <= 0;
-                        const text = ed.msg && !ed.busy && ed.bad ? ed.msg : ed.busy ? ed.msg : why && why !== "No changes yet." ? why
-                            : "Save makes a new route and deletes this one (the game can't edit a route)" + (full ? "; " + (h ? trClean(h.planetName) : "the hub") + " has no free slot, so if needed this one goes first and is put back if the new one fails" : "") + ". Last run starts over.";
-                        msgTd.textContent = text;
-                        msgTd.setAttribute("data-nl2-tip", text);
-                        msgTd.className = "nl2-ftr-rtm" + ((ed.bad && !ed.busy && text === ed.msg) || (why && why !== "No changes yet.") ? " nl2-ftr-bad" : "");
-                        save.disabled = ed.busy || !!why;
-                        if (why)
-                            save.setAttribute("data-nl2-tip", why);
-                        else
-                            save.removeAttribute("data-nl2-tip");
-                    }
-                    upd();
-                    return NL.h("tr", { class: "nl2-ftr-rte", "data-nl2-rte": String(r.id) }, NL.h("td", null, MODE[r.routeMode] || String(r.routeMode || "\u2014")), NL.h("td", null, place(from)), NL.h("td", null, toSel), NL.h("td", null, kSel), NL.h("td", null, num("trig")), NL.h("td", null, num("send")), hubTd, msgTd, NL.h("td", null, paused ? NL.h("span", { class: "nl2-ftr-st nl2-ftr-oth" }, "paused") : NL.h("span", { class: "nl2-ftr-st nl2-ftr-in" }, "active")), NL.h("td", null, ran != null ? trAgo(ran) : NL.h("span", { class: "nl2-ftr-d" }, "never run")), NL.h("td", { class: "nl2-ftr-acts" + " nl2-ftr-tr" }, cancel, save), hideBox("rt" + r.id));
-                }
                 let rtDel = null;
                 const RT_DEL_ARM = 5000;
-                function rtDelBtn(r) {
-                    const armed = rtDel && rtDel.id === r.id && (rtDel.busy || Date.now() - rtDel.at < RT_DEL_ARM), busy = armed && rtDel.busy;
-                    return NL.h("button", { type: "button", class: armed ? "nl2-c-red nl2-ftr-rtdel" : "nl2-ftr-hb nl2-c-red nl2-ftr-rtdel", disabled: !!((rtEdit && rtEdit.busy) || (rtDel && rtDel.busy)), "data-nl2-tip": armed ? "Click again to delete " + rtDesc(r) + " in the game. It can't be undone." : "Delete this route (asks to confirm)", onclick: () => rtDelete(r) }, busy ? "Deleting\u2026" : armed ? "Confirm delete" : "Delete");
-                }
                 async function rtDelete(r) {
                     if (rtDel && rtDel.busy)
                         return;
@@ -31142,7 +30572,6 @@ nxtSnap | 92_gl_task_data | retired
                     dlg = { close };
                     refresh();
                 }
-                const use468 = () => !!(NL.table && NL.table.mount);
                 const T468 = {};
                 const resIc = (k, v) => NL.table.iconNum("/images/resources/" + k + ".webp", v, { tip: trName(k) });
                 const sgn = (x) => (x == null ? "" : typeof x === "string" ? "s:" + x : x.outerHTML);
@@ -31333,35 +30762,6 @@ nxtSnap | 92_gl_task_data | retired
                     T468.routes.update([{ id: "routes", label: "Routes", count: shown.length, sub: empty + rsub, rows: shown }, ...(hr.length ? [{ id: "hiddenRoutes", label: "Hidden routes", count: hr.length, hidden: true, rows: hr }] : [])]);
                     return [T468.tHost, T468.rHost];
                 }
-                function section(key, title, n, sub, content) {
-                    const shut = !!st.get("collapsed", {})[key];
-                    const h = NL.h("div", { class: "nl2-ftr-sec", onclick: () => { const c = { ...st.get("collapsed", {}) }; c[key] = !shut; st.set("collapsed", c); changed(); } }, NL.h("span", { class: "nl2-ftr-ar" }, shut ? "\u25B8" : "\u25BE"), title, NL.h("span", { class: "nl2-ftr-n" }, "(" + n + ")"), sub ? NL.h("span", { class: "nl2-ftr-sub" }, "\u00B7 " + sub) : "");
-                    return [h, shut ? "" : NL.h("div", { class: "nl2-ftr-box" }, content)];
-                }
-                function panel(list) {
-                    if (use468())
-                        return panel468(list);
-                    const vis = list.filter((t) => !t.done && !hidden(t)), hid = list.filter((t) => !t.done && hidden(t)), enr = vis.filter((t) => t.mission).length;
-                    const snap = NL.store("bu-storage.").get("snap", null);
-                    const sub = [enr ? enr + " en route, not counted" : "", "storage data " + trAge(snap && snap.at)].filter(Boolean).join(" \u00B7 ");
-                    const out = [...section("active", "Active", vis.length, sub, vis.length ? activeTable(vis) : NL.h("div", { class: "nl2-ftr-empty" }, "Nothing to move right now."))];
-                    if (hid.length) {
-                        const shut = st.get("collapsed", {}).hidden !== false;
-                        out.push(NL.h("div", { class: "nl2-ftr-sec", onclick: () => { const c = { ...st.get("collapsed", {}) }; c.hidden = !shut; st.set("collapsed", c); changed(); } }, NL.h("span", { class: "nl2-ftr-ar" }, shut ? "\u25B8" : "\u25BE"), "Hidden", NL.h("span", { class: "nl2-ftr-n" }, "(" + hid.length + ")")));
-                        if (!shut)
-                            out.push(NL.h("div", { class: "nl2-ftr-box" }, activeTable(hid)));
-                    }
-                    const rsAll = tRoutes(), rsAt = (saved("routes") || {}).at;
-                    const rs = rsAll.filter((r) => !isHid("rt" + r.id)), rh = rsAll.length - rs.length;
-                    out.push(...section("routes", "Routes", rs.length, "paused routes count 1 in the badge" + (rsAt ? " \u00B7 routes " + trAge(rsAt) : ""), rs.length ? (rtMsg ? NL.h("div", null, rtMsgEl(), routeTable(list)) : routeTable(list)) : NL.h("div", { class: "nl2-ftr-empty" }, rsAt ? (rh ? "All routes are hidden." : "No Logistics routes yet.") : "Routes load when this tab opens.")));
-                    if (rh) {
-                        const shut = st.get("collapsed", {}).hiddenRoutes !== false;
-                        out.push(NL.h("div", { class: "nl2-ftr-sec", onclick: () => { const c = { ...st.get("collapsed", {}) }; c.hiddenRoutes = !shut; st.set("collapsed", c); changed(); } }, NL.h("span", { class: "nl2-ftr-ar" }, shut ? "\u25B8" : "\u25BE"), "Hidden routes", NL.h("span", { class: "nl2-ftr-n" }, "(" + rh + ")")));
-                        if (!shut)
-                            out.push(NL.h("div", { class: "nl2-ftr-box" }, routeTable(list, true)));
-                    }
-                    return out;
-                }
                 let on = false, sig = "", cdTimer = null, cache = null, cacheAt = 0, gameTab = "", gen = 0;
                 const seenPg = new WeakSet();
                 let leftFleet = false;
@@ -31450,7 +30850,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (rtEdit && sig !== "" && box.querySelector(".nl2-ftr-rte"))
                         return;
                     sig = s;
-                    const kids = panel(list).filter(Boolean);
+                    const kids = panel468(list).filter(Boolean);
                     if (kids.length !== box.children.length || kids.some((k, i) => box.children[i] !== k))
                         box.replaceChildren(...kids);
                     if (fl222Want)
@@ -31474,7 +30874,7 @@ nxtSnap | 92_gl_task_data | retired
                 setTimeout(() => badge(tasks()), 4000);
                 setInterval(() => { if (!document.querySelector(".fleet-page"))
                     badge(tasks()); }, 60000);
-                NL._tr = { saved, routes, hubs, isStnRt, rtEnds, rtPaused, isHid, routeTable, section, routeCols, routeRows, routeActions, editDetail, hideCb, rtMsgEl, place, planetById, rk, changed, trToast, ROUTE_FRESH, store: { get: (k, d) => st.get(k, d), set: (k, v) => st.set(k, v) }, getJson: (path) => NL.getJson(path, ctx), log: (...a) => ctx.log(...a), get rtMsg() { return rtMsg; }, get rtEdit() { return rtEdit; }, get gen() { return gen; }, get dlg() { return dlg; }, set dlg(v) { dlg = v; }, fmt: { trN, trName, trClean, trSleep, trTs, trAgo, trClock, trAge } };
+                NL._tr = { saved, routes, hubs, isStnRt, rtEnds, rtPaused, isHid, routeCols, routeRows, routeActions, editDetail, hideCb, rtMsgEl, place, planetById, rk, changed, trToast, ROUTE_FRESH, store: { get: (k, d) => st.get(k, d), set: (k, v) => st.set(k, v) }, getJson: (path) => NL.getJson(path, ctx), log: (...a) => ctx.log(...a), get rtMsg() { return rtMsg; }, get rtEdit() { return rtEdit; }, get gen() { return gen; }, get dlg() { return dlg; }, set dlg(v) { dlg = v; }, fmt: { trN, trName, trClean, trSleep, trTs, trAgo, trClock, trAge } };
                 if (NL.stnTab)
                     NL.stnTab.start();
                 if (NL.taskData && NL.enabled && NL.enabled("fl-transfer-h2")) {
@@ -32863,9 +32263,6 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-atk-ship b{font-weight:600}.nl2-atk-ship small{display:block;color:#94a3b8;font-size:12px}
       .nl2-atk-have{color:#94a3b8;font-variant-numeric:tabular-nums}
       .nl2-atk-q{display:flex;align-items:center;gap:3px}.nl2-atk-q input{width:84px;text-align:center}
-      .nl2-atk-btn{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.55);color:var(--nl2-info, #38bdf8);border-radius:4px;padding:4px 10px;font:inherit;cursor:pointer}
-      .nl2-atk-btn:disabled{opacity:.45;cursor:default}
-      .nl2-atk-btn.nl2-red{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.55);color:var(--nl2-bad, #f87171)}
       .nl2-atk-foot{position:sticky;bottom:-12px;background:var(--bg-card,rgba(8,16,32,.98));margin:8px -14px -12px;padding:8px 14px;border-top:1px solid rgba(120,200,255,.12);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
       .nl2-atk-sum{flex:1;min-width:0;display:flex;gap:6px;flex-wrap:wrap}
       .nl2-atk-pill{padding:1px 7px;border-radius:4px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.2);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -32885,9 +32282,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-atk-hrow input{width:84px;text-align:center}
       .nl2-atk-sumrows{flex:1;min-width:0;display:grid;grid-template-columns:1fr 2fr;gap:2px 10px}
       .nl2-atk-sumrows > span:nth-child(odd){font-family:Rajdhani,sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted,#c0cce0);font-size:12px}
-      .nl2-atk-sumrows > span:nth-child(even){font-variant-numeric:tabular-nums}
-      .nl2-atk-btn.nl2-atk-go{background:rgba(74,222,128,.12);border-color:rgba(74,222,128,.55);color:var(--nl2-ok,#4ade80)}.nl2-atk-btn.nl2-atk-go:disabled{opacity:.5;cursor:default}
-      .nl2-atk-btns{display:flex;gap:8px;align-self:flex-end}.nl2-atk-btns .nl2-atk-btn{min-width:96px}`);
+      .nl2-atk-sumrows > span:nth-child(even){font-variant-numeric:tabular-nums}`);
                 const get = (path) => NL.getJson(path, ctx);
                 const post = async (path, body) => {
                     const res = await NL.rawFetch(path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: new Blob([JSON.stringify(body)], { type: "application/json" }) });
@@ -32978,7 +32373,7 @@ nxtSnap | 92_gl_task_data | retired
                             parts.push([num(fmt(r.loot)), " resources"]);
                         const age = r.spy ? (NL.ptgAgo ? NL.ptgAgo(r.spy, Date.now()) : "") : "", old = r.spy && Date.now() - r.spy > 3600000;
                         const txt = NL.h("span", { class: "nl2-fleet-ro" }, ...parts.flatMap((x, i) => (i ? [" \u00B7 ", ...x] : x)), age ? " \u00B7 " + age : "");
-                        const use = needOf().length ? NL.h("button", { type: "button", class: "nl2-atk-btn", "data-nl2-atk-use": "", title: "Put these counts on this launch (held to what is home); the template stays as it is", onclick: () => { A.use = true; if (A.api)
+                        const use = needOf().length ? NL.h("button", { type: "button", class: "nl2-atk-btn nl2-btn nl2-t-b-info", "data-nl2-atk-use": "", title: "Put these counts on this launch (held to what is home); the template stays as it is", onclick: () => { A.use = true; if (A.api)
                                 A.api.reprepare(); } }, "Use") : null;
                         return NL.h("div", { class: "nl2-atk-spy" }, txt, old ? NL.h("span", { class: "nl2-atk-old", title: "The report is over an hour old" }, "old") : null, use);
                     }
@@ -33384,7 +32779,6 @@ nxtSnap | 92_gl_task_data | retired
     }
     {
         NL.flDebris = true;
-        NL.fdbTbl = true;
         NL.debMissFill = true;
         NL.fl724 = true;
         NL.debEstTimes = true;
@@ -33402,32 +32796,12 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-fdb-bar{display:flex;justify-content:flex-end;gap:16px;align-items:center;margin:0 0 6px;font:500 13.6px Rajdhani,"Exo 2",sans-serif;color:#c0cce0}
       .nl2-fdb-bar label{display:inline-flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap}
       .nl2-fdb-bar input{margin:0;cursor:pointer}
-      .nl2-fdb-wrap{background:rgb(11,21,37);border:.8px solid rgba(120,200,255,.12);border-radius:8px;padding:6px 8px}
-      .nl2-fdb table:where(:not(.nl2-t-tbl)){border-collapse:collapse;width:100%;table-layout:fixed;font-size:15px;color:var(--nl2-text,#d9e6f7)}
-      .nl2-fdb table:where(:not(.nl2-t-tbl)) th,.nl2-fdb table:where(:not(.nl2-t-tbl)) td{padding:5px 9px;border-bottom:1px solid rgba(120,200,255,.1);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:24px;font-variant-numeric:tabular-nums}
-      .nl2-fdb table:where(:not(.nl2-t-tbl)) th{color:var(--nl2-head,#8fb3d9);font-weight:600;font-size:13.6px}
-      .nl2-fdb table:where(:not(.nl2-t-tbl)) th + th,.nl2-fdb table:where(:not(.nl2-t-tbl)) td + td{border-left:1px solid rgba(120,200,255,.1)}
-      .nl2-fdb th .game-resource-icon{width:18px;height:18px;vertical-align:-4px}
-      .nl2-fdb td.nl2-fdb-act,.nl2-fdb th.nl2-fdb-act{text-align:right;overflow:visible}
-      .nl2-fdb td.nl2-fdb-hide,.nl2-fdb th.nl2-fdb-hide{text-align:center}
-      .nl2-fdb table:where(:not(.nl2-t-tbl)) tfoot td{color:var(--nl2-amber,#fcd34d);font-weight:600;border-bottom:0}
-      .nl2-fdb a.nl2-fdb-sys{color:#7fd4ff;cursor:pointer;text-decoration:none}.nl2-fdb a.nl2-fdb-sys:hover{text-decoration:underline}
       .nl2-fdb .nl2-fdb-pub{color:#fcd34d;font-weight:700;margin-left:2px}
       .nl2-fdb .nl2-fdb-grd{color:#f87171;margin-left:4px}
-      .nl2-fdb .nl2-fdb-g{color:#4ade80}.nl2-fdb .nl2-fdb-y{color:#fcd34d}.nl2-fdb .nl2-fdb-r{color:#f87171}
       .nl2-fdb .nl2-fdb-dim{color:#5f7a94}
-      .nl2-fdb button.nl2-fdb-b{font:600 13px Rajdhani,"Exo 2",sans-serif;border-radius:5px;height:24px;width:110px;padding:1px 6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;
-        background:rgba(34,197,94,.12);color:#86efac;border:1px solid rgba(34,197,94,.5)}
-      .nl2-fdb button.nl2-fdb-b.nl2-fdb-red{background:rgba(239,68,68,.12);color:#fca5a5;border-color:rgba(239,68,68,.5)}
-      .nl2-fdb button.nl2-fdb-b.nl2-fdb-amb{background:color-mix(in srgb,var(--nl2-amber) 12%,transparent);color:var(--nl2-amber);border-color:color-mix(in srgb,var(--nl2-amber) 55%,transparent)}      
-      .nl2-fdb button.nl2-fdb-ic{background:none;border:0;color:#8fb3d9;cursor:pointer;padding:0 4px;vertical-align:middle;font-size:14px}
-      .nl2-fdb button.nl2-fdb-ic svg{width:16px;height:16px}
-      .nl2-fdb button.nl2-fdb-rf{font:600 13px Rajdhani,"Exo 2",sans-serif;background:rgba(56,189,248,.1);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);border-radius:5px;height:24px;width:84px;cursor:pointer}
-      .nl2-fdb-sec + .nl2-fdb-sec{margin-top:14px}
-      .nl2-fdb-lbl{font:600 13.6px Rajdhani,"Exo 2",sans-serif;color:#8fb3d9;margin:0 0 4px 2px}
+      .nl2-fdb button.nl2-fdb-rf{height:24px;width:84px}
       .fleet-page .fleet-tab .unread-badge[data-nl2-fdb-hide]{display:none!important}
       .nl2-fdb .nl2-fdb-est{font-style:italic}
-      .nl2-fdb-empty{color:#5f7a94;font:500 14px Rajdhani,sans-serif;padding:6px 8px}
     `);
                 const RES = [["ore", "Ore"], ["silicates", "Silicates"], ["hydrogen", "Hydrogen"], ["alloys", "Alloys"], ["cryo_ice", "Cryo-Ice"], ["quantum_dust", "Quantum Dust"], ["plasma_core", "Plasma Core"], ["bio_extract", "Bio-Extract"], ["dark_matter", "Dark Matter"]];
                 const RICON = (k) => "/images/resources/" + k + ".webp";
@@ -33471,23 +32845,16 @@ nxtSnap | 92_gl_task_data | retired
                     NL.pve.unhide("deb", hidKey(r)); box.dataset.sig = ""; badge(); NL._kick(); };
                 const CAP = { bulk_carrier: 4200, transport_shuttle: 479 };
                 const TIP = NL.tipA || "data-nl2-tip";
-                const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
-                const fkey = (el) => { const f = fiber(el); return f && f.key != null ? String(f.key) : null; };
-                const propsUp = (el, want) => { let f = fiber(el); for (let i = 0; i < 8 && f; i++, f = f.return) {
-                    const p = f.memoizedProps;
-                    if (p && typeof p === "object" && Array.isArray(p[want]))
-                        return p;
-                } return null; };
+                const fkey = (el) => NL.fiberKey(el) || null;
+                const propsUp = (el, want) => { const f = NL.fiberUp(el, (x) => { const p = x.memoizedProps; return !!p && typeof p === "object" && Array.isArray(p[want]); }, 8); return f ? f.memoizedProps : null; };
                 const num = (v) => Number(v) || 0;
                 const ts = (v) => { const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : null; };
                 const fmtN = (n) => Math.round(num(n)).toLocaleString("en-US");
                 const opt = (k, def) => { const v = store.get(k, def); return v == null ? def : v; };
-                const dash = () => NL.h("span", { class: "nl2-fdb-dim" }, "\u2014");
                 const cd = (t) => (t == null ? "\u2014" : NL.countdown ? NL.countdown(t - Date.now()) : String(Math.round((t - Date.now()) / 60000)) + "m");
                 const bands = () => { const b = NL.pve && NL.pve.bands ? NL.pve.bands() : null; return Array.isArray(b) ? b : [50, 100]; };
                 const distCls = (d) => { const [g, y] = bands(); return d <= g ? "nl2-fdb-g" : d < y ? (NL.fl724 ? "" : "nl2-fdb-y") : NL.fl724 ? "nl2-fdb-y" : "nl2-fdb-r"; };
                 const total = (o) => RES.reduce((a, [k]) => a + num(o && o[k]), 0);
-                const trash = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h18\"/><path d=\"M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6\"/><path d=\"M10 11v6M14 11v6\"/><path d=\"M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/></svg>";
                 const homeOf = (m) => {
                     if (NL.pveHomeBy) {
                         try {
@@ -33511,22 +32878,6 @@ nxtSnap | 92_gl_task_data | retired
                         return { t: d, est: false, what: "Done collecting" };
                     const h = homeOf(m), tt = num(m.travelTime) * 1000;
                     return h && tt > 0 ? { t: h.t - tt, est: true, what: "Done collecting" } : null;
-                };
-                const timeCell = (x, n, label) => {
-                    const now = Date.now();
-                    if (!x || !(x.t > now))
-                        return NL.h("td", null, dash());
-                    const at = NL.clock(x.t);
-                    return NL.h("td", { "data-cd": String(x.t), class: x.est ? "nl2-fdb-est" : null, [TIP]: (x.est ? "Estimated. " : "") + label + " " + at + (n > 1 ? " (" + n + " fleets on this pile)" : "") }, cd(x.t));
-                };
-                const tripCols = (r) => {
-                    const ms = (r.on || []).filter((m) => ACTIVE.includes(m.status)), now = Date.now();
-                    const ph = ms.map(phaseOf).filter((x) => x && x.t > now).sort((a, b) => a.t - b.t)[0] || null;
-                    const hs = ms.map(homeOf).filter((x) => x && x.t > now);
-                    const home = hs.length ? hs.reduce((a, b) => (b.t > a.t ? b : a)) : null;
-                    if (home && hs.some((x) => x.est))
-                        home.est = true;
-                    return [timeCell(ph, ms.length, ph ? ph.what : ""), timeCell(home, ms.length, ms.length > 1 ? "Last fleet home at" : "Home at")];
                 };
                 let ticking = null, prepped = false;
                 const prep = () => { if (prepped || !NL.pve || !NL.pve.prep)
@@ -33783,58 +33134,95 @@ nxtSnap | 92_gl_task_data | retired
                     const chk = (key, def, label) => { const i = NL.h("input", { type: "checkbox" }); i.checked = !!opt(key, def); i.addEventListener("change", () => { store.set(key, i.checked); NL._kick(); }); return NL.h("label", null, i, label); };
                     const refresh = () => { const g = tab.querySelector(".debris-refresh-btn"); if (g)
                         g.click(); NL._kick(); };
-                    const rfB = tbl ? [NL.h("button", { type: "button", class: "nl2-fdb-rf", onclick: (e) => { e.stopPropagation(); refresh(); } }, "Refresh")] : [];
+                    const rfB = tbl ? [NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info nl2-fdb-rf", onclick: (e) => { e.stopPropagation(); refresh(); } }, "Refresh")] : [];
                     const bar = NL.h("div", { class: "nl2-fdb-bar" }, ...(NL.tvRight ? rfB : []), ...(tbl ? [chk("one", false, "One click mode")] : []), chk("table", true, "Table View"), ...(NL.tvRight ? [] : rfB));
                     if (!tbl) {
                         box.replaceChildren(bar);
                         box._t = null;
                         return;
                     }
-                    if (NL.fdbTbl && NL.table && typeof NL.table.mount === "function") {
-                        sharedDraw(box, bar, rows, shown, one);
-                        tick();
-                        return;
-                    }
-                    const sysCell = (r) => {
-                        const name = r.o.systemName || "";
-                        const a = r.link ? NL.h("a", { class: "nl2-fdb-sys", onclick: (e) => { e.preventDefault(); e.stopPropagation(); r.link.click(); } }, name) : NL.h("span", null, name || "\u2014");
-                        return NL.h("td", null, a, r.pub ? NL.h("span", { class: "nl2-fdb-pub", [TIP]: "Public pile: other players can see and collect it" }, "*") : "", r.guard ? NL.h("span", { class: "nl2-fdb-grd", [TIP]: r.gs && r.gs.length ? "Guarded: " + r.gs.map((x) => num(x.quantity) + "x " + (x.name || x.key)).join(", ") : "Guarded by pirates" }, "\u2694") : "", r.kind === "sal" ? NL.h("span", { class: "nl2-fdb-dim", [TIP]: "Freight left after an anomaly battle" }, " \u00B7 Battle") : "");
-                    };
-                    const hideBtn = (r) => {
-                        const b = NL.h("button", { type: "button", class: "nl2-fdb-ic", [TIP]: r.kind === "sal" ? "Hide until it expires" : "Hide debris", onclick: (e) => {
-                                e.stopPropagation();
-                                hideRow(box, r);
-                            } });
-                        b.innerHTML = trash;
-                        return b;
-                    };
-                    const actBtn = (r) => {
-                        const go = (label, fn, red) => NL.h("button", { type: "button", class: "nl2-fdb-b nl2-fdb-go" + (red === "amb" ? " nl2-fdb-amb" : red ? " nl2-fdb-red" : ""), onclick: (e) => { e.stopPropagation(); fn(); } }, label);
-                        if (r.kind === "sal")
-                            return r.guard ? go("Clear Pirates", () => NL.pve.open("guards", r.o), true) : go("Collect", () => NL.pve.open("salv", r.o));
-                        if (r.busy)
-                            return go("Send more", () => NL.pve.open("deb", remainder(r.o, r.on), { oneClick: one }), "amb");
-                        return go("Collect", () => collect(box, r.o, one));
-                    };
-                    const head = (trip) => ["System", "Nearest Planet", "Distance", "Expires", ...shown.map(([k, n]) => NL.h("span", { [TIP]: n }, NL.h("img", { class: "game-resource-icon", src: "/images/resources/" + k + ".webp", alt: n }))), "Total", ...(trip ? ["Phase time", "Trip time"] : []), "", ""];
-                    const widths = (trip) => ["130px", "160px", "100px", "100px", ...shown.map(() => "100px"), "", ...(trip ? ["110px", "110px"] : []), "50px", "130px"];
-                    const cls = (i, n) => (i === n - 1 ? "nl2-fdb-act" : i === n - 2 ? "nl2-fdb-hide" : null);
-                    const rowEl = (r, trip) => NL.h("tr", { "data-row": r.kind + ":" + r.o.id, class: r.busy ? "nl2-fdb-busy" : null }, sysCell(r), NL.h("td", null, r.near ? r.near.name : dash()), NL.h("td", null, r.near ? NL.h("span", { class: distCls(r.near.dist) }, Math.round(r.near.dist) + " ly") : dash()), NL.h("td", r.exp != null ? { "data-cd": String(r.exp), [TIP]: "Expires " + NL.clock(r.exp) } : null, cd(r.exp)), ...shown.map(([k]) => NL.h("td", null, num(r.res[k]) > 0 ? fmtN(r.res[k]) : dash())), NL.h("td", null, fmtN(total(r.res))), ...(trip ? tripCols(r) : []), NL.h("td", { class: "nl2-fdb-hide" }, hideBtn(r)), NL.h("td", { class: "nl2-fdb-act" }, actBtn(r)));
-                    const section = (key, label, list) => {
-                        if (!list.length)
-                            return null;
-                        const trip = key === "out", w = widths(trip);
-                        const foot = list.length > 1 ? NL.h("tfoot", null, NL.h("tr", null, NL.h("td", null, "Total"), NL.h("td"), NL.h("td"), NL.h("td"), ...shown.map(([k]) => NL.h("td", null, fmtN(list.reduce((a, r) => a + num(r.res[k]), 0)))), NL.h("td", null, fmtN(list.reduce((a, r) => a + total(r.res), 0))), ...(trip ? [NL.h("td"), NL.h("td")] : []), NL.h("td"), NL.h("td"))) : null;
-                        return NL.h("div", { class: "nl2-fdb-sec", "data-sec": key }, NL.h("div", { class: "nl2-fdb-lbl" }, label), NL.h("div", { class: "nl2-fdb-wrap" }, NL.h("table", null, NL.h("colgroup", null, w.map((x) => NL.h("col", x ? { style: "width:" + x } : {}))), NL.h("thead", null, NL.h("tr", null, head(trip).map((t, i) => NL.h("th", { class: cls(i, w.length) }, t)))), NL.h("tbody", null, list.map((r) => rowEl(r, trip))), foot)));
-                    };
-                    const todo = rows.filter((r) => !r.busy && !r.hid), out = rows.filter((r) => r.busy && !r.hid);
-                    const content = todo.length + out.length ? [section("todo", "To collect", todo), section("out", "Fleets on the way", out)].filter(Boolean)
-                        : [NL.h("div", { class: "nl2-fdb-empty" }, "No debris to collect.")];
-                    box.replaceChildren(bar, ...content);
+                    sharedDraw(box, bar, rows, shown, one);
                     tick();
                 });
             },
         });
+        NL.debEstimates = (K) => {
+            const { S, num, FALLBACK_CAP, tsOf, cargoQty, stnPrep, planetShips, pjs, pileTotal, originOf, nearestPlanet, lsSet, lsGet, chooseCollectFleet, USE_HIGHWAY } = K;
+            const DEB_FILL_SEC = (k) => (k === "bulk_carrier" ? 180 : 60), DEB_EST_MS = 10 * 60000, DEB_LOG_KEY = "nl2.debCollectLog";
+            const debCollectSec = (list) => {
+                const ks = (list || []).filter((x) => num(x.n) > 0).map((x) => x.key);
+                return ks.length ? Math.max(...ks.map(DEB_FILL_SEC)) : null;
+            };
+            const debEst = new Map(), debQ = [];
+            let debBusy = false;
+            async function debEstRun() {
+                if (debBusy)
+                    return;
+                debBusy = true;
+                try {
+                    while (debQ.length) {
+                        const p = debQ.shift(), k = String(p.id), old = debEst.get(k);
+                        if (old && old.at && Date.now() - old.at < DEB_EST_MS)
+                            continue;
+                        debEst.set(k, { at: 0, pend: true });
+                        let v = null;
+                        try {
+                            await stnPrep().catch(() => { });
+                            const r = NL.pve.rowOf("deb", p) || p, total = pileTotal(p);
+                            const dOf = (q) => { const d = nearestPlanet(num(r.systemX), num(r.systemY), [q]); return d ? d.dist : Infinity; };
+                            const src = S.planets.filter((q) => !p.requiresDeadPlanetOrigin || (originOf(q) || {}).zone === "dead").filter((q) => Number.isFinite(dOf(q))).sort((a, b) => dOf(a) - dOf(b))[0];
+                            const CARR = ["bulk_carrier", "transport_shuttle"];
+                            const ships = src && total > 0 ? await planetShips(src.id, { includes: (x) => !CARR.includes(x) }, CARR) : null;
+                            if (ships) {
+                                const g = (key) => { const x = ships.find((y) => y.key === key && y.id != null); return x ? { id: x.id, qty: x.qty, cap: num(x.cap) || FALLBACK_CAP[key] } : { id: null, qty: 0, cap: FALLBACK_CAP[key] }; };
+                                const fleet = { bc: g("bulk_carrier"), sh: g("transport_shuttle") };
+                                if (fleet.bc.qty + fleet.sh.qty > 0) {
+                                    const pl = await chooseCollectFleet(src.id, { missionType: "collect_debris", body: { targetSystemId: p.systemId } }, total, fleet, false, USE_HIGHWAY);
+                                    const fly = pl.est ? num(pl.est.travelTime) : 0, col = debCollectSec([{ key: "bulk_carrier", n: pl.bc, cap: fleet.bc.cap }, { key: "transport_shuttle", n: pl.sh, cap: fleet.sh.cap }], total);
+                                    if (fly > 0 && col != null)
+                                        v = { flySec: fly, colSec: col, phaseSec: fly + col, tripSec: fly * 2 + col, src: src.name, bc: pl.bc, sh: pl.sh, short: !!pl.shortage };
+                                }
+                            }
+                        }
+                        catch (e) {
+                            v = null;
+                        }
+                        debEst.set(k, { at: Date.now(), v });
+                        if (NL._kick)
+                            NL._kick();
+                        if (debQ.length)
+                            await new Promise((res) => setTimeout(res, 1000));
+                    }
+                }
+                finally {
+                    debBusy = false;
+                }
+            }
+            function debEstOf(p) {
+                if (!p || p.id == null)
+                    return null;
+                const c = debEst.get(String(p.id));
+                if (!c || (!c.pend && Date.now() - c.at > DEB_EST_MS)) {
+                    if (!debQ.some((x) => x.id === p.id))
+                        debQ.push(p);
+                    debEstRun();
+                }
+                return c && !c.pend ? c.v : null;
+            }
+            function logDebCollect(m) {
+                const arr = tsOf(m.arrivesAt), dep = tsOf(m.returnDepartsAt);
+                if (arr == null || dep == null || dep <= arr)
+                    return;
+                const log = lsGet(DEB_LOG_KEY, []) || [];
+                if (log.some((x) => x.id === m.id))
+                    return;
+                const fl = (m.fleetComposition || []).map((x) => ({ key: x.shipKey || x.key, n: num(x.quantity) }));
+                const c = pjs(m.cargo, null) || {}, got = Object.values(c.collected || c.loaded || c.resources || {}).reduce((a, x) => a + num(x), 0);
+                log.push({ id: m.id, at: Date.now(), sec: Math.round((dep - arr) / 1000), fleet: fl, requested: cargoQty(m), got, rule: Math.round(num(debCollectSec(fl.map((x) => ({ ...x, cap: FALLBACK_CAP[x.key] || 0 })), cargoQty(m) || Infinity))) });
+                lsSet(DEB_LOG_KEY, log.slice(-40));
+            }
+            return { debCollectSec, debEstOf, logDebCollect };
+        };
     }
     {
         (function () {
@@ -34063,14 +33451,12 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 if (NL.fl757 && NL.onData)
                     NL.onData(/^\/api\/fleet\/reports(\?|$)/, (p, d) => { const rs = d && Array.isArray(d.reports) ? d.reports : []; markMany(repKeys(rs.filter((r) => r && r.isRead === true && r.id != null).map((r) => r.id))); });
-                const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
-                const propsWith = (el, test) => { let f = fiber(el); for (let i = 0; i < 10 && f; i++, f = f.return) {
-                    const p = f.memoizedProps;
-                    if (p && typeof p === "object")
-                        for (const v of Object.values(p))
-                            if (v && typeof v === "object" && test(v))
-                                return v;
-                } return null; };
+                const propsWith = (el, test) => { let hit = null; NL.fiberUp(el, (x) => { const p = x.memoizedProps; if (p && typeof p === "object")
+                    for (const v of Object.values(p))
+                        if (v && typeof v === "object" && test(v)) {
+                            hit = v;
+                            return true;
+                        } return false; }, 10); return hit; };
                 const SIM_RE = /calculat|simulat/i;
                 const simBtn = (tab, id) => {
                     for (const a of tab.querySelectorAll(".genesis-base-actions")) {
@@ -34417,6 +33803,407 @@ nxtSnap | 92_gl_task_data | retired
                 });
             },
         });
+        NL.genDialogs = (K) => {
+            const { S, num, fmt, esc, toast, cap1, lastSrc, fleetDialog2, FALLBACK_CAP, tsOf, missAfter, lsSet, lsGet, logLaunch, getJson, U, shipNm, planetShips, nearestPlanet, keyNm, hcHead } = K;
+            const GEN_TIERS = { outpost: { massLimit: 40000, sizes: ["small"], mean: 10000 }, ambush: { massLimit: 100000, sizes: ["small"], mean: 30000 }, forge: { massLimit: 250000, sizes: ["small", "medium", "large"], mean: 75000 } };
+            const GEN_HAUL = ["bulk_carrier", "transport_shuttle"], GEN_MARGIN = 1.2, GEN_CP_SHARE = 0.1;
+            const GEN_RT_KEY = "nl2.genRetreat", GEN_SCOUT_KEY = "nl2.genScoutShips", GEN_EST_NET = { id: "pve-gen-est", _net: { until: 0, backoff: 0 } };
+            const genType = (tier, variant) => cap1(tier) + (variant != null && variant !== "" ? " " + variant : "");
+            NL.genType = genType;
+            const GEN_PROBLEM = { mass_exceeded: "The fleet is heavier than the base allows.", ship_size: "Some ships do not fit the tunnels.", too_late: "The fleet would arrive after the base fades.", busy: "An attack on this base is already on its way.", no_ships: "Select ships." };
+            function genStoresMax(tier) {
+                const rs = [].concat((S.genData && Array.isArray(S.genData.reports)) ? S.genData.reports : [], NL.genesisLog ? NL.genesisLog() : []);
+                return rs.filter((r) => r && r.tier === tier).reduce((a, r) => Math.max(a, num(r.stored)), 0);
+            }
+            NL.genStoresMax = genStoresMax;
+            const GEN_OWN_RUNS = 3, GEN_MEAN_X = 1.3;
+            function genNeed(tier, variant) {
+                const seen = new Map();
+                for (const r of [].concat((S.genData && Array.isArray(S.genData.reports)) ? S.genData.reports : [], NL.genesisLog ? NL.genesisLog() : []))
+                    if (r && r.tier === tier && num(r.stored) > 0)
+                        seen.set(r.id != null ? String(r.id) : seen.size + ":x", r);
+                const all = [...seen.values()], own = all.filter((r) => String(r.variant) === String(variant)), use = own.length >= GEN_OWN_RUNS ? own : all;
+                const mx = use.reduce((a, r) => Math.max(a, num(r.stored)), 0), mean = num((GEN_TIERS[tier] || {}).mean);
+                return { need: mx > 0 ? mx : Math.ceil(mean * GEN_MEAN_X), mx, own: use === own && own.length > 0, n: use.length, mean };
+            }
+            NL.genNeed = genNeed;
+            const genBaseNow = (id) => ((S.genData && Array.isArray(S.genData.bases)) ? S.genData.bases : []).find((b) => b && String(b.id) === String(id)) || null;
+            const genShipsKV = (list) => (Array.isArray(list) ? list : []).filter((x) => x && num(x.quantity) > 0).map((x) => fmt(num(x.quantity)) + " " + genUnit(x.key)).join(", ");
+            const genUnit = (k) => String(k || "").replace(/^genesis_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bAi\b/, "AI");
+            NL.genUnit = genUnit;
+            async function genPost(path, body) {
+                const r = await fetch(path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json", ...hcHead() }, body: JSON.stringify(body) });
+                const j = await r.json().catch(() => null);
+                if (!r.ok)
+                    throw Object.assign(new Error((j && (j.error || j.message)) || ("HTTP " + r.status)), { status: r.status, code: j && j.code, body: j });
+                return j;
+            }
+            const genReload = () => setTimeout(() => { U(() => Promise.all([getJson("/api/rogue-bases"), missAfter()])).catch(() => { }); }, 1500);
+            const genHold = (st) => st.ships.reduce((a, x) => a + num(st.act[x.key]) * (num(x.cap) || num(FALLBACK_CAP[x.key])), 0);
+            function genHaulFill(st, need) {
+                const haul = GEN_HAUL.map((k) => st.ships.find((x) => x.key === k && x.qty > 0)).filter(Boolean)[0];
+                if (!haul)
+                    return null;
+                const capH = num(haul.cap) || num(FALLBACK_CAP[haul.key]);
+                if (!(capH > 0))
+                    return null;
+                const others = st.ships.filter((x) => !GEN_HAUL.includes(x.key));
+                if (need > 0) {
+                    const have = others.reduce((a, x) => a + num(st.act[x.key]) * (num(x.cap) || 0), 0);
+                    return { [haul.key]: Math.max(1, Math.ceil(Math.max(0, need - have) / capH)) };
+                }
+                const cp = others.reduce((a, x) => a + num(st.act[x.key]) * num(x.hp), 0), hpH = num(haul.hp);
+                return cp > 0 && hpH > 0 ? { [haul.key]: Math.max(1, Math.ceil(cp * GEN_CP_SHARE / (1 - GEN_CP_SHARE) / hpH)) } : null;
+            }
+            function genAdd(st, b) {
+                const g = genNeed(b.tier, b.variant), short = g.need - genHold(st);
+                if (!(short > 0))
+                    return null;
+                const h = GEN_HAUL.map((k) => st.ships.find((x) => x.key === k && x.id != null && x.qty > num(st.act[x.key]))).filter(Boolean)[0];
+                const capH = h ? num(h.cap) || num(FALLBACK_CAP[h.key]) : 0;
+                return capH > 0 ? { ship: h, n: Math.min(Math.ceil(short / capH), h.qty - num(st.act[h.key])) } : null;
+            }
+            function genShortNote(st, b, html) {
+                const mx = genStoresMax(b.tier), hold = genHold(st);
+                if (!st.ships.some((x) => num(st.act[x.key]) > 0))
+                    return "";
+                if (NL.genTplFill) {
+                    const g = genNeed(b.tier, b.variant), a = genAdd(st, b);
+                    if (!(g.need > 0) || hold >= g.need)
+                        return "";
+                    const why = g.mx > 0 ? "largest " + (g.own ? genType(b.tier, b.variant) : cap1(b.tier)) + " stores seen " + fmt(g.mx) : "no " + cap1(b.tier) + " stores seen yet: the game\u2019s average " + fmt(g.mean) + " \u00D7 1.3";
+                    const E = html ? esc : (x) => x, nd = html && !(g.mx > 0) ? "<i>" + fmt(g.need) + "</i>" : fmt(g.need);
+                    return E("Fleet hold " + fmt(hold) + " is under ") + nd + E(" (" + why + ")." + (a ? " Add " + fmt(a.n) + " " + a.ship.name + (a.n === 1 || /s$/.test(a.ship.name) ? "" : "s") + "." : " Loot that does not fit burns."));
+                }
+                if (mx > 0) {
+                    const need = Math.ceil(mx * GEN_MARGIN);
+                    return hold < need ? "Fleet hold " + fmt(hold) + " is under " + fmt(need) + " (largest " + cap1(b.tier) + " stores seen " + fmt(mx) + " + 20%). Loot that does not fit burns." : "";
+                }
+                const hp = (k) => st.ships.filter((x) => (k ? GEN_HAUL.includes(x.key) : true)).reduce((a, x) => a + num(st.act[x.key]) * num(x.hp), 0);
+                const all = hp(false), sh = all > 0 ? hp(true) / all : 0;
+                return sh < GEN_CP_SHARE - 0.005 ? "Haulers are " + Math.round(sh * 100) + "% of the fleet\u2019s CP, under 10% (no " + cap1(b.tier) + " stores seen yet). Loot that does not fit burns." : "";
+            }
+            function genInfo(b, extra) {
+                const T = GEN_TIERS[b.tier] || {}, sizes = Array.isArray(b.allowedShipSizes) && b.allowedShipSizes.length ? b.allowedShipSizes : T.sizes || ["small"];
+                const gar = b.garrisonRevealed && Array.isArray(b.garrison) && b.garrison.length ? esc(genShipsKV(b.garrison)) : "<span class=\"nxs-dim\">Not scouted</span>";
+                const fade = tsOf(b.deadlineAt);
+                return "<span class=\"nxs-dim\">Base</span><span>" + esc(genType(b.tier, b.variant)) + (b.sectorName ? " <span class=\"nxs-dim\">\u00B7 Rift \u00B7 " + esc(NL.sectorShort(b.sectorName, b.sectorId)) + "</span>" : "") + "</span>"
+                    + "<span class=\"nxs-dim\">Tunnels</span><span>" + esc(sizes.map(cap1).join(", ")) + " ships \u00B7 mass up to " + fmt(num(b.massLimit) || num(T.massLimit)) + "</span>"
+                    + "<span class=\"nxs-dim\">Garrison</span><span>" + gar + "</span>"
+                    + (fade ? "<span class=\"nxs-dim\">Fades</span><span>" + esc(NL.clock ? NL.clock(fade) : new Date(fade).toLocaleString()) + "</span>" : "")
+                    + (extra || "");
+            }
+            const genSizes = (b) => (Array.isArray(b.allowedShipSizes) && b.allowedShipSizes.length ? b.allowedShipSizes : (GEN_TIERS[b.tier] || {}).sizes || ["small"]);
+            function genCheck(getSt, b, what) {
+                return (list) => {
+                    if (!list.length)
+                        return "";
+                    const st = getSt(), e = st && st.est, out = [];
+                    const ml = num(e && e.massLimit) || num(b.massLimit) || num((GEN_TIERS[b.tier] || {}).massLimit);
+                    if (e && ml && num(e.mass) > ml)
+                        out.push("Fleet mass " + fmt(num(e.mass)) + " is over the " + fmt(ml) + " limit.");
+                    const bl = e && Array.isArray(e.blockedShips) ? e.blockedShips : [];
+                    if (bl.length)
+                        out.push("These ships do not fit the tunnels: " + bl.map((x) => (x && typeof x === "object" ? shipNm(x.name || x.key) : String(x))).join(", ") + ".");
+                    const pr = e && Array.isArray(e.problems) ? e.problems : [];
+                    for (const p of pr) {
+                        const k = typeof p === "string" ? p : String((p && (p.code || p.key || p.message)) || "");
+                        if ((k === "mass_exceeded" && out.length) || (k === "ship_size" && bl.length))
+                            continue;
+                        out.push(GEN_PROBLEM[k] || k);
+                    }
+                    if (what === "attack" && e && e.arrivesBeforeDeadline === false && !pr.includes("too_late"))
+                        out.push(GEN_PROBLEM.too_late);
+                    return out.filter(Boolean).join(" ");
+                };
+            }
+            function openGenesis(base, mode, opts) {
+                const b = genBaseNow(base && base.id) || base;
+                if (!b || b.id == null) {
+                    toast("This Genesis base is gone.", true);
+                    return null;
+                }
+                if (!S.planets.length) {
+                    toast("No planet to launch from.", true);
+                    return null;
+                }
+                if (mode === "scout")
+                    return openGenScout(b, opts);
+                if (b.attack) {
+                    toast("An attack on this base is already on its way.", true);
+                    return null;
+                }
+                const sizes = genSizes(b), tKey = "gen:" + b.tier + " " + num(b.variant), label = genType(b.tier, b.variant);
+                let dst = null, rt = lsGet(GEN_RT_KEY, null);
+                if (![null, 0.3, 0.5].includes(rt))
+                    rt = null;
+                const rtSel = "<select class=\"nxs-sel\" data-grt>" + [[null, "Off"], [0.3, "30%"], [0.5, "50%"]].map(([v, l]) => "<option value=\"" + (v == null ? "" : v) + "\"" + (v === rt ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
+                const mx = genStoresMax(b.tier), gNeed = genNeed(b.tier, b.variant);
+                const storesTxt = NL.genTplFill
+                    ? (gNeed.mx > 0 ? "largest " + esc(gNeed.own ? genType(b.tier, b.variant) : cap1(b.tier)) + " seen " + fmt(gNeed.mx) : "none seen yet; average " + fmt(gNeed.mean) + " \u00D7 1.3") + " \u00B7 need " + (gNeed.mx > 0 ? fmt(gNeed.need) : "<i>" + fmt(gNeed.need) + "</i>")
+                    : (mx ? "largest " + esc(cap1(b.tier)) + " seen " + fmt(mx) + "; haulers filled for " + fmt(Math.ceil(mx * GEN_MARGIN)) : "none seen yet; haulers filled to 10% of CP");
+                let gOv = null;
+                const genAddRun = () => {
+                    const a = dst && genAdd(dst, b);
+                    if (!a || !gOv)
+                        return;
+                    const k = [...gOv.querySelectorAll(".nl2-fleet-row .nl2-fleet-k")].find((e) => (e.firstChild && e.firstChild.nodeValue) === a.ship.name);
+                    const i = k && k.closest(".nl2-fleet-row").querySelector(".nl2-fleet-qty:not(.nl2-fleet-tplq) input");
+                    if (!i)
+                        return;
+                    i.value = String(num(dst.act[a.ship.key]) + a.n);
+                    i.dispatchEvent(new Event("input", { bubbles: true }));
+                    cfg.redraw();
+                };
+                const massV = document.createElement("span");
+                massV.textContent = "\u2014";
+                const massPaint = (e, pend) => {
+                    const ml = num(e && e.massLimit) || num(b.massLimit) || num((GEN_TIERS[b.tier] || {}).massLimit), m = e ? num(e.mass) : null;
+                    massV.classList.toggle("nl2-fleet-stale", !!pend);
+                    if (!pend) {
+                        massV.textContent = m != null && ml ? fmt(m) + " / " + fmt(ml) + " (" + Math.round(m / ml * 100) + "%)" : ml ? "\u2014 / " + fmt(ml) : "\u2014";
+                        massV.classList.toggle("nl2-bad", m != null && ml > 0 && m > ml);
+                    }
+                };
+                const cfg = {
+                    live: ["gen", b.id],
+                    hangar: true,
+                    sumExtra: () => [["Mass", massV, { after: "Ships" }]],
+                    title: "Attack \u00B7 " + label + (b.sectorName ? " (" + NL.sectorShort(b.sectorName, b.sectorId) + ")" : ""),
+                    infoHtml: genInfo(b, "<span class=\"nxs-dim\">Stores</span><span class=\"nxs-dim\">" + storesTxt + "</span>"
+                        + "<span class=\"nxs-dim\">Retreat</span><span>" + rtSel + " <span class=\"nxs-dim\">leaves after losing this share of its hull, empty-handed</span></span>"),
+                    onOpen: (ov) => { gOv = ov; ov.addEventListener("change", (e) => { const t = e.target; if (!t.hasAttribute("data-grt"))
+                        return; rt = t.value === "" ? null : Number(t.value); lsSet(GEN_RT_KEY, rt); }); },
+                    allowed: S.planets.slice(),
+                    distTo: null,
+                    defaultSrc: lastSrc("gen", S.planets).id,
+                    srcKind: "gen",
+                    tplKey: tKey,
+                    tplName: label,
+                    missionType: "rogue_base_attack",
+                    target: {},
+                    cp: null,
+                    hullRow: true,
+                    shipOk: (x) => sizes.includes(x.size || "small"),
+                    wantShips: null,
+                    autoFill: NL.genTplFill ? null : (st) => { dst = st; return genHaulFill(st, mx > 0 ? Math.ceil(mx * GEN_MARGIN) : 0) || {}; },
+                    estimate: async (st, ships) => {
+                        dst = st;
+                        massPaint(null, true);
+                        const r = await NL.postJson("/api/rogue-bases/" + b.id + "/estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}) }, GEN_EST_NET);
+                        const j = r && r.ok ? r.data : null;
+                        massPaint(j && typeof j === "object" ? j : null, false);
+                        return j && typeof j === "object" ? { ...j, fuelCost: num(j.fuelCost), travelTime: num(j.travelTimeSeconds != null ? j.travelTimeSeconds : j.travelTime) } : null;
+                    },
+                    notes: (st) => {
+                        dst = st;
+                        if (!st.ships.some((x) => num(st.act[x.key]) > 0))
+                            massPaint(null, false);
+                        else
+                            massPaint(st.est, false);
+                        const t = genShortNote(st, b);
+                        if (!t)
+                            return "";
+                        const a = NL.genTplFill ? genAdd(st, b) : null;
+                        const node = NL.genTplFill ? document.createElement("span") : null;
+                        if (node)
+                            node.innerHTML = genShortNote(st, b, true);
+                        return NL.genTplFill ? { level: "yellow", text: t, node, action: a ? { label: "Add " + fmt(a.n), title: "Adds them to this launch only; the template stays as it is", run: genAddRun } : null } : "<span class=\"nxs-y\">" + esc(t) + "</span>";
+                    },
+                    preLaunch: (st) => { const t = genShortNote(st, b); return t ? { title: "Small fleet hold", html: "<p class=\"nxs-y\">" + (NL.genTplFill ? genShortNote(st, b, true) : esc(t)) + "</p>" } : null; },
+                    check: genCheck(() => dst, b, "attack"),
+                    send: (x) => genPost("/api/rogue-bases/" + b.id + "/attack", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}), retreatThreshold: rt, hangarAssignments: x.hangar || {} }),
+                    logLaunch: logLaunch("gen", b.id),
+                    done: (x) => { toast("Attack sent to " + label + " from " + x.srcName + "."); genReload(); },
+                };
+                return fleetDialog2(cfg);
+            }
+            const CORE_GUARD = "40 Heavy Drones \u00B7 Core + 17 Wardens", CORE_EST_NET = { id: "pve-core-est", _net: { until: 0, backoff: 0 } };
+            function openGenesisCore(signal) {
+                const gc = S.genesis && typeof S.genesis === "object" ? S.genesis : {};
+                const sg = signal && signal.id != null ? signal : gc.signal;
+                const last = sg ? tsOf(sg.latestArrivalAt) : null;
+                if (!sg || sg.id == null || (sg.status != null && sg.status !== "active")) {
+                    toast("There is no open Genesis Core signal.", true);
+                    return null;
+                }
+                if (gc.run && typeof gc.run === "object") {
+                    toast("A run to the Genesis Core is already under way.", true);
+                    return null;
+                }
+                if (last && last <= Date.now()) {
+                    toast("Too late: a fleet can no longer reach the Genesis Core in time.", true);
+                    return null;
+                }
+                if (!S.planets.length) {
+                    toast("No planet to launch from.", true);
+                    return null;
+                }
+                const ml = num(gc.massLimit) || 400000, sec = sg.sectorName || sg.sectorId != null ? NL.sectorShort(sg.sectorName, sg.sectorId) : "";
+                let dst = null, path = "hack", order = "wait", lastEst = null;
+                const hackers = () => (dst ? num(dst.act.hacker_ship) : 0);
+                const hackLbl = (e) => {
+                    const c = e && e.forecast && e.forecast.hackChance != null ? Math.round(num(e.forecast.hackChance) * 100) + "%" : null, n = hackers();
+                    return "Hack" + (n || c ? " \u00B7 " + (n ? fmt(n) + " hacker" + (n === 1 ? "" : "s") : "no hackers") + (c ? ", " + c : "") : "");
+                };
+                const sel = (k, opts) => "<select class=\"nxs-sel\" data-" + k + ">" + opts.map(([v, l]) => "<option value=\"" + v + "\">" + esc(l) + "</option>").join("") + "</select>";
+                const fc = document.createElement("i");
+                fc.textContent = "\u2014";
+                const coreShipNm = (k) => ((dst && dst.ships.find((x) => x.key === k)) || {}).name || keyNm(k);
+                const fcPaint = (e) => {
+                    const a = e && e.forecast && e.forecast.adaptation;
+                    if (!a) {
+                        if (!e)
+                            return;
+                        fc.textContent = "\u2014";
+                        return;
+                    }
+                    const rf = Array.isArray(a.rapidFire) ? a.rapidFire.map((r) => "x" + num(r.multiplier) + " vs " + coreShipNm(r.key)).join(" \u00B7 ") : "";
+                    fc.replaceChildren("Core adapts to ", Object.assign(document.createElement("b"), { textContent: String(a.weapon || "\u2014") }), rf ? " \u00B7 " + rf : "");
+                };
+                let cOv = null;
+                const massV = document.createElement("span");
+                massV.textContent = "\u2014 / " + fmt(ml);
+                const massPaint = (e, pend) => {
+                    massV.classList.toggle("nl2-fleet-stale", !!pend);
+                    if (!pend) {
+                        const m = e && e.mass != null ? num(e.mass) : null, l = num(e && e.massLimit) || ml;
+                        massV.textContent = m != null ? fmt(m) + " / " + fmt(l) + " (" + Math.round(m / l * 100) + "%)" : "\u2014 / " + fmt(l);
+                        massV.classList.toggle("nl2-bad", m != null && m > l);
+                    }
+                };
+                const hackPaint = () => { const o = cOv && cOv.querySelector("[data-cpath] option[value=\"hack\"]"); if (o)
+                    o.textContent = hackLbl(lastEst); };
+                const info = "<span class=\"nxs-dim\">Perimeter</span><span>" + sel("cpath", [["hack", "Hack"], ["force", "Force"]]) + "</span>"
+                    + "<span class=\"nxs-dim\">After the scan</span><span>" + sel("corder", [["wait", "Wait for my decision"], ["attack_now", "Attack now"]]) + "</span>"
+                    + "<span class=\"nxs-dim\">Target</span><span>Genesis Core" + (sec ? " <span class=\"nxs-dim\">\u00B7 Rift \u00B7 " + esc(sec) + "</span>" : "") + "</span>"
+                    + "<span class=\"nxs-dim\">Passage</span><span>Any hull size \u00B7 mass up to " + fmt(ml) + "</span>"
+                    + "<span class=\"nxs-dim\">Guard</span><span>" + CORE_GUARD + "</span>"
+                    + (last ? "<span class=\"nxs-dim\">Arrive by</span><span>" + esc(NL.clock ? NL.clock(last) : new Date(last).toLocaleString()) + "</span>" : "")
+                    + "<span class=\"nxs-dim\">Forecast</span><span data-cfc></span>";
+                const cfg = {
+                    live: ["core", sg.id],
+                    hangar: true,
+                    leaderOn: true,
+                    sumExtra: () => [["Mass", massV, { after: "Ships" }]],
+                    title: "Attack \u00B7 Genesis Core" + (sec ? " (" + sec + ")" : ""),
+                    infoHtml: info,
+                    onOpen: (ov) => {
+                        cOv = ov;
+                        const h = ov.querySelector("[data-cfc]");
+                        if (h)
+                            h.append(fc);
+                        hackPaint();
+                        ov.addEventListener("change", (e) => { const t = e.target; if (t.hasAttribute("data-cpath")) {
+                            path = t.value;
+                            if (cfg.rerender)
+                                cfg.rerender();
+                        }
+                        else if (t.hasAttribute("data-corder"))
+                            order = t.value; });
+                    },
+                    allowed: S.planets.slice(),
+                    distTo: null,
+                    defaultSrc: lastSrc("core", S.planets).id,
+                    srcKind: "core",
+                    tplKey: "core:genesis",
+                    tplName: "Genesis Core",
+                    missionType: "genesis_core",
+                    target: {},
+                    cp: null,
+                    hullRow: true,
+                    wantShips: null,
+                    autoFill: null,
+                    estimate: async (st, ships) => {
+                        dst = st;
+                        massPaint(null, true);
+                        const r = await NL.postJson("/api/genesis-core/signals/" + sg.id + "/estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}), path }, CORE_EST_NET);
+                        const j = r && r.ok ? r.data : null;
+                        lastEst = j && typeof j === "object" ? j : null;
+                        fcPaint(lastEst);
+                        hackPaint();
+                        massPaint(lastEst, false);
+                        return lastEst ? { ...lastEst, fuelCost: num(lastEst.fuelCost), travelTime: num(lastEst.travelTimeSeconds != null ? lastEst.travelTimeSeconds : lastEst.travelTime) } : null;
+                    },
+                    notes: (st) => { dst = st; hackPaint(); massPaint(st.ships.some((x) => num(st.act[x.key]) > 0) ? st.est : null, false); return ""; },
+                    check: (list) => {
+                        if (!list.length)
+                            return "";
+                        const e = dst && dst.est, out = [], m = num(e && e.massLimit) || ml;
+                        if (e && num(e.mass) > m)
+                            out.push("Fleet mass " + fmt(num(e.mass)) + " is over the " + fmt(m) + " limit.");
+                        for (const p of e && Array.isArray(e.problems) ? e.problems : []) {
+                            const k = typeof p === "string" ? p : String((p && (p.message || p.code || p.key)) || "");
+                            if (k && !(k === "mass_exceeded" && out.length))
+                                out.push(GEN_PROBLEM[k] || k);
+                        }
+                        if (path === "hack" && !hackers())
+                            out.push("Hack needs Hacker ships; pick some, or choose Force.");
+                        return out.join(" ");
+                    },
+                    send: (x) => genPost("/api/genesis-core/signals/" + sg.id + "/dispatch", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}), path, scanOrder: order, hangarAssignments: x.hangar || {} }),
+                    logLaunch: logLaunch("core", sg.id),
+                    done: (x) => { toast("Fleet sent to the Genesis Core from " + x.srcName + "."); setTimeout(() => { U(() => Promise.all([getJson("/api/genesis-core"), missAfter()])).catch(() => { }); }, 1500); },
+                };
+                return fleetDialog2(cfg);
+            }
+            async function genScoutPick(b) {
+                const byDist = S.planets.map((p) => { const n = b.x != null && b.y != null ? nearestPlanet(num(b.x), num(b.y), [p]) : null; return { p, d: n ? n.dist : 1000000000000000 }; }).sort((a, c) => a.d - c.d);
+                for (const { p } of byDist) {
+                    const ships = await planetShips(p.id, [], ["probe", "spy_probe"]).catch(() => []);
+                    const has = (k) => ships.some((x) => x.key === k && num(x.qty) > 0);
+                    if (has("probe"))
+                        return { src: p.id, key: "probe" };
+                    if (has("spy_probe"))
+                        return { src: p.id, key: "spy_probe" };
+                }
+                return null;
+            }
+            async function openGenScout(b, opts) {
+                if (b.scout) {
+                    toast("Scouts are already on the way to this base.", true);
+                    return null;
+                }
+                const label = genType(b.tier, b.variant);
+                const pick = NL.fl566 && opts && opts.oneClick ? await genScoutPick(b) : null;
+                if (NL.fl566 && opts && opts.oneClick && !pick)
+                    toast("No planet has a Probe or Spy Probe; pick the scouts here.", true);
+                let dst = null;
+                const last = pick ? { [pick.key]: 1 } : lsGet(GEN_SCOUT_KEY, null) || { spy_probe: 1 };
+                const cfg = {
+                    live: ["gen", b.id],
+                    title: "Scout \u00B7 " + label + (b.sectorName ? " (" + NL.sectorShort(b.sectorName, b.sectorId) + ")" : ""),
+                    infoHtml: genInfo(b),
+                    allowed: S.planets.slice(),
+                    distTo: null,
+                    defaultSrc: pick ? pick.src : lastSrc("genscout", S.planets).id,
+                    srcKind: "genscout",
+                    oneClick: !!pick,
+                    noTpl: true,
+                    tplKey: "genscout",
+                    tplName: "Scout",
+                    missionType: "rogue_base_scout",
+                    target: {},
+                    cp: null,
+                    exclude: [],
+                    wantShips: Object.keys(last),
+                    autoFill: (st) => { dst = st; return last; },
+                    estimate: async (st, ships) => {
+                        dst = st;
+                        const r = await NL.postJson("/api/rogue-bases/" + b.id + "/scout-estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}) }, GEN_EST_NET);
+                        const j = r && r.ok ? r.data : null;
+                        return j && typeof j === "object" ? { ...j, fuelCost: num(j.fuelCost), travelTime: num(j.travelTime) } : null;
+                    },
+                    check: (list) => (list.length ? "" : ""),
+                    send: (x) => genPost("/api/rogue-bases/" + b.id + "/scout", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}) }),
+                    logLaunch: (ctx) => { if (pick)
+                        return; lsSet(GEN_SCOUT_KEY, Object.fromEntries(dst ? dst.ships.filter((s) => num(dst.act[s.key]) > 0).map((s) => [s.key, num(dst.act[s.key])]) : [])); void ctx; },
+                    done: (x) => { toast("Scouts sent to " + label + " from " + x.srcName + "."); genReload(); },
+                };
+                return fleetDialog2(cfg);
+            }
+            return { openGenesis, openGenesisCore };
+        };
     }
     {
         NL.fl226 = true;
@@ -34588,7 +34375,6 @@ nxtSnap | 92_gl_task_data | retired
     {
         NL.flPirates = true;
         NL.fl205 = NL.fl206 = NL.fl207 = NL.flPirates;
-        NL.pbrTbl = true;
         NL.fl210 = NL.fl211 = NL.flPirates;
         NL.fl212 = NL.fl213 = NL.flPirates;
         NL.fl230 = NL.flPirates;
@@ -34694,7 +34480,6 @@ nxtSnap | 92_gl_task_data | retired
                 if (!NL.flPirates)
                     return;
                 const TIP = NL.tipA || "data-nl2-tip";
-                const HEAD = "font:600 13.6px Rajdhani,\"Exo 2\",sans-serif;color:#8fb3d9;text-transform:none;letter-spacing:0";
                 NL.css("fl-pirates3", `
       
       .pirates-tab > [data-nl2-pce]{display:none!important}
@@ -34714,12 +34499,10 @@ nxtSnap | 92_gl_task_data | retired
       
       .nl2-pcon .nl2-pcon-c.nl2-pcon-done .nl2-pcon-k,.nl2-pcon .nl2-pcon-c.nl2-pcon-done .nl2-pcon-t,.nl2-pcon .nl2-pcon-c.nl2-pcon-done .nl2-pcon-p{color:#6b7280}
       .nl2-pcon .nl2-pcon-c.nl2-pcon-done .nl2-pcon-ok{color:#9ca3af;border-color:rgba(156,163,175,.4);background:rgba(156,163,175,.1)}
-      .nl2-pcon button.nl2-pcon-go{height:20px;min-width:0;font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#4ade80;border:1px solid rgba(34,197,94,.45);background:rgba(34,197,94,.12);border-radius:3px;padding:0 8px;line-height:18px}
-      .nl2-pcon button.nl2-pcon-go:hover:not(:disabled){background:rgba(34,197,94,.25);color:#86efac}
-      .nl2-pcon button.nl2-pcon-go:disabled{color:#9ca3af;border-color:rgba(156,163,175,.4);background:rgba(156,163,175,.1);opacity:1}
+      .nl2-pcon button.nl2-pcon-go{height:24px;min-width:0;padding:0 8px;line-height:22px}      
       .nl2-pcon .nl2-pcon-sep{flex:0 0 1px;width:1px;height:18px;background:#3b4a66;margin:0 28px}
-      .nl2-pcon button{font:600 13px Rajdhani,"Exo 2",sans-serif;height:24px;min-width:72px;padding:0 10px;border-radius:4px;cursor:pointer;text-align:center}
-      .nl2-pcon button:disabled{opacity:.5;cursor:default}
+      .nl2-pcon button:where(:not(.nl2-btn)){font:600 13px Rajdhani,"Exo 2",sans-serif;height:24px;min-width:72px;padding:0 10px;border-radius:4px;cursor:pointer;text-align:center}
+      .nl2-pcon button:where(:not(.nl2-btn)):disabled{opacity:.5;cursor:default}
       .nl2-pcon .nl2-pcon-ref{margin-left:auto;padding-left:18px;color:#8fb3d9}
       .nl2-pcon .nl2-pcon-ref b{color:#38bdf8;font-weight:700;font-variant-numeric:tabular-nums}
       .nl2-pcon .nl2-pcon-ref + .nl2-pcon-ref{margin-left:16px;padding-left:0}
@@ -34731,41 +34514,12 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-pbr .nl2-fpl-n{color:#5f7a94;font-weight:500}
       .nl2-pbr .nl2-fpl-ctl{display:inline-flex;gap:14px;align-items:center;margin-left:auto}
       .nl2-pbr .nl2-fpl-ctl label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
-      .nl2-pbr table.nl2-pbr-table{border-collapse:collapse;width:100%;table-layout:fixed}
-      .nl2-pbr-table th{${HEAD};text-align:left;padding:6px 8px;border-bottom:1px solid rgba(120,200,255,.12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;user-select:none}
-      .nl2-pbr-table th:last-child{cursor:default}
-      .nl2-pbr-table th .game-resource-icon{width:18px;height:18px;vertical-align:-4px}
-      .nl2-pbr-table td{font:500 15px Rajdhani,"Exo 2",sans-serif;color:#d9e6f7;padding:0 8px;height:34px;box-sizing:border-box;border-bottom:1px solid rgba(120,200,255,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-variant-numeric:tabular-nums}
-      .nl2-pbr-table td + td,.nl2-pbr-table th + th{border-left:1px solid rgba(120,200,255,.1)}
-      
-      .nl2-pbr-table tr.nl2-pbr-new td{background:rgba(56,189,248,.07)}
-      .nl2-pbr-table tr.nl2-pbr-new td:nth-child(2){font-weight:700;color:#fff}
-      .nl2-pbr-table td.nl2-pbr-act{text-align:right;overflow:visible}
-      .nl2-pbr .nl2-pbr-b,.nl2-pbr .nl2-pbr-gap{display:inline-block;width:84px;height:24px;box-sizing:border-box;margin-left:4px;vertical-align:middle}
-      .nl2-pbr .nl2-pbr-b{font:600 13px Rajdhani,"Exo 2",sans-serif;background:rgba(56,189,248,.1);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);border-radius:5px;padding:0 6px;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .nl2-pbr .nl2-pbr-b.nl2-pbr-saved{color:#fcd34d;border-color:rgba(252,211,77,.45);background:rgba(252,211,77,.08)}
-      .nl2-pbr .nl2-pbr-b.nl2-pbr-del{color:#f87171;border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.08)}
-      .nl2-pbr .nl2-pbr-pill{display:inline-block;width:70px;text-align:center;font-size:12px;font-weight:700;letter-spacing:.06em;line-height:20px;border-radius:3px;text-transform:uppercase}
-      .nl2-pbr .nl2-pbr-won{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.45)}
-      .nl2-pbr .nl2-pbr-lost{background:rgba(248,113,113,.12);color:#f87171;border:1px solid rgba(248,113,113,.45)}
-      .nl2-pbr .nl2-pbr-draw{background:rgba(148,163,184,.12);color:#cbd5e1;border:1px solid rgba(148,163,184,.4)}
-      .nl2-pbr .nl2-pbr-dim{color:#5f7a94}
-      .nl2-pbr .nl2-pbr-r{color:#f87171}
-      .nl2-pbr-table tr.nl2-pbr-tot td{color:#fcd34d;font-weight:700;border-top:1px solid rgba(252,211,77,.3);background:none}
-      .nl2-pbr-table td .game-resource-icon{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
-      .nl2-pbr .nl2-pbr-ri{margin-right:10px}
     `);
-                const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
-                const propUp = (el, want, n) => { let f = fiber(el); for (let i = 0; i < (n || 6) && f; i++, f = f.return) {
-                    const p = f.memoizedProps;
-                    if (p && typeof p === "object" && p[want] != null)
-                        return p[want];
-                } return null; };
+                const propUp = (el, want, n) => { const f = NL.fiberUp(el, (x) => { const p = x.memoizedProps; return !!p && typeof p === "object" && p[want] != null; }, n || 6); return f ? f.memoizedProps[want] : null; };
                 const txt = (el) => ((el && el.textContent) || "").replace(/\s+/g, " ").trim();
                 const num = (v) => Number(v) || 0;
                 const fmtN = (n) => Math.round(num(n)).toLocaleString("en-US");
                 const cap1 = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "");
-                const dash = () => NL.h("span", { class: "nl2-pbr-dim" }, "\u2014");
                 const opt = (k, def) => { const v = store.get(k, def); return v == null ? def : v; };
                 const isActiveMissions = (el) => {
                     if (!el.classList.contains("pirate-active") || el.classList.length !== 1)
@@ -34817,7 +34571,7 @@ nxtSnap | 92_gl_task_data | retired
                             kids.push(NL.h("span", { class: "nl2-pcon-sep" }));
                         const weekly = /weekly/i.test(c.type);
                         const tip = c.reward ? c.reward.replace(/^reward:?\s*/i, "Reward: ") : null;
-                        kids.push(NL.h("span", { class: "nl2-pcon-c" + (NL.fl223 && c.claimed ? " nl2-pcon-done" : ""), [TIP]: tip }, NL.h("span", { class: "nl2-pcon-k " + (weekly ? "nl2-pcon-w" : "nl2-pcon-d") }, (c.type || "").toUpperCase()), NL.h("span", { class: "nl2-pcon-t" }, c.title || "\u2014"), c.prog ? NL.h("span", { class: "nl2-pcon-p" }, c.prog) : null, c.claimed ? NL.h("span", { class: "nl2-pcon-ok" }, "Claimed") : null, c.claim ? NL.h("button", { type: "button", class: NL.fl223 ? "nl2-pcon-go" : "nl2-c-green", disabled: !!c.claim.disabled, onclick: (e) => { e.stopPropagation(); c.claim.click(); NL._kick(); } }, txt(c.claim) || "Claim") : null, c.reroll ? NL.h("button", { type: "button", class: "nl2-c-blue", disabled: !!c.reroll.disabled, [TIP]: c.reroll.getAttribute("title") || null, onclick: (e) => { e.stopPropagation(); c.reroll.click(); NL._kick(); } }, txt(c.reroll) || "Reroll") : null));
+                        kids.push(NL.h("span", { class: "nl2-pcon-c" + (NL.fl223 && c.claimed ? " nl2-pcon-done" : ""), [TIP]: tip }, NL.h("span", { class: "nl2-pcon-k " + (weekly ? "nl2-pcon-w" : "nl2-pcon-d") }, (c.type || "").toUpperCase()), NL.h("span", { class: "nl2-pcon-t" }, c.title || "\u2014"), c.prog ? NL.h("span", { class: "nl2-pcon-p" }, c.prog) : null, c.claimed ? NL.h("span", { class: "nl2-pcon-ok" }, "Claimed") : null, c.claim ? NL.h("button", { type: "button", class: NL.fl223 ? "nl2-btn nl2-t-b-ok nl2-pcon-go" : "nl2-c-green", disabled: !!c.claim.disabled, onclick: (e) => { e.stopPropagation(); c.claim.click(); NL._kick(); } }, txt(c.claim) || "Claim") : null, c.reroll ? NL.h("button", { type: "button", class: "nl2-c-blue", disabled: !!c.reroll.disabled, [TIP]: c.reroll.getAttribute("title") || null, onclick: (e) => { e.stopPropagation(); c.reroll.click(); NL._kick(); } }, txt(c.reroll) || "Reroll") : null));
                     });
                     if (!cards.length)
                         kids.push(NL.h("span", { class: "nl2-pcon-p" }, "No contracts today"));
@@ -34832,12 +34586,6 @@ nxtSnap | 92_gl_task_data | retired
                 const RARE = { cryo_ice: "Cryo-Ice", plasma_core: "Plasma Core", bio_extract: "Bio-Extract", quantum_dust: "Quantum Dust", dark_matter: "Dark Matter", antimatter: "Antimatter" };
                 const BASE = new Set(RES.map((x) => x[0]));
                 const rareOf = (loot) => Object.entries(loot || {}).filter(([k, v]) => !BASE.has(k) && num(v) > 0).map(([k, v]) => ({ k, n: num(v), name: RARE[k] || cap1(String(k).replace(/_/g, " ")) })).sort((a, b) => b.n - a.n);
-                const rareCell = (list, cls) => {
-                    if (!list.length)
-                        return NL.h("td", cls ? { class: cls } : null, cls ? "" : dash());
-                    const show = list.slice(0, 3), more = list.length - show.length;
-                    return NL.h("td", { class: "nl2-pbr-rare" + (cls ? " " + cls : ""), [TIP]: list.map((x) => x.name + " " + fmtN(x.n)).join("\n") }, ...show.map((x) => NL.h("span", { class: "nl2-pbr-ri" }, RARE[x.k] ? NL.h("img", { class: "game-resource-icon", src: "/images/resources/" + x.k + ".webp", alt: "" }) : x.name + " ", fmtN(x.n))), more ? NL.h("span", { class: "nl2-pbr-dim" }, "+" + more) : null);
-                };
                 const OUT = { attacker_won: ["Victory", "nl2-pbr-won"], defender_won: ["Defeat", "nl2-pbr-lost"] };
                 const LVRE = /^(.+?)\s*\(Leadership Vessel\)$/i, lvName = (n) => { const m = LVRE.exec(String(n || "")); return m ? m[1] : null; };
                 const lossOf = (r) => (Array.isArray(r.attackerLosses) ? r.attackerLosses : []).map((x) => ({ n: num(x.lost != null ? x.lost : x.quantity), name: x.name || (NL.ships && NL.ships.name ? NL.ships.name(String(x.key || "")) : String(x.key || "").replace(/_/g, " ")) })).filter((x) => x.n > 0);
@@ -34873,12 +34621,11 @@ nxtSnap | 92_gl_task_data | retired
                     list.toggleAttribute("data-nl2-p205", tbl);
                     if (head)
                         head.toggleAttribute("data-nl2-p205", tbl);
-                    const sort = opt("br.sort", { k: "t", d: -1 }) || { k: "t", d: -1 };
                     const shown = RES.filter(([k]) => rows.some((r) => num(r.loot[k]) > 0));
                     for (const r of rows)
                         r.rare = rareOf(r.loot);
                     const anyRare = rows.some((r) => r.rare.length);
-                    const sig = JSON.stringify([tbl, sort, shown.map((x) => x[0]), rows.map((r) => [r.id, r.unread, r.saved, r.camp, r.tier, r.sys, r.lost, r.t, shown.map(([k]) => num(r.loot[k])), r.rare.map((x) => x.k + x.n).join()])]);
+                    const sig = JSON.stringify([tbl, shown.map((x) => x[0]), rows.map((r) => [r.id, r.unread, r.saved, r.camp, r.tier, r.sys, r.lost, r.t, shown.map(([k]) => num(r.loot[k])), r.rare.map((x) => x.k + x.n).join()])]);
                     if (box.dataset.sig === sig)
                         return;
                     box.dataset.sig = sig;
@@ -34892,29 +34639,7 @@ nxtSnap | 92_gl_task_data | retired
                         box._t = null;
                         return;
                     }
-                    if (NL.pbrTbl && NL.table && typeof NL.table.mount === "function") {
-                        sharedReports(box, bar, rows, shown, anyRare);
-                        return;
-                    }
-                    const keyOf = { res: (r) => r.out[0], camp: (r) => r.camp.toLowerCase(), tier: (r) => r.tier, sys: (r) => r.sys, lost: (r) => r.lost, t: (r) => r.t || 0 };
-                    for (const [k] of shown)
-                        keyOf["l." + k] = (r) => num(r.loot[k]);
-                    keyOf.rare = (r) => r.rare.reduce((a, x) => a + x.n, 0);
-                    const kf = keyOf[sort.k] || keyOf.t;
-                    const sorted = rows.slice().sort((a, b) => { const x = kf(a), y = kf(b); return (x < y ? -1 : x > y ? 1 : 0) * (sort.d || 1) || a.i - b.i; });
-                    const setSort = (k) => { const cur = opt("br.sort", { k: "t", d: -1 }) || {}; store.set("br.sort", { k, d: cur.k === k ? -(cur.d || 1) : (k === "t" || k === "lost" || k === "rare" || k.startsWith("l.") ? -1 : 1) }); NL._kick(); };
-                    const arrow = (k) => (sort.k === k ? (sort.d < 0 ? " \u25BE" : " \u25B4") : "");
-                    const th = (k, label, w) => NL.h("th", { style: w ? { width: w } : null, onclick: k ? () => setSort(k) : null }, label, k ? arrow(k) : "");
-                    const heads = [th("res", "Result", "96px"), th("camp", "Camp", ""), th("tier", "Tier", "96px"), th("sys", "System", "96px"), ...shown.map(([k, n]) => th("l." + k, [NL.h("img", { class: "game-resource-icon", src: "/images/resources/" + k + ".webp", alt: "" }), " ", n], "100px")), ...(anyRare ? [th("rare", "Rare", "200px")] : []), th("lost", "Ships lost", "96px"), th("t", "Time", "90px"), th(null, "", "292px")];
-                    const btn = (label, cls, on, tip) => NL.h("button", { type: "button", class: "nl2-pbr-b" + (cls ? " " + cls : ""), [TIP]: tip || null, onclick: (e) => { e.stopPropagation(); on(); NL._kick(); } }, label);
-                    const body = sorted.map((r) => NL.h("tr", { class: r.unread ? "nl2-pbr-new" : null, "data-nl2-rid": r.id != null ? String(r.id) : null }, NL.h("td", null, NL.h("span", { class: "nl2-pbr-pill " + r.out[1] }, r.out[0])), NL.h("td", null, r.camp), NL.h("td", null, r.tier || dash()), NL.h("td", null, r.sys || dash()), ...shown.map(([k]) => NL.h("td", null, num(r.loot[k]) > 0 ? fmtN(r.loot[k]) : dash())), ...(anyRare ? [rareCell(r.rare)] : []), NL.h("td", { class: r.lost ? "nl2-pbr-r" : null, [TIP]: r.lossTip || null }, r.lost ? r.lost + " ship" + (r.lost === 1 ? "" : "s") : dash()), NL.h("td", { [TIP]: Number.isFinite(r.t) ? (NL.fl382 ? fullUtc(r.t) : new Date(r.t).toLocaleString()) : null }, timeTxt(r.t) || dash()), NL.h("td", { class: "nl2-pbr-act" }, r.unread ? btn("Mark read", "nl2-pbr-mr", () => { r.c.click(); }) : NL.h("span", { class: "nl2-pbr-gap" }), r.saveB ? btn(r.saved ? "Saved" : "Save", r.saved ? "nl2-pbr-saved" : "", () => { r.saveB.dataset.nl2Toggled = "1"; r.saveB.click(); }, r.saveB.getAttribute("title")) : NL.h("span", { class: "nl2-pbr-gap" }), r.delB ? btn("Delete", "nl2-pbr-del", () => { r.delB.click(); }, r.delB.getAttribute("title")) : NL.h("span", { class: "nl2-pbr-gap" }))));
-                    if (rows.length > 1) {
-                        const lost = rows.reduce((a, r) => a + r.lost, 0);
-                        body.push(NL.h("tr", { class: "nl2-pbr-tot" }, NL.h("td", null, "Total"), NL.h("td", null, ""), NL.h("td", null, ""), NL.h("td", null, ""), ...shown.map(([k]) => NL.h("td", null, fmtN(rows.reduce((a, r) => a + num(r.loot[k]), 0)))), ...(anyRare ? [(() => { const m = {}; for (const r of rows)
-                                for (const x of r.rare)
-                                    m[x.k] = m[x.k] ? { ...m[x.k], n: m[x.k].n + x.n } : { ...x }; return rareCell(Object.values(m).sort((a, b) => b.n - a.n), "nl2-pbr-totr"); })()] : []), NL.h("td", null, lost ? lost + " ship" + (lost === 1 ? "" : "s") : "\u2014"), NL.h("td", null, ""), NL.h("td", null, "")));
-                    }
-                    box.replaceChildren(bar, NL.h("table", { class: "nl2-tbl nl2-pbr-table" }, NL.h("thead", null, NL.h("tr", null, heads)), NL.h("tbody", null, body)));
+                    sharedReports(box, bar, rows, shown, anyRare);
                 }
                 const RICON = (k) => "/images/resources/" + k + ".webp";
                 function sharedReports(box, bar, rows, shown, anyRare) {
@@ -35351,7 +35076,6 @@ nxtSnap | 92_gl_task_data | retired
         };
     }
     {
-        NL.fplTbl = true;
         NL.fl178 = true;
         NL.fl179 = true;
         NL.fl180 = true;
@@ -35393,14 +35117,13 @@ nxtSnap | 92_gl_task_data | retired
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-table th{font:700 12px Rajdhani,"Exo 2",sans-serif;color:#8fb3d9;text-transform:uppercase;letter-spacing:.5px;padding:6px 8px;border-bottom:1px solid rgba(120,200,255,.12);text-align:left;white-space:nowrap}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-table td{font:500 15px Rajdhani,"Exo 2",sans-serif;padding:5px 8px;height:24px;border-bottom:1px solid rgba(120,200,255,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-table td.nxs-act{text-align:right}
-      :is(.nl2-fpx,.nl2-fpx-surv) .nxs-table td.nxs-act .nxs-btn{width:84px;height:24px;font-size:13px;text-align:center;justify-content:center}
+      :is(.nl2-fpx,.nl2-fpx-surv) .nxs-table td.nxs-act .nxs-btn{width:84px;height:24px;text-align:center;justify-content:center}
       .nl2-mt-c1{width:200px}.nl2-mt-c2,.nl2-mt-c3{width:120px}.nl2-mt-c4,.nl2-mt-c5{width:140px}.nl2-mt-c6{width:auto}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-ruin .nxs-table col:nth-child(5){width:auto}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-ruin .nxs-table th:nth-child(1),.nl2-fpx .nxs-ruin .nxs-table td:nth-child(1){width:220px}.nl2-fpx .nxs-ruin .nxs-table th:nth-child(2),.nl2-fpx .nxs-ruin .nxs-table td:nth-child(2){width:140px}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-ruin .nxs-table th:nth-child(3),.nl2-fpx .nxs-ruin .nxs-table td:nth-child(3){width:120px}.nl2-fpx .nxs-ruin .nxs-table th:nth-child(4),.nl2-fpx .nxs-ruin .nxs-table td:nth-child(4){width:180px}
       .nl2-mt-chips{display:inline-flex;gap:4px;margin-left:10px;flex-wrap:wrap}
       .nl2-mt-chip{font:600 13px Rajdhani,"Exo 2",sans-serif;background:transparent;color:#8fb3d9;border:1px solid rgba(120,200,255,.12);border-radius:12px;height:24px;padding:0 10px;cursor:pointer}
-      .nl2-mt-chip.nl2-on{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.4);color:#e2f3ff}
       .nl2-mt-range{width:56px}
       :is(.nl2-fpx,.nl2-fpx-surv) .nxs-mineidle{text-align:left;font-size:14px;padding:4px 8px}
       .nl2-mt-foot{font-size:13px;padding:6px 8px}`);
@@ -35528,13 +35251,12 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-capc-warn{color:#fecaca;font-weight:700;line-height:1.35;margin:0 0 8px}
     .nl2-capc-why{color:#9fb3c8;font-size:13.5px;margin:0 0 14px}
     .nl2-capc-foot{display:flex;justify-content:flex-end;gap:8px}
-    .nl2-capc-foot button{font:600 14px Rajdhani,"Exo 2",sans-serif;height:30px;min-width:150px;border-radius:5px;cursor:pointer;padding:0 12px}
-    .nl2-capc-keep{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.4);color:#7dd3fc}
-    .nl2-capc-go{background:#a82f3a;border:1px solid #e06c75;color:#fff0f1}`);
+    .nl2-capc-foot button{height:30px;min-width:150px;padding:0 12px}      
+    `);
             const why = d.code === "LAST_STATION_CAPTURE_FLEET" ? "This is the last fleet capturing the station."
                 : d.code === "STATION_CAPTURE_MINIMUM_CP" ? "The fleets left would be under the " + (d.minimumCommandPoints ? Number(d.minimumCommandPoints).toLocaleString("en-US") + " " : "") + "command points a capture needs." : (d.message || "");
-            const keep = NL.h("button", { type: "button", class: "nl2-capc-keep" }, "Keep fleet");
-            const go = NL.h("button", { type: "button", class: "nl2-capc-go" }, "Recall and end capture");
+            const keep = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info nl2-capc-keep" }, "Keep fleet");
+            const go = NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-bad nl2-capc-go" }, "Recall and end capture");
             const ov = NL.h("div", { class: "nl2-capc", role: "dialog", "aria-modal": "true" }, NL.h("div", { class: "nl2-capc-box" }, NL.h("h3", null, "End the station capture?"), NL.h("p", { class: "nl2-capc-warn" }, NL.captureWarnText(hours)), why ? NL.h("p", { class: "nl2-capc-why" }, why) : null, NL.h("div", { class: "nl2-capc-foot" }, keep, go)));
             const done = (v) => { document.removeEventListener("keydown", esc, true); ov.remove(); resolve(v); };
             const esc = (e) => { if (e.key === "Escape") {
@@ -35563,42 +35285,17 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-fpl-bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:0 0 6px;font:600 14px Rajdhani,"Exo 2",sans-serif;color:#8fb3d9}
       .nl2-fpl-bar label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
       .nl2-fpl-bar .nl2-fpl-n{color:#5f7a94;font-weight:500}
-      .nl2-fpl table:where(:not(.nl2-t-tbl)){border-collapse:collapse;width:100%;table-layout:fixed}
-      .nl2-fpl table:where(:not(.nl2-t-tbl)) th{font:700 12px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-head,#8fb3d9);text-transform:uppercase;letter-spacing:.5px;text-align:left;padding:6px 8px;border-bottom:1px solid rgba(120,200,255,.12);white-space:nowrap}
-      .nl2-fpl table:where(:not(.nl2-t-tbl)) td{font:500 15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-info,#7fd4ff);padding:5px 8px;height:24px;border-bottom:1px solid rgba(120,200,255,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-      .nl2-fpl table:where(:not(.nl2-t-tbl)) td.nl2-fpl-act,.nl2-fpl table:where(:not(.nl2-t-tbl)) th.nl2-fpl-act{text-align:right;overflow:visible}
-      .nl2-fpl button.nl2-fpl-b{font:600 13px Rajdhani,"Exo 2",sans-serif;background:rgba(56,189,248,.1);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);border-radius:5px;height:24px;min-width:84px;padding:1px 8px;cursor:pointer;margin-left:4px}
-      .nl2-fpl button.nl2-fpl-b:disabled{opacity:.45;cursor:default}
-      .nl2-fpl button.nl2-fpl-ic{background:none;border:0;color:#8fb3d9;cursor:pointer;padding:0 4px;vertical-align:middle}
-      .nl2-fpl table:where(:not(.nl2-t-tbl)) tr.nl2-fpl-sent td{opacity:.5}
-      .nl2-fpl .nl2-fpl-dim{color:#5f7a94}
-      .nl2-fpl .nl2-fpl-r{color:#f87171}
-      .nl2-fpl .nl2-fpl-y{color:#f5b041}
-      .nl2-fpl-empty{color:#5f7a94;font:500 14px Rajdhani,sans-serif;padding:6px 8px}
       .nl2-fpl .nl2-t td.nl2-fpl-opp{color:var(--nl2-info)}      
-      .nl2-fpl-hid{margin-top:8px}
-      .nl2-fpl-hidbar{font:600 14px Rajdhani,"Exo 2",sans-serif;color:#8fb3d9;cursor:pointer;padding:4px 8px;user-select:none}
     `);
-                const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
-                const fkey = (el) => { const f = fiber(el); return f && f.key != null ? String(f.key) : null; };
-                const propsUp = (el, want) => { let f = fiber(el); for (let i = 0; i < 8 && f; i++, f = f.return) {
-                    const p = f.memoizedProps;
-                    if (p && typeof p === "object" && Array.isArray(p[want]))
-                        return p;
-                } return null; };
+                const fkey = (el) => NL.fiberKey(el) || null;
+                const propsUp = (el, want) => { const f = NL.fiberUp(el, (x) => { const p = x.memoizedProps; return !!p && typeof p === "object" && Array.isArray(p[want]); }, 8); return f ? f.memoizedProps : null; };
                 const txt = (el, sel) => { const e = el && el.querySelector(sel); return e ? (e.textContent || "").trim() : ""; };
                 const ts = (v) => { const t = v ? new Date(v).getTime() : NaN; return Number.isFinite(t) ? t : null; };
                 const left = (t) => { if (t == null)
                     return "\u2013"; const s = Math.max(0, Math.round((t - Date.now()) / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? h + "h " + String(m).padStart(2, "0") + "m" : m + "m"; };
                 const fmtN = (n) => Math.round(Number(n) || 0).toLocaleString("en-US");
                 const opt = (k, def) => { const v = store.get(k, def); return v == null ? def : v; };
-                const dash = () => NL.h("span", { class: "nl2-fpl-dim" }, "\u2013");
-                const nearCells = (kind, o) => { const n = NL.pve && NL.pve.near ? NL.pve.near(kind, o) : null; return [NL.h("td", null, n ? n.name : dash()), NL.h("td", null, n ? Math.round(n.dist) + " ly" : dash())]; };
                 const nearSig = (kind, o) => { const n = NL.pve && NL.pve.near ? NL.pve.near(kind, o) : null; return n ? n.name + Math.round(n.dist) : ""; };
-                const btn = (label, on, cls, dis) => NL.h("button", { type: "button", class: "nl2-fpl-b" + (cls ? " " + cls : ""), disabled: !!dis, onclick: (e) => { e.stopPropagation(); on(); } }, label);
-                const gameBtn = (g, cls) => { if (!g)
-                    return ""; const b = NL.h("button", { type: "button", class: "nl2-fpl-ic" + (cls ? " " + cls : ""), title: g.title || (g.textContent || "").trim(), onclick: (e) => { e.stopPropagation(); g.click(); NL._kick(); } }); for (const k of g.childNodes)
-                    b.appendChild(k.cloneNode(true)); return b; };
                 let ticking = null, prepped = false;
                 const prep = () => { if (prepped || !NL.pve || !NL.pve.prep)
                     return; prepped = true; NL.pve.prep().then(() => NL._kick && NL._kick()); };
@@ -35627,28 +35324,21 @@ nxtSnap | 92_gl_task_data | retired
                     const ctl = NL.tvRight ? [...openC, ...oneC, tvC] : [tvC, ...oneC, ...openC];
                     const info = tbl && view.info ? NL.h("span", { class: "nl2-fpl-n" }, view.info) : null;
                     const bar = NL.h("div", { class: "nl2-fpl-bar nl2-ctl3" }, view.title ? NL.h("strong", { class: "nl2-fpl-t" }, view.title) : null, info, view.note ? NL.h("span", { class: "nl2-fpl-n" }, view.note) : null, NL.h("span", { class: "nl2-fpl-ctl" }, ...ctl));
-                    if (view.tbl && shared()) {
-                        const T = view.tbl;
-                        if (!box._t) {
-                            box._bar = NL.h("div");
-                            box._th = NL.h("div");
-                            box.replaceChildren(box._bar, box._th);
-                            box._t = NL.table.mount(box._th, { ...T.opts, empty: () => box._empT || "" });
-                        }
-                        box._bar.replaceWith(bar);
-                        box._bar = bar;
-                        box._empT = T.empty;
-                        box._t.update(T.sections.filter((x) => x.rows.length));
-                        box._th.hidden = !tbl;
-                        if (tbl)
-                            tick();
-                        return;
+                    const T = view.tbl;
+                    if (!box._t) {
+                        box._bar = NL.h("div");
+                        box._th = NL.h("div");
+                        box.replaceChildren(box._bar, box._th);
+                        box._t = NL.table.mount(box._th, { ...T.opts, empty: () => box._empT || "" });
                     }
-                    box.replaceChildren(bar, ...(tbl ? [view.build()] : []));
+                    box._bar.replaceWith(bar);
+                    box._bar = bar;
+                    box._empT = T.empty;
+                    box._t.update(T.sections.filter((x) => x.rows.length));
+                    box._th.hidden = !tbl;
                     if (tbl)
                         tick();
                 }
-                const shared = () => !!(NL.fplTbl && NL.table && typeof NL.table.mount === "function");
                 const galaxy = (o) => (o && o.systemId ? "/galaxy?system=" + o.systemId : null);
                 const zoneSys = (o, label) => NL.table.zonePill((o && o.securityZone) || (o && NL.pve && NL.pve.zoneOf ? NL.pve.zoneOf(o.systemId) : ""), label || "\u2013", galaxy(o));
                 const nearV = (kind, o) => { const n = NL.pve && NL.pve.near ? NL.pve.near(kind, o) : null; return { near: n ? n.name : "\u2013", dist: n ? Math.round(n.dist) + " ly" : "\u2013", distN: n ? n.dist : Infinity }; };
@@ -35665,8 +35355,6 @@ nxtSnap | 92_gl_task_data | retired
                     g.click();
                     NL._kick();
                 } };
-                const table = (head, widths, rows, empty) => rows.length ? NL.h("table", null, NL.h("thead", null, NL.h("tr", null, head.map((t, i) => NL.h("th", { style: widths[i] ? { width: widths[i] } : null, class: i === head.length - 1 ? "nl2-fpl-act" : null }, t)))), NL.h("tbody", null, rows))
-                    : NL.h("div", { class: "nl2-fpl-empty" }, empty);
                 if (NL.fl166)
                     NL.watch(".pirates-tab", (tab) => {
                         if (!NL.pve || !NL.pve.open)
@@ -35696,21 +35384,14 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         const hidOpen = !!opt("pc.hidOpen", false);
                         const one = opt("pc.one", false);
-                        const W0 = ["110px", "110px", ""], H0 = ["Tier", "System", "Camp"];
-                        const W = [...W0, "70px", "150px", "140px", "90px", P ? "280px" : "190px"], H = [...H0, "HP", "Fleet", "Nearest Planet", "Distance", ""];
                         const tierOf = (r) => (/dread|marauder|scavenger|raider/.exec(String((r.o && r.o.tier) || r.tier || "").toLowerCase()) || [])[0] || "";
                         const oneFor = (r) => one && NL.fl185 && tierOf(r) !== "dread";
-                        const lead = (r) => { const c = { Camp: NL.h("td", { title: r.name }, r.name || dash()), Tier: NL.h("td", null, tierOf(r) ? NL.h("span", { class: "nl2-t228 nl2-t228-" + tierOf(r) }, NL.pirTier ? NL.pirTier(r.tier) : r.tier) : ((NL.pirTier ? NL.pirTier(r.tier) : r.tier) || dash())), System: NL.h("td", null, r.sys || dash()) }; return H0.map((k) => c[k]); };
-                        const cells = (r) => [...lead(r), NL.h("td", null, r.hp), NL.h("td", { class: r.known ? null : "nl2-fpl-dim" }, r.fleet || dash()), ...nearCells("camp", r.o)];
+                        const H0 = ["Tier", "System", "Camp"];
                         const pirRow = (r, hidRow) => {
                             const tr = NL.pirTier ? NL.pirTier(r.tier) : r.tier, t = tierOf(r), nv = nearV("camp", r.o);
                             return { key: "c" + r.o.id, r, P, hid: hidRow, one: oneFor(r), cls: r.sent || hidRow ? "nl2-t-row-dim" : "", tierN: t ? NL.h("span", { class: "nl2-t228 nl2-t228-" + t }, tr) : (tr || "\u2013"), vals: { tier: tr || "\u2013", sys: r.sys || "\u2013", camp: r.name || "\u2013", hp: r.hp, fleet: r.fleet || "\u2013", near: nv.near, dist: nv.dist }, sortVals: { hp: parseFloat(r.hp) || 0, dist: nv.distN }, sig: { tier: (tr || "") + t }, cellCls: r.known ? null : { fleet: "nl2-t-dim" }, tips: { camp: r.name || "" } };
                         };
-                        const hiddenBar = () => NL.h("div", { class: "nl2-fpl-hid" }, NL.h("div", { class: "nl2-fpl-hidbar", onclick: () => { store.set("pc.hidOpen", !hidOpen); NL._kick(); } }, (hidOpen ? "\u25BE" : "\u25B8") + " Hidden (" + hid.length + ")"), hidOpen ? table(H, W, hid.map((r) => NL.h("tr", { class: "nl2-fpl-sent" }, ...cells(r), NL.h("td", { class: "nl2-fpl-act" }, btn("Unhide", () => P.unhide(r.o.id))))), "") : null);
-                        place(tab, list, "pc", { one: true, info: rows.length + " camp" + (rows.length === 1 ? "" : "s"), sig: rows.map((r) => [r.o.id, r.hp, r.fleet, r.sent, nearSig("camp", r.o)].join(":")).join(",") + (P ? "|h" + hidOpen + ":" + hid.map((r) => r.o.id).join(",") : ""), build: () => {
-                                const t = table(H, W, rows.map((r) => NL.h("tr", { class: r.sent ? "nl2-fpl-sent" : null }, ...cells(r), NL.h("td", { class: "nl2-fpl-act" }, r.scout ? btn("Scout", () => { r.scout.click(); NL._kick(); }) : "", btn(r.sent ? "Sent" : "Attack", () => NL.pve.open("camp", r.o, { oneClick: oneFor(r) }), "nl2-fpl-go", r.sent), P ? btn("Hide", () => P.hide(r.o.id)) : ""))), "No pirate camps.");
-                                return P && hid.length ? NL.h("div", null, t, hiddenBar()) : t;
-                            }, tbl: shared() ? {
+                        place(tab, list, "pc", { one: true, info: rows.length + " camp" + (rows.length === 1 ? "" : "s"), sig: rows.map((r) => [r.o.id, r.hp, r.fleet, r.sent, nearSig("camp", r.o)].join(":")).join(",") + (P ? "|h" + hidOpen + ":" + hid.map((r) => r.o.id).join(",") : ""), tbl: {
                                 opts: { id: "fl-pirates", cols: [...H0.map((k) => ({ Tier: { k: "tier", l: "Tier", w: 110, cell: (x) => x.tierN }, System: { k: "sys", l: "System", w: 110, name: true, cell: (x) => zoneSys(x.r.o, x.r.sys) }, Camp: { k: "camp", l: "Camp", w: "flex" } })[k]), { k: "hp", l: "HP", w: 70 }, { k: "fleet", l: "Fleet", w: 150 }, ...NEAR_COLS], actions: { w: 90, list: [
                                             ACT("scout", "Scout", { show: (x) => !x.hid && !!x.r.scout, run: (x) => gameClick(x.r.scout) }),
                                             ACT("unhide", "Unhide", { show: (x) => x.hid, run: (x) => x.P.unhide(x.r.o.id) }),
@@ -35719,7 +35400,7 @@ nxtSnap | 92_gl_task_data | retired
                                         ] } },
                                 empty: "No pirate camps.",
                                 sections: [{ id: "main", rows: rows.map((r) => pirRow(r, false)) }, { id: "hid", label: "Hidden", count: hid.length, hidden: true, rows: P ? hid.map((r) => pirRow(r, true)) : [] }],
-                            } : null });
+                            } });
                     });
                 if (NL.fl169)
                     NL.watch(".debris-tab", (tab) => {
@@ -35737,7 +35418,7 @@ nxtSnap | 92_gl_task_data | retired
                             return { c, o, sys: (o && o.systemName) || txt(c, ".debris-system-link"), res: o ? RES.filter(([k]) => Number(o[k]) > 0).map(([k, n]) => fmtN(o[k]) + " " + n).join(" \u00B7 ") : txt(c, ".expedition-mission-info"), tot, exp: o ? ts(o.expiresAt) : null, guard: !!(o && o.guardedByPirates), hide: c.querySelector(".debris-field-hide"), sent: o ? NL.pve.launched("deb", o.id) : false };
                         }).filter((r) => r.o);
                         const one = opt("deb.one", false);
-                        place(host, list, "deb", { one: true, info: rows.length + " field" + (rows.length === 1 ? "" : "s"), sig: rows.map((r) => [r.o.id, r.tot, left(r.exp), r.guard, r.sent, nearSig("deb", r.o)].join(":")).join(","), build: () => table(["System", "Resources", "Total", "Expires", "Nearest Planet", "Distance", ""], ["110px", "", "90px", "90px", "140px", "90px", "150px"], rows.map((r) => NL.h("tr", { class: r.sent ? "nl2-fpl-sent" : null }, NL.h("td", null, r.sys || dash(), r.guard ? NL.h("span", { class: "nl2-fpl-r", title: "Guarded by pirates" }, " \u2694") : ""), NL.h("td", { title: r.res }, r.res || dash()), NL.h("td", null, fmtN(r.tot)), NL.h("td", null, left(r.exp)), ...nearCells("deb", r.o), NL.h("td", { class: "nl2-fpl-act" }, gameBtn(r.hide), btn(r.sent ? "Sent" : "Collect", () => NL.pve.open("deb", r.o, { oneClick: one && NL.fl185 }), "nl2-fpl-go", r.sent)))), "No debris fields."), tbl: shared() ? {
+                        place(host, list, "deb", { one: true, info: rows.length + " field" + (rows.length === 1 ? "" : "s"), sig: rows.map((r) => [r.o.id, r.tot, left(r.exp), r.guard, r.sent, nearSig("deb", r.o)].join(":")).join(","), tbl: {
                                 opts: { id: "fl-debris", cols: [{ k: "sys", l: "System", w: 130, name: true, cell: (x) => (x.r.guard ? NL.h("span", null, zoneSys(x.r.o, x.r.sys), NL.h("span", { class: "nl2-t-bad", "data-nl2-tip": "Guarded by pirates" }, " \u2694")) : zoneSys(x.r.o, x.r.sys)) }, { k: "res", l: "Resources", w: "flex" }, { k: "tot", l: "Total", w: 90 }, { k: "exp", l: "Expires", w: 90 }, ...NEAR_COLS], actions: { w: 90, list: [
                                             ACT("hide", "Hide", { show: (x) => !!x.r.hide, run: (x) => gameClick(x.r.hide) }),
                                             ACT("collect", "Collect", { cls: "nl2-t-b-ok", label: (x) => (x.r.sent ? "Sent" : "Collect"), enabled: (x) => !x.r.sent, tip: (x) => (x.r.sent ? "Our collectors are on the way" : ""), run: (x) => NL.pve.open("deb", x.r.o, { oneClick: x.one }) }),
@@ -35747,7 +35428,7 @@ nxtSnap | 92_gl_task_data | retired
                                             const nv = nearV("deb", r.o);
                                             return { key: "d" + r.o.id, r, one: one && NL.fl185, cls: r.sent ? "nl2-t-row-dim" : "", sig: { sys: (r.sys || "") + r.guard }, vals: { sys: r.sys || "\u2013", res: r.res || "\u2013", tot: fmtN(r.tot), exp: left(r.exp), near: nv.near, dist: nv.dist }, sortVals: { tot: r.tot, exp: r.exp == null ? Infinity : r.exp, dist: nv.distN }, tips: { res: r.res || "" } };
                                         }) }],
-                            } : null });
+                            } });
                     });
                 NL.fl578 = true;
                 NL.svNoOldest = true;
@@ -35785,13 +35466,8 @@ nxtSnap | 92_gl_task_data | retired
                         }).filter(Boolean);
                         const openOnly = opt("inv.open", true) !== false, one = opt("inv.one", false);
                         const rows = (openOnly ? all.filter((r) => r.anom || r.fr) : all).filter((r) => !(r.anom && NL.pve.invGone && NL.pve.invGone(r.o.id)));
-                        const act = (r) => r.anom ? btn(r.sent ? "Sent" : "Investigate", () => { const oc = one && NL.fl185; if (oc && NL.fl226 && NL.pve.invClick) {
-                            NL.pve.invClick(r.o.id);
-                            NL._kick();
-                        } NL.pve.open("inv", r.o, { oneClick: oc }); }, "nl2-fpl-go", r.sent)
-                            : r.fr ? (r.gs.length ? btn("Clear Guards", () => NL.pve.open("guards", r.o), "nl2-fpl-cg") : btn(r.sent ? "Sent" : "Send Freighters", () => NL.pve.open("salv", r.o), "nl2-fpl-sf", r.sent)) : "";
                         const rested = tab.querySelector(".survey-reports-heading .anomaly-rested-status");
-                        place(tab, list, "inv", { one: true, open: true, info: rows.length + (openOnly ? " open" : "") + " of " + all.length, title: "Investigate", note: rested ? (rested.textContent || "").replace(/\s+/g, " ").trim() : "", sig: rows.map((r) => [r.o.id, r.anom, r.fr, r.gs.length, left(r.exp), r.age, r.sent, nearSig("inv", r.o)].join(":")).join(","), build: () => table(["Location", "Result", "Zone", "Expires", "Age", "Nearest Planet", "Distance", ""], ["110px", "", "90px", "90px", "90px", "140px", "90px", "200px"], rows.map((r) => NL.h("tr", { class: r.sent ? "nl2-fpl-sent" : null }, NL.h("td", null, r.o.systemName || dash()), NL.h("td", { title: r.title, class: r.anom ? "nl2-fpl-y" : null }, r.title || dash(), r.gs.length ? NL.h("span", { class: "nl2-fpl-r" }, " \u00B7 guarded") : ""), NL.h("td", null, r.o.securityZone || dash()), NL.h("td", null, r.exp ? left(r.exp) : dash()), NL.h("td", null, r.age || dash()), ...nearCells("inv", r.o), NL.h("td", { class: "nl2-fpl-act" }, gameBtn(r.del), act(r)))), openOnly ? "No open anomalies or freight." : "No survey reports."), tbl: shared() ? {
+                        place(tab, list, "inv", { one: true, open: true, info: rows.length + (openOnly ? " open" : "") + " of " + all.length, title: "Investigate", note: rested ? (rested.textContent || "").replace(/\s+/g, " ").trim() : "", sig: rows.map((r) => [r.o.id, r.anom, r.fr, r.gs.length, left(r.exp), r.age, r.sent, nearSig("inv", r.o)].join(":")).join(","), tbl: {
                                 opts: { id: "fl-surveys", cols: [{ k: "loc", l: "Location", w: 110, name: true, cell: (x) => zoneSys(x.r.o, x.r.o.systemName) }, { k: "res", l: "Result", w: "flex", cell: (x) => (x.r.gs.length ? NL.h("span", null, x.r.title || "\u2013", NL.h("span", { class: "nl2-t-bad" }, " \u00B7 guarded")) : x.r.title || "\u2013") }, { k: "zone", l: "Zone", w: 90 }, { k: "exp", l: "Expires", w: 90 }, { k: "age", l: "Age", w: 90 }, ...NEAR_COLS], actions: { w: 130, list: [
                                             ACT("del", "Delete", { cls: "nl2-t-b-bad", icon: NL.svTrash ? TRASH : undefined, show: (x) => !!x.r.del, run: (x) => gameClick(x.r.del) }),
                                             ACT("inv", "Investigate", { show: (x) => x.r.anom, label: (x) => (x.r.sent ? "Sent" : "Investigate"), enabled: (x) => !x.r.sent, tip: (x) => (x.r.sent ? "Our investigators are on the way" : ""), run: (x) => { const oc = x.one; if (oc && NL.fl226 && NL.pve.invClick) {
@@ -35806,7 +35482,7 @@ nxtSnap | 92_gl_task_data | retired
                                             const nv = nearV("inv", r.o);
                                             return { key: "s" + r.o.id, r, one: one && NL.fl185, cls: r.sent ? "nl2-t-row-dim" : "", sig: { res: (r.title || "") + r.gs.length }, cellCls: r.anom ? { res: "nl2-fpl-opp" } : null, vals: { loc: r.o.systemName || "\u2013", res: r.title || "\u2013", zone: r.o.securityZone || "\u2013", exp: r.exp ? left(r.exp) : "\u2013", age: r.age || "\u2013", near: nv.near, dist: nv.dist }, sortVals: { exp: r.exp || Infinity, dist: nv.distN }, tips: { res: r.title || "" } };
                                         }) }],
-                            } : null });
+                            } });
                     });
             },
         });
@@ -35831,27 +35507,13 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
-        NL.flRuins2 = true;
         NL.feature({
             id: "fl-ruins2",
             set: "Fleet",
             name: "Ruins table clean-up",
-            desc: "FL-221: Fleet > Ruins shows all 10 rows with the full Survey button, fixed columns, a dim open count, sortable headers and no Last surveyed column.",
+            desc: "FL-221: Fleet > Ruins shows a dim open count, the pager, From and Refresh on one row, and no Last surveyed column.",
             init() {
-                if (!NL.flRuins2)
-                    return;
-                const HEAD = "font:600 13.6px Rajdhani,\"Exo 2\",sans-serif;color:#8fb3d9;text-transform:none;letter-spacing:0";
-                const T = ".nl2-fpx .nxs-ruin.nl2-ru3 .nxs-table.nl2-ru3-table";
-                NL.css("fl-ruins2", `
-      ${T} :is(th,td){width:auto}
-      ${T} :is(th,td):last-child{width:112px}
-      ${T} th{${HEAD};cursor:pointer;user-select:none}
-      ${T} th:last-child{cursor:default}
-      .nl2-ru3-table .nl2-mt-ar{color:#7fd4ff}
-      
-      .nl2-ru3-table td + td,.nl2-ru3-table th + th{border-left:1px solid rgba(120,200,255,.1)}
-      .nl2-ru3-c1{width:auto}.nl2-ru3-c2{width:160px}.nl2-ru3-c3{width:110px}.nl2-ru3-c4{width:112px}
-      .nl2-ru3 .nxs-ruinpg{margin-right:0}`);
+                NL.css("fl-ruins2", `.nl2-ru3 .nxs-ruinpg{margin-right:0}`);
             },
         });
     }
@@ -35861,8 +35523,6 @@ nxtSnap | 92_gl_task_data | retired
         NL.flSvScan = true;
         NL.flSvBadge = true;
         NL.css("fl-238", `
-  .nl2-svs .nl2-sv3-c4{width:110px}.nl2-svs-c6{width:110px}.nl2-svs-c7{width:auto}
-  .nl2-sv3-table th.nl2-svs-h{cursor:default}
   .nl2-svs-pill{display:inline-block;padding:1px 8px;border-radius:9px;font-weight:700;font-size:13px}
   .nl2-svs-wc1,.nl2-svs-t-raider{background:#14532d;color:#86efac}
   .nl2-svs-wc2,.nl2-svs-t-scavenger{background:#3f4f10;color:#d9f99d}
@@ -37132,8 +36792,7 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     await new Promise((res) => setTimeout(res, 300));
                     const el = modal.querySelector(".source-select") || modal.querySelector("[class*=\"source-select\"]");
-                    const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber"));
-                    for (let f = k ? el[k] : null, i = 0; f && i < 12; f = f.return, i++) {
+                    for (let f = NL.fiber(el), i = 0; f && i < 12; f = f.return, i++) {
                         const P = f.memoizedProps;
                         if (P && P.selectClassName === "source-select" && typeof P.onChange === "function" && Array.isArray(P.options)) {
                             const ok = near.find((m) => P.options.some((o) => String(o.value) === String(m.id) && !o.disabled));
@@ -37170,10 +36829,10 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     let refreshed = false;
                     const found = await NL.waitFor(() => {
-                        const t = document.querySelector(".fleet-tab-content .espionage-tab"), k = t && Object.keys(t).find((x) => x.startsWith("__reactFiber"));
-                        if (!k || t.querySelector(".spy-report-detail"))
+                        const t = document.querySelector(".fleet-tab-content .espionage-tab"), f0 = NL.fiber(t);
+                        if (!f0 || t.querySelector(".spy-report-detail"))
                             return null;
-                        for (let f = t[k], i = 0; f && i < 40; f = f.return, i++) {
+                        for (let f = f0, i = 0; f && i < 40; f = f.return, i++) {
                             const P = f.memoizedProps;
                             if (!P || !Array.isArray(P.reports))
                                 continue;
@@ -38294,13 +37953,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-flus table.nl2-tbl{width:900px;max-width:100%;font-size:14px;color:#d9e6f7}
       .nl2-flus table.nl2-tbl th{font-size:12px;font-weight:600;color:#8ea3bd;text-align:left;text-transform:uppercase;letter-spacing:.04em;--nl2-rowh:26px;border-bottom:1px solid rgba(148,163,184,.2)}
       .nl2-flus table.nl2-tbl td{text-align:left;--nl2-rowh:28px;border-bottom:1px solid rgba(148,163,184,.08)}
-      .nl2-flus .nl2-flus-num{font-variant-numeric:tabular-nums}
       .nl2-flus .nl2-flus-pl{cursor:pointer}.nl2-flus .nl2-flus-pl:hover{text-decoration:underline}
-      .nl2-flus .nl2-flus-st{display:inline-block;height:20px;line-height:18px;padding:0 10px;border:1px solid currentColor;border-radius:10px;font-size:12px;font-weight:600;text-transform:uppercase;box-sizing:border-box}
-      .nl2-flus .nl2-flus-st[data-s="unsupplied"]{color:#e6c34a;background:rgba(230,195,74,.12)}
-      .nl2-flus .nl2-flus-st[data-s="mothballed"],.nl2-flus .nl2-flus-st[data-s="deserted"]{color:#f87171;background:rgba(248,113,113,.12)}
-      .nl2-flus .nl2-flus-st:not([data-s="unsupplied"]):not([data-s="mothballed"]):not([data-s="deserted"]){color:#94a3b8;background:rgba(148,163,184,.12)}
-      .nl2-flus tr.nl2-flus-tot td{color:#fcd34d;font-weight:600;border-bottom:0}
       .nl2-flus > .nl2-flus-t{max-width:900px}  `);
                 let sup = null, open = !!st.get("open", false), sig = "";
                 NL.onData(/^\/api\/fleet\/supply$/, (p, d) => { if (d && typeof d === "object") {
@@ -38337,30 +37990,20 @@ nxtSnap | 92_gl_task_data | retired
                         box.replaceChildren(head);
                         return;
                     }
-                    if (NL.table && NL.table.mount) {
-                        if (!tbl) {
-                            tbl = NL.table.mount(tblBox, { id: "fl-unsupplied", cols: [{ k: "ship", l: "Ship", w: "flex", name: true }, { k: "qty", l: "Count", w: 120 }, { k: "loc", l: "Location", w: 180, cell: (row) => (row.r.planet ? (NL.planetLink ? NL.planetLink(row.r.loc) : NL.h("span", { class: "nl2-flus-pl nl2-t-link" }, row.r.loc))
-                                            : row.r.moon && NL.planetLink ? NL.planetLink(row.r.loc, { moon: true }) : row.r.loc) }, { k: "status", l: "Status", w: 150, cell: (row) => NL.h("span", { class: "nl2-t-pill" + (FUS_PILL[row.r.status] || "") }, row.r.label) }, { k: "unpaid", l: "Unpaid", w: 90 }] });
-                        }
-                        const seen = {};
-                        const rows = v.rows.map((r) => {
-                            let key = [r.ship, r.loc, r.status, r.unpaid].join("|");
-                            seen[key] = (seen[key] || 0) + 1;
-                            if (seen[key] > 1)
-                                key += "#" + seen[key];
-                            return { key, r, vals: { ship: r.ship, qty: NL.fmt(r.qty), loc: r.loc, status: r.label, unpaid: NL.fmt(r.unpaid) + " h" }, sortVals: { qty: r.qty, unpaid: r.unpaid }, sig: { loc: r.loc + r.planet + r.moon, status: r.status + r.label } };
-                        });
-                        tbl.update(rows, n > 1 ? { total: { label: "Total", vals: { qty: NL.fmt(v.rows.reduce((a, r) => a + r.qty, 0)) } } } : {});
-                        box.replaceChildren(head, tblBox);
-                        return;
+                    if (!tbl) {
+                        tbl = NL.table.mount(tblBox, { id: "fl-unsupplied", cols: [{ k: "ship", l: "Ship", w: "flex", name: true }, { k: "qty", l: "Count", w: 120 }, { k: "loc", l: "Location", w: 180, cell: (row) => (row.r.planet ? (NL.planetLink ? NL.planetLink(row.r.loc) : NL.h("span", { class: "nl2-flus-pl nl2-t-link" }, row.r.loc))
+                                        : row.r.moon && NL.planetLink ? NL.planetLink(row.r.loc, { moon: true }) : row.r.loc) }, { k: "status", l: "Status", w: 150, cell: (row) => NL.h("span", { class: "nl2-t-pill" + (FUS_PILL[row.r.status] || "") }, row.r.label) }, { k: "unpaid", l: "Unpaid", w: 90 }] });
                     }
-                    const tr = (r) => NL.h("tr", null, NL.h("td", null, r.ship), NL.h("td", { class: "nl2-flus-num" }, NL.fmt(r.qty)), NL.h("td", null, r.planet ? NL.h("span", { class: "nl2-flus-pl" }, r.loc) : r.loc), NL.h("td", null, NL.h("span", { class: "nl2-flus-st", "data-s": r.status }, r.label)), NL.h("td", { class: "nl2-flus-num" }, NL.fmt(r.unpaid) + " h"));
-                    const body = v.rows.map(tr);
-                    if (n > 1)
-                        body.push(NL.h("tr", { class: "nl2-flus-tot" }, NL.h("td", null, "Total"), NL.h("td", { class: "nl2-flus-num" }, NL.fmt(v.rows.reduce((a, r) => a + r.qty, 0))), NL.h("td"), NL.h("td"), NL.h("td")));
-                    const table = NL.h("table", { class: "nl2-tbl" }, NL.h("thead", null, NL.h("tr", null, ...["Ship", "Count", "Location", "Status", "Unpaid"].map((t) => NL.h("th", null, t)))), NL.h("tbody", null, ...body));
-                    NL.tableCols(table, [null, "120px", "180px", "150px", "90px"]);
-                    box.replaceChildren(head, NL.h("div", { class: "nl2-flus-body" }, table));
+                    const seen = {};
+                    const rows = v.rows.map((r) => {
+                        let key = [r.ship, r.loc, r.status, r.unpaid].join("|");
+                        seen[key] = (seen[key] || 0) + 1;
+                        if (seen[key] > 1)
+                            key += "#" + seen[key];
+                        return { key, r, vals: { ship: r.ship, qty: NL.fmt(r.qty), loc: r.loc, status: r.label, unpaid: NL.fmt(r.unpaid) + " h" }, sortVals: { qty: r.qty, unpaid: r.unpaid }, sig: { loc: r.loc + r.planet + r.moon, status: r.status + r.label } };
+                    });
+                    tbl.update(rows, n > 1 ? { total: { label: "Total", vals: { qty: NL.fmt(v.rows.reduce((a, r) => a + r.qty, 0)) } } } : {});
+                    box.replaceChildren(head, tblBox);
                 }
                 NL.watch(".fleet-page > .fleet-command-navigation", (nav) => {
                     const pg = nav.parentElement, v = NL.flUnsuppliedRows(sup, moons());
@@ -38484,10 +38127,7 @@ nxtSnap | 92_gl_task_data | retired
       .cc-page > section.cc-hero.cc-hero--active.nl2-emf-on > .cc-hero-main{flex:1 1 auto;min-width:0}
       .nl2-emf{display:flex;align-items:center;gap:10px;flex:0 0 auto}
       .nl2-emf-t{font-size:11.05px;color:rgb(192,204,224);white-space:nowrap}
-      .nl2-emf-b{display:flex;align-items:center;gap:7px;padding:2px 12px;border-radius:7px;cursor:pointer;
-        font:650 12.75px Rajdhani,"Exo 2",sans-serif;color:rgb(56,189,248);background:rgba(56,189,248,.14);border:.8px solid rgba(56,189,248,.35)}
-      .nl2-emf-b:hover{background:rgba(56,189,248,.24)}
-      .nl2-emf-b:disabled{opacity:.55;cursor:default}
+      .nl2-emf > button.nl2-btn{display:inline-flex;align-items:center;gap:7px;height:21px}   
       .nl2-emf-b svg{width:15px;height:15px}`);
                 let watched = null, mo = null;
                 const sync = (box, tb) => {
@@ -38519,7 +38159,7 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     }
                     if (!box) {
-                        box = NL.h("div", { class: "nl2-emf", "data-nl2-bctl": "" }, NL.h("span", { class: "nl2-emf-t" }), NL.h("button", { type: "button", class: "nl2-emf-b", onclick: () => {
+                        box = NL.h("div", { class: "nl2-emf", "data-nl2-bctl": "" }, NL.h("span", { class: "nl2-emf-t" }), NL.h("button", { type: "button", class: "nl2-emf-b nl2-btn nl2-t-b-info", onclick: () => {
                                 const gb = document.querySelector(".cc-fleet-overview > header.cc-fleet-toolbar button.cc-fleet-refresh");
                                 if (gb && !gb.disabled)
                                     gb.click();
@@ -38564,12 +38204,9 @@ nxtSnap | 92_gl_task_data | retired
                     NL._kick();
                 } });
                 NL.onData(/^\/api\/leadership$/, () => NL._kick());
-                const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
-                const keyOf = (el) => { let f = fiber(el); for (let i = 0; f && i < 4; i++, f = f.return)
-                    if (f.key != null)
-                        return String(f.key); return null; };
+                const keyOf = (el) => { const f = NL.fiberUp(el, (x) => x.key != null, 4); return f ? String(f.key) : null; };
                 const pageData = () => {
-                    const f = fiber(document.querySelector("section.cc-fleet-overview"));
+                    const f = NL.fiber(document.querySelector("section.cc-fleet-overview"));
                     for (let h = f && f.return && f.return.memoizedState; h; h = h.next) {
                         const v = h.memoizedState;
                         if (v && Array.isArray(v.locations))
@@ -39221,7 +38858,7 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     }
                     if (!box) {
-                        box = NL.h("div", { class: "nl2-emr", "data-nl2-bctl": "" }, NL.h("span", { class: "nl2-emr-t" }), NL.h("button", { type: "button", class: "nl2-emf-b nl2-emr-b", onclick: refresh }, "Refresh"));
+                        box = NL.h("div", { class: "nl2-emr", "data-nl2-bctl": "" }, NL.h("span", { class: "nl2-emr-t" }), NL.h("button", { type: "button", class: "nl2-emr-b nl2-btn nl2-t-b-info", onclick: refresh }, "Refresh"));
                         hero.appendChild(box);
                     }
                     hero.classList.add("nl2-emr-on");
@@ -39372,9 +39009,7 @@ nxtSnap | 92_gl_task_data | retired
       .cc-page > section.cc-hero.nl2-emr-on > .cc-hero-main{flex:1 1 auto;min-width:0}
       .nl2-emr{display:flex;align-items:center;gap:10px;flex:0 0 auto;margin-left:auto}
       .nl2-emr-t{font-size:11.05px;color:rgb(192,204,224);white-space:nowrap}
-      .nl2-emr-b{display:flex;align-items:center;gap:7px;padding:2px 12px;border-radius:7px;cursor:pointer;font:650 12.75px Rajdhani,"Exo 2",sans-serif;color:rgb(56,189,248);background:rgba(56,189,248,.14);border:.8px solid rgba(56,189,248,.35)}
-      .nl2-emr-b:hover{background:rgba(56,189,248,.24)}
-      .nl2-emr-b:disabled{opacity:.55;cursor:default}
+      .nl2-emr > button.nl2-btn{height:21px}   
       .nl2-emt-panel{background:rgb(11,21,37);border:.8px solid rgba(120,200,255,.12);border-radius:8px;padding:14px 18px;color:#d9e6f7}
       .nl2-emt-tools{display:flex;gap:10px;align-items:center;margin-bottom:8px}
       .nl2-emt-null{color:#4b6075}
@@ -39975,7 +39610,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-emr-ed select{width:220px}.nl2-emr-ed input{width:90px;text-align:right}
       .nl2-emr-ed button{border-radius:6px;padding:3px 12px;font-size:13px;cursor:pointer}
       .nl2-emr-ed button:disabled{cursor:default}
-      .nl2-emr-ed button.nl2-emr-cx{background:transparent;color:var(--nl2-text);border:1px solid rgba(255,255,255,.22)}
+      .nl2-emr-ed button.nl2-btn{height:23px}   
       .nl2-emr-ed .nl2-emr-x{padding:3px 8px}
       .nl2-emr-ed .nl2-emr-btns{display:flex;gap:8px;margin-top:4px}
       .nl2-emr-ed .nl2-emr-msg{color:#facc15;font-size:13px}`);
@@ -39984,9 +39619,8 @@ nxtSnap | 92_gl_task_data | retired
                     tee = d;
                     NL._kick();
                 } });
-                const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
                 const pageData = () => {
-                    const f = fiber(document.querySelector("section.cc-fleet-overview"));
+                    const f = NL.fiber(document.querySelector("section.cc-fleet-overview"));
                     for (let h = f && f.return && f.return.memoizedState; h; h = h.next) {
                         const v = h.memoizedState;
                         if (v && Array.isArray(v.locations))
@@ -40124,7 +39758,7 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             closeEd();
                             save(list);
-                        } }, "Save"), NL.h("button", { type: "button", class: "nl2-emr-cx", onclick: closeEd }, "Cancel")));
+                        } }, "Save"), NL.h("button", { type: "button", class: "nl2-btn", onclick: closeEd }, "Cancel")));
                     for (const x of start)
                         addRow(x.name, x.n);
                     box.after(ed);
@@ -40601,18 +40235,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 return out;
             }
-            const shipsBody = NL.fleetShips1 && NL.fleetShipsBody ? NL.fleetShipsBody : (state) => {
-                const by = new Map();
-                for (const s of state.ships || []) {
-                    const e = by.get(s.key) || { shipDefId: Number(s.key), quantity: 0 };
-                    if (s.damaged)
-                        e.damagedQuantity = (e.damagedQuantity || 0) + moN(s.qty);
-                    else
-                        e.quantity += moN(s.qty);
-                    by.set(s.key, e);
-                }
-                return [...by.values()].filter((e) => e.quantity > 0 || e.damagedQuantity > 0);
-            };
+            const shipsBody = (s) => NL.fleetShipsBody(s);
             const body = (state) => ({ missionType: "transfer", useHighway: !!state.highway, targetPlanetId: Number((state.target || {}).id), ordinaryMoonTravel: true, ships: shipsBody(state), attachLeader: !!state.leader, ...(moN(state.speed) > 0 && moN(state.speed) < 100 ? { speedFactor: moN(state.speed) / 100 } : {}) });
             function moonLoad(md, o, id) {
                 const kp = typeof o.keep === "function" ? o.keep(id) : (o.keep || {});
@@ -42097,72 +41720,46 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     box.dataset.sig = sig;
                     const head = NL.h("div", { class: "nl2-ph-n" }, shown.length + (shown.length === 1 ? " target" : " targets") + (hidden ? " \u00B7 " + hidden + " hidden" + (whyTxt ? " (" + whyTxt + ")" : "") : ""));
-                    if (NL.moPhTbl !== false && NL.table && NL.table.mount) {
-                        const host = NL.h("div", { class: "nl2-ph-host" });
-                        box.replaceChildren(head, host);
-                        const pick = new Map();
-                        NL.table.mount(host, {
-                            id: "mo-ph",
-                            cols: [
-                                { k: "target", l: "Target", w: "flex", sort: false, cell: (row) => NL.h("span", null, NL.h("span", { class: "nl2-ph-ic" }, row.r.icon), row.r.name) },
-                                { k: "owner", l: "Player", w: 190, sort: false },
-                                { k: "sys", l: "System", w: 84, sort: false },
-                                { k: "dist", l: "Distance", w: 96, sort: false },
-                            ],
-                            empty: "No colonized planets, moons or stations match.",
-                        }).update(shown.map((r) => {
-                            const d = lyOf(r.dist), out = Number.isFinite(rangeLy) && Number.isFinite(d) && d > rangeLy, key = r.kind + "|" + r.name + "|" + r.sys + "|" + r.i;
-                            if (!out)
-                                pick.set(key, r);
-                            return { key, r, cls: out ? "nl2-t-row-dim nl2-ph-out" : "nl2-ph-row", vals: { owner: r.owner || "\u2014", sys: r.sys || "\u2014", dist: out ? "out of range" : (Number.isFinite(d) ? NL.fmt(d) : "\u2014") }, tips: { target: r.name, owner: r.owner || "", dist: out ? "Beyond this moon's " + NL.fmt(rangeLy) + " ly range" : "" } };
-                        }));
-                        host.addEventListener("click", (e) => {
-                            const tr = e.target.closest("tbody tr[data-key]"), r = tr && pick.get(tr.dataset.key);
-                            if (!r)
-                                return;
-                            if (via) {
-                                pickVia(fleet, r);
-                                return;
-                            }
-                            const it = fleet.querySelectorAll(".moon-sensor-autocomplete .moon-sensor-autocomplete-item")[r.i];
-                            if (it)
-                                it.click();
-                        });
-                        return;
-                    }
-                    const t = NL.h("table", { class: "nl2-tbl nl2-ph-t" });
-                    NL.tableCols(t, [null, "190px", "84px", "96px"]);
-                    t.append(NL.h("thead", null, NL.h("tr", null, NL.h("th", null, "Target"), NL.h("th", null, "Player"), NL.h("th", null, "System"), NL.h("th", null, "Distance"))));
-                    const tb = NL.h("tbody");
-                    if (!shown.length)
-                        tb.append(NL.h("tr", { class: "nl2-ph-none" }, NL.h("td", { colspan: "4" }, "No colonized planets, moons or stations match.")));
-                    for (const r of shown) {
-                        const d = lyOf(r.dist), out = Number.isFinite(rangeLy) && Number.isFinite(d) && d > rangeLy;
-                        const tr = NL.h("tr", { class: "nl2-ph-row" + (out ? " nl2-ph-out" : ""), "data-i": String(r.i) }, NL.h("td", { "data-nl2-tip": r.name }, NL.h("span", { class: "nl2-ph-ic" }, r.icon), r.name), NL.h("td", { "data-nl2-tip": r.owner || null }, r.owner || "\u2014"), NL.h("td", null, r.sys || "\u2014"), NL.h("td", out ? { "data-nl2-tip": "Beyond this moon's " + NL.fmt(rangeLy) + " ly range" } : null, out ? "out of range" : (Number.isFinite(d) ? NL.fmt(d) : "\u2014")));
+                    const host = NL.h("div", { class: "nl2-ph-host" });
+                    box.replaceChildren(head, host);
+                    const pick = new Map();
+                    NL.table.mount(host, {
+                        id: "mo-ph",
+                        cols: [
+                            { k: "target", l: "Target", w: "flex", sort: false, cell: (row) => NL.h("span", null, NL.h("span", { class: "nl2-ph-ic" }, row.r.icon), row.r.name) },
+                            { k: "owner", l: "Player", w: 190, sort: false },
+                            { k: "sys", l: "System", w: 84, sort: false },
+                            { k: "dist", l: "Distance", w: 96, sort: false },
+                        ],
+                        empty: "No colonized planets, moons or stations match.",
+                    }).update(shown.map((r) => {
+                        const d = lyOf(r.dist), out = Number.isFinite(rangeLy) && Number.isFinite(d) && d > rangeLy, key = r.kind + "|" + r.name + "|" + r.sys + "|" + r.i;
                         if (!out)
-                            tr.addEventListener("click", () => { if (via) {
-                                pickVia(fleet, r);
-                                return;
-                            } const it = fleet.querySelectorAll(".moon-sensor-autocomplete .moon-sensor-autocomplete-item")[r.i]; if (it)
-                                it.click(); });
-                        tb.append(tr);
-                    }
-                    t.append(tb);
-                    box.replaceChildren(head, t);
+                            pick.set(key, r);
+                        return { key, r, cls: out ? "nl2-t-row-dim nl2-ph-out" : "nl2-ph-row", vals: { owner: r.owner || "\u2014", sys: r.sys || "\u2014", dist: out ? "out of range" : (Number.isFinite(d) ? NL.fmt(d) : "\u2014") }, tips: { target: r.name, owner: r.owner || "", dist: out ? "Beyond this moon's " + NL.fmt(rangeLy) + " ly range" : "" } };
+                    }));
+                    host.addEventListener("click", (e) => {
+                        const tr = e.target.closest("tbody tr[data-key]"), r = tr && pick.get(tr.dataset.key);
+                        if (!r)
+                            return;
+                        if (via) {
+                            pickVia(fleet, r);
+                            return;
+                        }
+                        const it = fleet.querySelectorAll(".moon-sensor-autocomplete .moon-sensor-autocomplete-item")[r.i];
+                        if (it)
+                            it.click();
+                    });
                 }
                 NL.watch(".moon-sensor-fleet", draw);
                 NL.css("mo-phalanx", `
       [data-nl2-ph] .moon-sensor-autocomplete{display:none!important}
       .nl2-ph-list{margin:6px 0 8px;width:100%}
       .nl2-ph-n{font-size:12px;color:#8a9bb5;margin:0 0 4px}
-      .nl2-ph-t{--nl2-rowh:30px;font-size:14px}
-      .nl2-ph-t th{font-size:12px;font-weight:600;color:#8a9bb5;text-align:left;padding:4px 8px;border-bottom:1px solid rgba(120,160,220,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .nl2-ph-t td{text-align:left;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid rgba(120,160,220,.1)}
       .nl2-ph-row{cursor:pointer}
       .nl2-ph-row:hover td{background:rgba(56,189,248,.12)}
       .nl2-ph-out{cursor:default;color:#6b7280}
       .nl2-ph-out:hover td{background:none}
-      .nl2-ph-none td{color:#8a9bb5}
       .nl2-ph-ic{display:inline-block;width:20px;margin-right:4px;text-align:center}
     `);
             },
@@ -42255,9 +41852,6 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-mthr-head .nl2-mthr-sp{flex:1}",
                     ".nl2-mthr-note{font-size:13.5px;color:#9fb0c8;margin:0 0 8px}",
                     ".nl2-mthr-desc{margin:0 0 10px;padding-left:20px;font-size:14px;color:#9fb0c8}.nl2-mthr-desc li{margin:2px 0}.nl2-mthr-desc b{color:#e6eefa;font-weight:700}",
-                    ".nl2-mthr table{border-collapse:collapse;table-layout:fixed;width:100%;max-width:1140px}",
-                    ".nl2-mthr th,.nl2-mthr td{text-align:left;padding:3px 8px;height:30px;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid rgba(120,150,190,.15)}",
-                    ".nl2-mthr th{font-size:13.5px;color:#9fb0c8;font-weight:600}",
                     ".nl2-mthr input[type=number]{width:104px;box-sizing:border-box}",
                     ".nl2-mthr input.nl2-bad{border-color:#e06c6c}",
                     ".nl2-mthr .nl2-mthr-msg{color:#e06c6c;font-size:13px}",
@@ -42338,10 +41932,10 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const save = () => { mtSt.set("m" + id, Object.fromEntries(MT_RES.map(([k]) => [k, vals[k].slice()]))); if (NL.navBadgeChanged)
                         NL.navBadgeChanged("/fleet"); };
-                    const tbody = NL.h("tbody"), tRows = [];
+                    const tRows = [];
                     for (const [k, c, label] of rows) {
                         const cap = mtN((m.cap || {})[c]), have = (m.res || {})[c];
-                        const msgSp = NL.h("span", { class: "nl2-mthr-msgc" }), msg = NL.h("td", null, msgSp), ins = [];
+                        const msgSp = NL.h("span", { class: "nl2-mthr-msgc" }), ins = [];
                         const check = () => {
                             const err = mtCheck(vals[k], cap), warn = err ? "" : mtWarn(vals[k], cap);
                             msgSp.textContent = "";
@@ -42359,39 +41953,33 @@ nxtSnap | 92_gl_task_data | retired
                                     save();
                             });
                             ins.push(inp);
-                            return NL.h("td", null, inp);
+                            return inp;
                         };
                         const c0 = cell(0), c1 = cell(1), c2 = cell(2);
-                        tbody.append(NL.h("tr", { "data-nl2-thr-row": k }, NL.h("td", null, label), NL.h("td", null, have == null ? "\u2014" : Math.floor(mtN(have)).toLocaleString("en-US")), NL.h("td", null, cap > 0 ? cap.toLocaleString("en-US") : "\u2014"), c0, c1, c2, msg));
-                        tRows.push({ key: k, name: label, n: [c0.firstChild, c1.firstChild, c2.firstChild], msgSp, vals: { have: have == null ? "\u2014" : Math.floor(mtN(have)).toLocaleString("en-US"), cap: cap > 0 ? cap.toLocaleString("en-US") : "\u2014" } });
+                        tRows.push({ key: k, name: label, n: [c0, c1, c2], msgSp, vals: { have: have == null ? "\u2014" : Math.floor(mtN(have)).toLocaleString("en-US"), cap: cap > 0 ? cap.toLocaleString("en-US") : "\u2014" } });
                         check();
                     }
-                    const colw = ["120px", "100px", "100px", "120px", "120px", "120px", ""];
-                    let tblNode = null;
-                    if (NL.moThrTbl !== false && NL.table && NL.table.mount) {
-                        tblNode = NL.h("div", { class: "nl2-mthr-host" });
-                        const inCell = (i) => (row) => row.n[i];
-                        NL.table.mount(tblNode, {
-                            id: "mo-thr",
-                            cols: [
-                                { k: "name", l: "Resource", w: 120, sort: false, name: true },
-                                { k: "have", l: "On moon", w: 100, sort: false },
-                                { k: "cap", l: "Storage", w: 100, sort: false },
-                                { k: "maintain", l: "Maintain", w: 120, sort: false, cell: inCell(0) },
-                                { k: "supply", l: "Supply", w: 120, sort: false, cell: inCell(1) },
-                                { k: "collect", l: "Collect", w: 120, sort: false, cell: inCell(2) },
-                                { k: "msg", l: "", w: "flex", sort: false, cell: (row) => row.msgSp },
-                            ],
-                        }).update(tRows.map((r) => Object.assign(r, { vals: Object.assign({ name: r.name }, r.vals) })));
-                        tblNode.querySelectorAll("tbody tr[data-key]").forEach((tr) => tr.setAttribute("data-nl2-thr-row", tr.dataset.key));
-                    }
-                    const table = NL.h("table", null, NL.h("colgroup", null, ...colw.map((w) => NL.h("col", w ? { style: { width: w } } : null))), NL.h("thead", null, NL.h("tr", null, ...["Resource", "On moon", "Storage", "Maintain", "Supply", "Collect", ""].map((t) => NL.h("th", null, t)))), tbody);
+                    const tblNode = NL.h("div", { class: "nl2-mthr-host" });
+                    const inCell = (i) => (row) => row.n[i];
+                    NL.table.mount(tblNode, {
+                        id: "mo-thr",
+                        cols: [
+                            { k: "name", l: "Resource", w: 120, sort: false, name: true },
+                            { k: "have", l: "On moon", w: 100, sort: false },
+                            { k: "cap", l: "Storage", w: 100, sort: false },
+                            { k: "maintain", l: "Maintain", w: 120, sort: false, cell: inCell(0) },
+                            { k: "supply", l: "Supply", w: 120, sort: false, cell: inCell(1) },
+                            { k: "collect", l: "Collect", w: 120, sort: false, cell: inCell(2) },
+                            { k: "msg", l: "", w: "flex", sort: false, cell: (row) => row.msgSp },
+                        ],
+                    }).update(tRows.map((r) => Object.assign(r, { vals: Object.assign({ name: r.name }, r.vals) })));
+                    tblNode.querySelectorAll("tbody tr[data-key]").forEach((tr) => tr.setAttribute("data-nl2-thr-row", tr.dataset.key));
                     const reset = NL.h("button", { type: "button", class: "nl2-c-blue", title: "Put this moon back on the default thresholds" }, "Reset to defaults");
                     reset.addEventListener("click", () => { mtSt.set("m" + id, null); box.dataset.moon = ""; draw(pg); if (NL.navBadgeChanged)
                         NL.navBadgeChanged("/fleet"); });
                     const copy = NL.h("button", { type: "button", class: "nl2-c-blue", title: "Copy these thresholds to other moons" }, "Copy to other moons");
                     copy.addEventListener("click", () => copyDialog(id));
-                    box.append(NL.h("div", { class: "nl2-mthr-head" }, NL.h("h3", null, "Thresholds" + (m.name ? " \u00B7 " + String(m.name).replace(/\s*\[[^\]]*\]\s*$/, "") : "")), NL.h("span", { class: "nl2-mthr-sp" }), reset, copy), NL.h("ul", { class: "nl2-mthr-desc" }, NL.h("li", null, NL.h("b", null, "Maintain"), ": when the moon drops below this, Fleet > Transfer shows a Supply row. 0 = never supply."), NL.h("li", null, NL.h("b", null, "Supply"), ": a Supply run fills the moon back up to this (up to storage), and a Collect leaves this much behind."), NL.h("li", null, NL.h("b", null, "Collect"), ": when the moon goes above this, Fleet > Transfer shows a Collect row that takes everything above Supply. 0 = never collect.")), tblNode || table);
+                    box.append(NL.h("div", { class: "nl2-mthr-head" }, NL.h("h3", null, "Thresholds" + (m.name ? " \u00B7 " + String(m.name).replace(/\s*\[[^\]]*\]\s*$/, "") : "")), NL.h("span", { class: "nl2-mthr-sp" }), reset, copy), NL.h("ul", { class: "nl2-mthr-desc" }, NL.h("li", null, NL.h("b", null, "Maintain"), ": when the moon drops below this, Fleet > Transfer shows a Supply row. 0 = never supply."), NL.h("li", null, NL.h("b", null, "Supply"), ": a Supply run fills the moon back up to this (up to storage), and a Collect leaves this much behind."), NL.h("li", null, NL.h("b", null, "Collect"), ": when the moon goes above this, Fleet > Transfer shows a Collect row that takes everything above Supply. 0 = never collect.")), tblNode);
                 }
                 function copyDialog(id) {
                     const others = moonList.filter((x) => String(x.id) !== String(id));
@@ -42516,7 +42104,7 @@ nxtSnap | 92_gl_task_data | retired
                         return { key: String(d.id), type: d.key, name: d.name || d.key, have: ouNum(s.quantity), cargo: cargoOf(d, f), allowedCargo: d.allowedCargo || [] };
                     });
                 }
-                const shipsBody = NL.fleetShips1 && NL.fleetShipsBody ? NL.fleetShipsBody : (state) => (state.ships || []).filter((s) => ouNum(s.qty) > 0).map((s) => ({ shipDefId: Number(s.key), quantity: ouNum(s.qty) }));
+                const shipsBody = (s) => NL.fleetShipsBody(s);
                 async function collect(btn, op) {
                     const target = coords(op);
                     const lyTo = (p) => { const c = placeOf(p); return c && target ? Math.hypot(c.x - target.x, c.y - target.y) : null; };
@@ -42971,36 +42559,28 @@ nxtSnap | 92_gl_task_data | retired
                     const cur = typeOf(op);
                     const sel = NL.h("select", null, ...OU_TYPES.map(([k, n]) => { const o = NL.h("option", { value: k }, n); if (k === cur)
                         o.selected = true; return o; }));
-                    const body = NL.h("tbody"), msg = NL.h("div", { class: "nl2-ou-msg" });
-                    const useT = NL.ouTbl !== false && NL.table && NL.table.mount, host = useT ? NL.h("div", { class: "nl2-ou-host" }) : null;
-                    let tbl = null;
+                    const msg = NL.h("div", { class: "nl2-ou-msg" }), host = NL.h("div", { class: "nl2-ou-host" });
                     const close = () => { ov.remove(); document.removeEventListener("keydown", esc); };
                     const esc = (e) => { if (e.key === "Escape")
                         close(); };
-                    const ov = NL.h("div", { class: "nl2-ou-ov" }, NL.h("div", { class: "nl2-ou-pan", role: "dialog" }, NL.h("h3", null, "Relocate \u00B7 " + (op.name || "Outpost"), NL.h("button", { type: "button", title: "Close", onclick: close }, "\u00D7")), NL.h("label", null, "Belt type ", sel), NL.h("table", null, NL.h("thead", null, NL.h("tr", null, NL.h("th", null, "Belt"), NL.h("th", null, "Field ID"), NL.h("th", null, "Distance"), NL.h("th", null, "Richness"), NL.h("th"))), body), msg));
-                    if (useT) {
-                        const old = ov.querySelector(".nl2-ou-pan > table");
-                        if (old)
-                            old.replaceWith(host);
-                        tbl = NL.table.mount(host, {
-                            id: "ou-reloc",
-                            cols: [
-                                { k: "belt", l: "Belt", w: "flex", sort: false, name: true },
-                                { k: "fid", l: "Field ID", w: 90, sort: false },
-                                { k: "dist", l: "Distance", w: 90, sort: false },
-                                { k: "rich", l: "Richness", w: 80, sort: false },
-                            ],
-                            actions: { w: 70, list: [{ k: "use", label: "Use", cls: "nl2-t-b-purple", run: async (row) => { const err = await fill(row.b.f.id, row.b.f.name); if (err)
-                                            msg.textContent = err;
-                                        else
-                                            close(); } }] },
-                        });
-                    }
+                    const ov = NL.h("div", { class: "nl2-ou-ov" }, NL.h("div", { class: "nl2-ou-pan", role: "dialog" }, NL.h("h3", null, "Relocate \u00B7 " + (op.name || "Outpost"), NL.h("button", { type: "button", title: "Close", onclick: close }, "\u00D7")), NL.h("label", null, "Belt type ", sel), host, msg));
+                    const tbl = NL.table.mount(host, {
+                        id: "ou-reloc",
+                        cols: [
+                            { k: "belt", l: "Belt", w: "flex", sort: false, name: true },
+                            { k: "fid", l: "Field ID", w: 90, sort: false },
+                            { k: "dist", l: "Distance", w: 90, sort: false },
+                            { k: "rich", l: "Richness", w: 80, sort: false },
+                        ],
+                        actions: { w: 70, list: [{ k: "use", label: "Use", cls: "nl2-t-b-purple", run: async (row) => { const err = await fill(row.b.f.id, row.b.f.name); if (err)
+                                        msg.textContent = err;
+                                    else
+                                        close(); } }] },
+                    });
                     ov.addEventListener("click", (e) => { if (e.target === ov)
                         close(); });
                     document.addEventListener("keydown", esc);
                     async function render() {
-                        body.textContent = "";
                         msg.textContent = "Loading belts\u2026";
                         const systems = await fieldIndex();
                         if (!systems) {
@@ -43008,16 +42588,7 @@ nxtSnap | 92_gl_task_data | retired
                             return;
                         }
                         const list = belts(systems, sel.value, op);
-                        if (tbl)
-                            tbl.update(list.map((b) => ({ key: String(b.f.id), b, name: b.f.name || b.s.systemName, vals: { belt: b.f.name || b.s.systemName, fid: String(b.f.id), dist: b.dist != null ? b.dist.toFixed(1) + " ly" : "\u2014", rich: ouNum(b.f.richness).toFixed(2) }, sortVals: { dist: b.dist != null ? b.dist : 1000000000 } })));
-                        for (const b of tbl ? [] : list) {
-                            const use = NL.h("button", { type: "button" }, "Use");
-                            use.addEventListener("click", async () => { const err = await fill(b.f.id, b.f.name); if (err)
-                                msg.textContent = err;
-                            else
-                                close(); });
-                            body.append(NL.h("tr", null, NL.h("td", null, b.f.name || b.s.systemName), NL.h("td", null, String(b.f.id)), NL.h("td", null, b.dist != null ? b.dist.toFixed(1) + " ly" : "\u2014"), NL.h("td", null, ouNum(b.f.richness).toFixed(2)), NL.h("td", null, use)));
-                        }
+                        tbl.update(list.map((b) => ({ key: String(b.f.id), b, name: b.f.name || b.s.systemName, vals: { belt: b.f.name || b.s.systemName, fid: String(b.f.id), dist: b.dist != null ? b.dist.toFixed(1) + " ly" : "\u2014", rich: ouNum(b.f.richness).toFixed(2) }, sortVals: { dist: b.dist != null ? b.dist : 1000000000 } })));
                         msg.textContent = list.length ? "Untouched (100%) Dead Space belts, nearest first, eruption belts left out. \"Use\" fills the field id into the game's Relocate panel and opens the game's confirm with the fuel and time."
                             : "No untouched belts of that type found.";
                     }
@@ -43057,9 +42628,8 @@ nxtSnap | 92_gl_task_data | retired
         const GA_ZONE = (z) => (z ? String(z).replace(/(^|_)(\w)/g, (m, a, c) => (a ? " " : "") + c.toUpperCase()) + " Space" : "");
         const gaNum = (v) => (Number.isFinite(+v) ? +v : null);
         function gaProps() {
-            const el = document.querySelector(".galaxy-page");
-            const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber"));
-            if (!k)
+            const f0 = NL.fiber(document.querySelector(".galaxy-page"));
+            if (!f0)
                 return null;
             let P = null, F = null, n = 0;
             const walk = (f, d) => {
@@ -43077,7 +42647,7 @@ nxtSnap | 92_gl_task_data | retired
                     f = f.sibling;
                 }
             };
-            walk(el[k].return, 0);
+            walk(f0.return, 0);
             return P ? { P, F: F || {} } : null;
         }
         let gaPS = { sweep: -1, pr: null };
@@ -43620,8 +43190,8 @@ nxtSnap | 92_gl_task_data | retired
             const add = (name, tag) => { if (name && tag && !map.has(name))
                 map.set(name, String(tag)); };
             for (const root of [document.querySelector(".galaxy-panel-area"), document.querySelector(".galaxy-page")]) {
-                const k = root && Object.keys(root).find((x) => x.startsWith("__reactFiber"));
-                if (!k)
+                const f0 = NL.fiber(root);
+                if (!f0)
                     continue;
                 let n = 0;
                 const walk = (f, d) => {
@@ -43643,7 +43213,7 @@ nxtSnap | 92_gl_task_data | retired
                         f = f.sibling;
                     }
                 };
-                walk(root === document.querySelector(".galaxy-page") ? root[k].return : root[k].child, 0);
+                walk(root === document.querySelector(".galaxy-page") ? f0.return : f0.child, 0);
             }
             return map;
         }
@@ -43697,8 +43267,8 @@ nxtSnap | 92_gl_task_data | retired
             }
             if (geHook && geHook.el === el)
                 return geHook;
-            const k = Object.keys(el).find((x) => x.startsWith("__reactFiber"));
-            if (!k)
+            const f0 = NL.fiber(el);
+            if (!f0)
                 return null;
             let q = null, n = 0;
             const walk = (f, d) => {
@@ -43719,14 +43289,14 @@ nxtSnap | 92_gl_task_data | retired
                     f = f.sibling;
                 }
             };
-            walk(el[k].return, 0);
+            walk(f0.return, 0);
             geHook = q ? { el, q } : null;
             return geHook;
         }
         function geColonies() {
             const el = document.querySelector(".galaxy-page");
-            const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber"));
-            if (!k)
+            const f0 = NL.fiber(el);
+            if (!f0)
                 return null;
             let out = null, n = 0;
             const walk = (f, d) => {
@@ -43742,7 +43312,7 @@ nxtSnap | 92_gl_task_data | retired
                     f = f.sibling;
                 }
             };
-            walk(el[k].return, 0);
+            walk(f0.return, 0);
             return out;
         }
         const geLive = () => { const h = geFind(); return h && h.q.lastRenderedState && h.q.lastRenderedState.colonyExtras ? h.q.lastRenderedState : null; };
@@ -44288,7 +43858,6 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl589 = true;
         NL.fl428 = true;
         NL.mineSlotKeep = true;
-        NL.pvTbl = true;
         NL.expRecent = true;
         NL.patReadout = true;
         NL.pveHw = true;
@@ -44298,7 +43867,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.pveQtyDash = true;
         NL.pveRdTone = true;
         NL.expFast = true;
-        NL.css("gl160", ".nxs-tplmsg{margin-left:8px;font-size:13px;white-space:nowrap}.nxs-btn.nxs-tplsure{border-color:#e06c75!important;color:#e06c75!important}");
+        NL.css("gl160", ".nxs-tplmsg{margin-left:8px;font-size:13px;white-space:nowrap}");
         NL.feature({
             id: "gl-pve-data",
             set: "Global",
@@ -45390,11 +44959,10 @@ nxtSnap | 92_gl_task_data | retired
                     const free = patFree(), can = patCanLaunch();
                     return "<span class=\"nxs-dim\">Salvage Patrols:</span> " + (S.patCap ? S.patCap.used + " / " + S.patCap.total : ps.length) + " out"
                         + (ends.length ? " <span class=\"nxs-dim\">\u00B7 next back at</span> " + clockOf(ends[0]) + " <span class=\"nxs-dim\">\u00B7 all back</span> " + clockOf(ends[ends.length - 1]) : "")
-                        + (S.patCap ? " <button type=\"button\" class=\"nxs-btn nxs-launchbtn\" data-patlaunch" + (can ? "" : " disabled " + NL.tipA + "=\"No patrol capacity free (" + free + " free)\"") + ">Launch Patrol</button>"
+                        + (S.patCap ? " <button type=\"button\" class=\"nl2-btn nl2-t-b-ok nxs-btn nxs-launchbtn\" data-patlaunch" + (can ? "" : " disabled " + NL.tipA + "=\"No patrol capacity free (" + free + " free)\"") + ">Launch Patrol</button>"
                             + (can || !NL.tipsOn ? "" : " <span class=\"nxs-r nxs-why\">No patrol capacity free</span>") : "");
                 }
                 const clockOf = (t) => (NL.fl382 ? NL.clock(t) : new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
-                const pvTbl = () => !!(NL.pvTbl && NL.table && typeof NL.table.mount === "function");
                 const nodeOf = (html) => { const sp = document.createElement("span"); sp.innerHTML = html || ""; return sp.childNodes.length === 1 && sp.firstChild.nodeType === 1 ? sp.firstChild : sp; };
                 const pvSort = (id, def) => { try {
                     return (NL.store && NL.store("nl2.tbl." + id + ".").get("sort", null)) || def;
@@ -45403,27 +44971,25 @@ nxtSnap | 92_gl_task_data | retired
                     return def;
                 } };
                 const DIST_T = { "nxs-g": "nl2-t-ok", "nxs-y": "nl2-t-warn", "nxs-r": "nl2-t-bad" };
-                function pvMount(sec, oldSel, id, colSig, opts, resort) {
+                function pvMount(sec, before, id, colSig, opts, resort) {
                     let host = sec.querySelector(":scope > .nl2-pvt[data-pvt=\"" + id + "\"]");
                     if (host && host._t && host._colSig === colSig)
                         return host;
                     if (host && host._t)
                         host._t.destroy();
-                    const old = sec.querySelector(oldSel);
                     if (!host) {
                         host = document.createElement("div");
                         host.className = "nl2-pvt";
                         host.setAttribute("data-pvt", id);
-                        if (old)
-                            old.after(host);
+                        const at = before && sec.querySelector(":scope > " + before);
+                        if (at)
+                            at.before(host);
                         else
                             sec.appendChild(host);
                         if (resort)
                             host.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("thead th"))
                                 setTimeout(resort, 0); }, true);
                     }
-                    if (old)
-                        old.hidden = true;
                     host._colSig = colSig;
                     host._empT = "";
                     host._t = NL.table.mount(host, { ...opts, empty: () => host._empT || "" });
@@ -45432,43 +44998,27 @@ nxtSnap | 92_gl_task_data | retired
                     host.appendChild(host._foot);
                     return host;
                 }
-                const SV3_SORT = "nl2.svSort", SV3_LIMIT = 20;
+                const SV3_LIMIT = 20;
                 const sv3On = (R) => !!R && R === S.survRoot;
                 const svScan = (R) => !!NL.flSvScan && sv3On(R);
-                const svCols = (R) => (svScan(R) ? 7 : 5);
                 const svWh = (x) => { const n = (/^C(\d)/i.exec(x.wh || "") || [])[1]; return x.wh ? "<span class=\"nl2-svs-pill nl2-svs-wc" + (n ? Math.min(+n, 4) : 0) + "\"" + (x.exp === Infinity ? "" : " " + NL.tipA + "=\"Closes " + (NL.fl382 ? NL.clock(x.exp) : new Date(x.exp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })) + "\"") + ">" + esc(x.wh) + "</span>" : ""; };
                 const svTier = (x) => { const t = (/dread|marauder|scavenger|raider/.exec(String(x.tier || "").toLowerCase()) || [])[0]; return x.tier ? "<span class=\"nl2-svs-pill nl2-svs-t-" + (t || "x") + "\">" + esc(x.tier) + "</span>" : ""; };
                 function sv3Show(rows, R) {
                     if (!sv3On(R))
                         return rows;
-                    const so = pvTbl() ? pvSort("fl-survey", { k: "dist", d: 1 }) : lsGet(SV3_SORT, null) || { k: "dist", d: 1 };
+                    const so = pvSort("fl-survey", { k: "dist", d: 1 });
                     const val = (r) => so.k === "sys" ? String(r.sy.name || "") : so.k === "from" ? String((r.o.p && r.o.p.name) || "") : so.k === "probes" ? num(r.o.qty) : r.dist;
                     const out = rows.map((r, i) => ({ r, i })).sort((a, b) => { const x = val(a.r), y = val(b.r); return x === y ? a.i - b.i : (typeof x === "string" ? x.localeCompare(y) : x - y) * so.d; }).map((x) => x.r);
                     return S.svAll ? out : out.slice(0, SV3_LIMIT);
                 }
-                const sv3More = (rows, R) => !sv3On(R) || rows.length <= SV3_LIMIT ? ""
-                    : "<tr class=\"nl2-sv3-more\"><td colspan=\"" + svCols(R) + "\"><button type=\"button\" class=\"nxs-btn\" data-svmore>" + (S.svAll ? "Show nearest " + SV3_LIMIT : "Show more (" + (rows.length - SV3_LIMIT) + ")") + "</button></td></tr>";
                 function sv3Ctl(R) {
                     if (!sv3On(R))
                         return;
                     const sel = R.querySelector("[data-survrng]");
                     if (sel && sel.value !== String(SURVEY_RANGE))
                         sel.value = String(SURVEY_RANGE);
-                    const so = lsGet(SV3_SORT, null) || { k: "dist", d: 1 };
-                    for (const h of R.querySelectorAll("[data-svsort]")) {
-                        const a = h.querySelector(".nl2-mt-ar"), t = h.getAttribute("data-svsort") === so.k ? (so.d > 0 ? " \u25B2" : " \u25BC") : "";
-                        if (a && a.textContent !== t)
-                            a.textContent = t;
-                    }
                 }
                 function sv3Click(e) {
-                    const h = e.target.closest && e.target.closest("[data-svsort]");
-                    if (h) {
-                        const k = h.getAttribute("data-svsort"), so = lsGet(SV3_SORT, null) || { k: "dist", d: 1 };
-                        lsSet(SV3_SORT, so.k === k ? { k, d: -so.d } : { k, d: 1 });
-                        paintSurvey();
-                        return;
-                    }
                     if (e.target.closest && e.target.closest("[data-svmore]")) {
                         S.svAll = !S.svAll;
                         paintSurvey();
@@ -45476,11 +45026,9 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 const SURV3_HTML = () => "<section class=\"nxs-wrap nxs-surv nl2-sv3" + (NL.flSvScan ? " nl2-svs" : "") + "\" hidden><div class=\"nxs-head\"><strong>Survey</strong><span class=\"nxs-info\"></span>"
                     + "<span class=\"nxs-hbtns nl2-ctl\"><span class=\"nxs-dim\">Range</span><select class=\"nxs-sel\" data-survrng " + NL.tipA + "=\"How far from your planets the Survey table looks\">" + SURVEY_RANGES.map((v) => "<option value=\"" + v + "\">" + v + " ly</option>").join("") + "</select>"
-                    + "<button type=\"button\" class=\"nxs-btn nxs-gfilter\" data-gfilter=\"surv\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"surv\" " + NL.tipA + "=\"Clear this table\u2019s filters\" hidden>Clear</button>"
-                    + "<button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"surv\" " + NL.tipA + "=\"Reload cooldowns, missions and probes\">Refresh</button></span></div>"
-                    + "<table class=\"nxs-table nl2-sv3-table\"><colgroup><col class=\"nl2-sv3-c1\"><col class=\"nl2-sv3-c2\"><col class=\"nl2-sv3-c3\"><col class=\"nl2-sv3-c4\">" + (NL.flSvScan ? "<col class=\"nl2-svs-c6\"><col class=\"nl2-svs-c7\">" : "") + "<col class=\"nl2-sv3-c5\"></colgroup><thead><tr>"
-                    + [["sys", "System"], ["from", "From"], ["probes", "Probes"], ["dist", "Distance"]].map(([k, t]) => "<th data-svsort=\"" + k + "\">" + t + "<span class=\"nl2-mt-ar\"></span></th>").join("")
-                    + (NL.flSvScan ? "<th class=\"nl2-svs-h\">Wormhole</th><th class=\"nl2-svs-h\">Pirate</th>" : "") + "<th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></section>";
+                    + "<button type=\"button\" class=\"nl2-btn nxs-btn nxs-gfilter\" data-gfilter=\"surv\">Filter</button><button type=\"button\" class=\"nl2-btn nxs-btn nxs-fclear\" data-fclear=\"surv\" " + NL.tipA + "=\"Clear this table\u2019s filters\" hidden>Clear</button>"
+                    + "<button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-rf\" data-refresh=\"surv\" " + NL.tipA + "=\"Reload cooldowns, missions and probes\">Refresh</button></span></div>"
+                    + "</section>";
                 function paintSurvey() {
                     const R = S.survRoot && S.survRoot.isConnected ? S.survRoot : null;
                     if (!R)
@@ -45494,39 +45042,11 @@ nxtSnap | 92_gl_task_data | retired
                     R.querySelector(".nxs-surv").hidden = !rows.length && !S.survFilt && !scans.length;
                     setFilterBtn(R.querySelector(".nxs-surv"), "surv");
                     sv3Ctl(R);
-                    const fold = capped && rows.length && !S.survOpen;
-                    const x238 = svScan(R), nc = svCols(R), blank2 = x238 ? "<td></td><td></td>" : "";
-                    if (pvTbl() && sv3On(R)) {
-                        sv4(R, rows, scans, capped, x238, origins);
-                        return;
-                    }
-                    const scanHtml = scans.map((x) => {
-                        const o = scanOrder(x.sysId)[0], sy = scanSys(x.sysId);
-                        return "<tr class=\"nxs-scanrow\"><td><a class=\"nxs-sys\" href=\"/galaxy?system=" + x.sysId + "\" data-nav>" + esc(x.name || ("System #" + x.sysId)) + "</a>"
-                            + (x238 ? "" : " <span class=\"nxs-y\" " + NL.tipA + "=\"Found by a moon scan\">" + esc(x.labels.join(" \u00B7 ")) + "</span>"
-                                + (x.exp === Infinity ? "" : " <span class=\"nxs-dim\">\u00B7 <span data-cdx data-cd=\"" + x.exp + "\"></span></span>")) + "</td>"
-                            + "<td>" + (o ? planetLink(o.p) : "<span class=\"nxs-dim\">\u2014</span>") + "</td><td>" + (o ? fmt(o.qty) : "<span class=\"nxs-dim\">\u2014</span>") + "</td>"
-                            + "<td>" + (o && sy ? Math.hypot(sy.x - o.x, sy.y - o.y).toFixed(1) + " ly" : "<span class=\"nxs-dim\">\u2014</span>") + "</td>"
-                            + (x238 ? "<td>" + svWh(x) + "</td><td>" + svTier(x) + "</td>" : "")
-                            + "<td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-scansurv=\"" + x.sysId + "\"" + (o ? "" : " disabled") + ">Survey</button></td></tr>";
-                    }).join("");
-                    const html0 = fold ? "<tr><td colspan=\"" + nc + "\" class=\"nxs-dim\"><button type=\"button\" class=\"nxs-btn\" data-survfold>Show " + rows.length + " system" + (rows.length > 1 ? "s" : "") + "</button> anomalies are capped until reset</td></tr>"
-                        : rows.length ? (capped ? "<tr><td colspan=\"" + nc + "\"><button type=\"button\" class=\"nxs-btn\" data-survfold>Collapse</button></td></tr>" : "") + sv3Show(rows, R).map((r) => "<tr" + (capped ? " class=\"nxs-capped\" " + NL.tipA + "=\"Anomalies are capped until the daily reset; surveys can still be launched\"" : "") + "><td><a class=\"nxs-sys\" href=\"/galaxy?system=" + r.sy.id + "\" data-nav>" + esc(r.sy.name || ("System #" + r.sy.id)) + "</a></td>"
-                            + "<td>" + planetLink(r.o.p) + "</td><td>" + fmt(r.o.qty) + "</td>"
-                            + "<td>" + r.dist.toFixed(1) + " ly</td>" + blank2
-                            + "<td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-survey=\"" + r.sy.id + "\">Survey</button></td></tr>").join("") + sv3More(rows, R)
-                            : "<tr><td colspan=\"" + nc + "\" class=\"nxs-dim\">" + (S.survFilt ? "Nothing matches the filter." : S.cache ? (origins.length ? "No eligible systems." : "No planet has a Probe.") : "Loading\u2026") + "</td></tr>";
-                    const html = scanHtml + (scans.length && !rows.length && !S.survFilt ? "" : html0);
-                    const tb = R.querySelector(".nxs-surv .nxs-tbody");
-                    if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
-                        applyUnder(tb);
-                    }
+                    sv4(R, rows, scans, capped, svScan(R), origins);
                 }
                 function sv4(R, rows, scans, capped, x238, origins) {
                     const sec = R.querySelector(".nxs-surv");
-                    const host = pvMount(sec, "table.nl2-sv3-table", "fl-survey", String(x238), { id: "fl-survey", cols: [
+                    const host = pvMount(sec, null, "fl-survey", String(x238), { id: "fl-survey", cols: [
                             { k: "sys", l: "System", w: 150, name: true, cell: (x) => NL.table.zonePill(pveZoneOf(x.id), x.vals.sys, "/galaxy?system=" + x.id) },
                             { k: "from", l: "From", w: 150, cell: (x) => x.fromN },
                             { k: "probes", l: "Probes", w: 90 },
@@ -45542,7 +45062,7 @@ nxtSnap | 92_gl_task_data | retired
                     const sysRow = (r) => ({ key: "s" + r.sy.id, id: r.sy.id, scan: false, o: r.o, fromN: nodeOf(planetLink(r.o.p)), whN: "", pirN: "", cls: capped ? "nl2-t-row-dim" : "", vals: { sys: r.sy.name || ("System #" + r.sy.id), probes: fmt(r.o.qty), dist: r.dist.toFixed(1) + " ly" }, sortVals: { dist: r.dist, probes: num(r.o.qty) }, sig: { from: r.o.p.id }, tips: capped ? { sys: "Anomalies are capped until the daily reset; surveys can still be launched" } : null });
                     const shown = sv3Show(rows, R).map(sysRow);
                     host._t.update([{ id: "scan", rows: scans.map(scanRow) }, capped ? { id: "cap", label: "Capped until reset", sub: "\u00B7 anomalies are capped until 00:00 server time", closed: true, count: rows.length, rows: shown } : { id: "main", rows: shown }].filter((x) => x.rows.length));
-                    const more = rows.length > SV3_LIMIT ? "<button type=\"button\" class=\"nxs-btn\" data-svmore>" + (S.svAll ? "Show nearest " + SV3_LIMIT : "Show more (" + (rows.length - SV3_LIMIT) + ")") + "</button>" : "";
+                    const more = rows.length > SV3_LIMIT ? "<button type=\"button\" class=\"nl2-btn nxs-btn\" data-svmore>" + (S.svAll ? "Show nearest " + SV3_LIMIT : "Show more (" + (rows.length - SV3_LIMIT) + ")") + "</button>" : "";
                     if (host._foot.__html !== more) {
                         host._foot.__html = more;
                         host._foot.innerHTML = more;
@@ -45717,7 +45237,7 @@ nxtSnap | 92_gl_task_data | retired
                     const c = gCount(k), t = c ? "Filter (" + c + ")" : "Filter";
                     if (fb.textContent !== t)
                         fb.textContent = t;
-                    fb.classList.toggle("nxs-on", c > 0);
+                    fb.classList.toggle("nl2-t-b-amber", c > 0);
                     setClearBtn(sec, c);
                 }
                 function setClearBtn(sec, c) {
@@ -46042,7 +45562,7 @@ nxtSnap | 92_gl_task_data | retired
                     ov.innerHTML = "<div class=\"nxs-modal\" role=\"dialog\" aria-modal=\"true\"><div class=\"nxs-mh\"><strong>Survey range</strong><button type=\"button\" class=\"nxs-x\" data-close aria-label=\"Close\">\u00D7</button></div>"
                         + "<div class=\"nxs-mb\"><div class=\"nxs-fo\">" + SURVEY_RANGES.map((v) => "<label><input type=\"radio\" name=\"nxsrange\" value=\"" + v + "\"" + (v === SURVEY_RANGE ? " checked" : "") + "> " + v + " ly</label>").join("") + "</div>"
                         + "<p class=\"nxs-dim nxs-fnote\">The Survey table lists dead-zone systems within this distance of one of your planets (default 20).</p>"
-                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nxs-btn nxs-go\" data-close>Done</button></div></div></div>";
+                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-go\" data-close>Done</button></div></div></div>";
                     ov.addEventListener("click", (e) => { if (e.target === ov || e.target.hasAttribute("data-close"))
                         closeModal(); });
                     ov.addEventListener("change", (e) => {
@@ -46075,7 +45595,7 @@ nxtSnap | 92_gl_task_data | retired
                     ov.innerHTML = "<div class=\"nxs-modal\" role=\"dialog\" aria-modal=\"true\"><div class=\"nxs-mh\"><strong>Filter</strong><button type=\"button\" class=\"nxs-x\" data-close aria-label=\"Close\">\u00D7</button></div>"
                         + "<div class=\"nxs-mb\"><div class=\"nxs-fgrid\">" + build() + "</div>"
                         + "<p class=\"nxs-dim nxs-fnote\">Nothing ticked in a group means no filter on it. Groups combine (all must match); within a group any tick matches.</p>"
-                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nxs-btn\" data-clear>Clear all</button><button type=\"button\" class=\"nxs-btn nxs-go\" data-close>Done</button></div></div></div>";
+                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nl2-btn nxs-btn\" data-clear>Clear all</button><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-go\" data-close>Done</button></div></div></div>";
                     ov.addEventListener("click", (e) => {
                         if (e.target === ov || e.target.hasAttribute("data-close")) {
                             closeModal();
@@ -46346,7 +45866,7 @@ nxtSnap | 92_gl_task_data | retired
                 function tplBarHtml(t, k) {
                     const cur = tplSel(t, k);
                     return "<span class=\"nxs-dim\">Template</span><span class=\"nxs-lc\"><select class=\"nxs-sel\" data-tplsel><option value=\"A\"" + (cur === "A" ? " selected" : "") + ">Template A</option><option value=\"B\"" + (cur === "B" ? " selected" : "") + ">Template B</option></select>"
-                        + "<button type=\"button\" class=\"nxs-btn\" data-tplcopy=\"" + (cur === "A" ? "AB" : "BA") + "\" " + NL.tipA + "=\"Copy this template onto the other one\">" + tplCopyLabel(cur) + "</button></span>";
+                        + "<button type=\"button\" class=\"nl2-btn nxs-btn\" data-tplcopy=\"" + (cur === "A" ? "AB" : "BA") + "\" " + NL.tipA + "=\"Copy this template onto the other one\">" + tplCopyLabel(cur) + "</button></span>";
                 }
                 function bindTplBar(ov, st, k, reload) {
                     ov.addEventListener("change", (e) => {
@@ -46390,14 +45910,14 @@ nxtSnap | 92_gl_task_data | retired
                             if (Object.keys(dst).length && b.getAttribute("data-tplsure") !== dir) {
                                 b.setAttribute("data-tplsure", dir);
                                 b.textContent = "Confirm overwrite";
-                                b.classList.add("nxs-tplsure");
+                                b.classList.add("nl2-t-b-bad");
                                 clearTimeout(b._t);
-                                b._t = setTimeout(() => { b.removeAttribute("data-tplsure"); b.classList.remove("nxs-tplsure"); b.textContent = label(); }, 5000);
+                                b._t = setTimeout(() => { b.removeAttribute("data-tplsure"); b.classList.remove("nl2-t-b-bad"); b.textContent = label(); }, 5000);
                                 return;
                             }
                             clearTimeout(b._t);
                             b.removeAttribute("data-tplsure");
-                            b.classList.remove("nxs-tplsure");
+                            b.classList.remove("nl2-t-b-bad");
                             b.textContent = label();
                             st.tpl[to] = { ...src };
                             lsSet(TEMPLATE_KEY, st.tpl);
@@ -47260,7 +46780,7 @@ nxtSnap | 92_gl_task_data | retired
                     const ends = exps.map((m) => (homeBy(m) || {}).t).filter((t) => t && t > Date.now()).sort((a, b) => a - b);
                     return "<span class=\"nxs-dim\">Expeditions:</span> " + (NL.expRecent ? Math.max(exps.length, expOut()) : exps.length) + " / " + EXP_MAX + " out"
                         + (ends.length ? " <span class=\"nxs-dim\">\u00B7 next back at</span> " + clockOf(ends[0]) + " <span class=\"nxs-dim\">\u00B7 all back</span> " + clockOf(ends[ends.length - 1]) : "")
-                        + " <button type=\"button\" class=\"nxs-btn nxs-launchbtn\" data-explaunch" + (free ? "" : " disabled " + NL.tipA + "=\"Both expedition slots are in use\"") + ">Launch Expedition</button>"
+                        + " <button type=\"button\" class=\"nl2-btn nl2-t-b-ok nxs-btn nxs-launchbtn\" data-explaunch" + (free ? "" : " disabled " + NL.tipA + "=\"Both expedition slots are in use\"") + ">Launch Expedition</button>"
                         + (free || !NL.tipsOn ? "" : " <span class=\"nxs-r nxs-why\">Both expedition slots are in use</span>")
                         + genesisHtml();
                 }
@@ -47915,9 +47435,9 @@ nxtSnap | 92_gl_task_data | retired
                     const cfg = {
                         title: "Expedition",
                         infoHtml: "<span class=\"nxs-dim\">Zone</span><span class=\"nxs-xpick\">"
-                            + Object.keys(EXP_ZONES).map((z) => "<button type=\"button\" class=\"nxs-btn" + (zone === z ? " nxs-on" : "") + "\" data-xz=\"" + z + "\"" + (S.expAccess[z] ? "" : " disabled " + NL.tipA + "=\"Needs " + esc(EXP_ZONES[z].need) + "\"") + ">" + esc(EXP_ZONES[z].label) + "</button>").join("")
+                            + Object.keys(EXP_ZONES).map((z) => "<button type=\"button\" class=\"nl2-chip nxs-btn\" aria-pressed=\"" + (zone === z) + "\" data-xz=\"" + z + "\"" + (S.expAccess[z] ? "" : " disabled " + NL.tipA + "=\"Needs " + esc(EXP_ZONES[z].need) + "\"") + ">" + esc(EXP_ZONES[z].label) + "</button>").join("")
                             + "</span><span class=\"nxs-dim\">Depth</span><span class=\"nxs-xpick\">"
-                            + Object.keys(EXP_DEPTHS).map((d) => "<button type=\"button\" class=\"nxs-btn" + (depth === +d ? " nxs-on" : "") + "\" data-xd=\"" + d + "\">" + d + " \u00B7 " + EXP_DEPTHS[d] + "</button>").join("") + "</span>"
+                            + Object.keys(EXP_DEPTHS).map((d) => "<button type=\"button\" class=\"nl2-chip nxs-btn\" aria-pressed=\"" + (depth === +d) + "\" data-xd=\"" + d + "\">" + d + " \u00B7 " + EXP_DEPTHS[d] + "</button>").join("") + "</span>"
                             + "<span class=\"nxs-dim\">Needs</span><span class=\"nxs-dim\">at least " + Z.min + " ships, incl. " + Object.entries(Z.reqs).map(([k, n]) => n + " " + cap1(k)).join(", ") + "</span>",
                         allowed: S.planets.slice(),
                         distTo: null,
@@ -48289,11 +47809,9 @@ nxtSnap | 92_gl_task_data | retired
                         rows.push({ m, dist, own });
                     }
                     rows.sort((a, b) => a.dist - b.dist || a.m.id - b.m.id);
-                    if (NL.flRuins2) {
-                        const so = (pvTbl() ? pvSort("fl-ruins", null) : lsGet(RU3_SORT, null)) || { k: "dist", d: 1 }, txt = (v) => String(v || "");
-                        const key = { name: (r) => txt(r.m.name), sys: (r) => txt(r.m.sysName), dist: (r) => r.dist }[so.k] || ((r) => r.dist);
-                        rows.sort((a, b) => { const x = key(a), y = key(b); return (typeof x === "number" ? x - y : x.localeCompare(y, undefined, { numeric: true })) * (so.d < 0 ? -1 : 1) || a.dist - b.dist || a.m.id - b.m.id; });
-                    }
+                    const so = pvSort("fl-ruins", null) || { k: "dist", d: 1 }, txt = (v) => String(v || "");
+                    const key = { name: (r) => txt(r.m.name), sys: (r) => txt(r.m.sysName), dist: (r) => r.dist }[so.k] || ((r) => r.dist);
+                    rows.sort((a, b) => { const x = key(a), y = key(b); return (typeof x === "number" ? x - y : x.localeCompare(y, undefined, { numeric: true })) * (so.d < 0 ? -1 : 1) || a.dist - b.dist || a.m.id - b.m.id; });
                     const pages = Math.max(1, Math.ceil(rows.length / RUIN_ROWS));
                     S.ruinPage = Math.min(Math.max(0, S.ruinPage || 0), pages - 1);
                     return { rows: rows.slice(S.ruinPage * RUIN_ROWS, S.ruinPage * RUIN_ROWS + RUIN_ROWS), total: rows.length, page: S.ruinPage, pages };
@@ -48318,20 +47836,9 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     const more = todo.length > 0, nMoons = Object.keys(st.moons).length;
                     const info = sec.querySelector(".nxs-info");
-                    let txt = !S.cache || !S.cache.ruin ? "waiting for the galaxy map\u2026" : RUIN_ROWS + " nearest Ancient moons"
-                        + (more ? (!ruinTried && !Object.keys(st.sys).length ? " \u00B7 waiting to start\u2026" : " \u00B7 " + (st.prev ? "weekly refresh: " : "building the list: ") + (all.length - todo.length) + " of " + all.length + " systems checked") : " \u00B7 " + nMoons + " on file");
-                    const ru3 = sec.classList.contains("nl2-ru3");
-                    if (ru3) {
-                        const other = Math.max(0, nMoons - total);
-                        txt = !S.cache || !S.cache.ruin ? "waiting for the galaxy map\u2026" : total + " open" + (other ? " \u00B7 " + other + " cooling or taken" : "")
-                            + (more ? " \u00B7 " + (!ruinTried && !Object.keys(st.sys).length ? "waiting to start\u2026" : (st.prev ? "weekly refresh: " : "building the list: ") + (all.length - todo.length) + " of " + all.length + " systems checked") : "");
-                        const so = lsGet(RU3_SORT, null) || { k: "dist", d: 1 };
-                        for (const h of sec.querySelectorAll("[data-rusort]")) {
-                            const a = h.querySelector(".nl2-mt-ar"), t = h.getAttribute("data-rusort") === so.k ? (so.d > 0 ? " \u25B2" : " \u25BC") : "";
-                            if (a && a.textContent !== t)
-                                a.textContent = t;
-                        }
-                    }
+                    const other = Math.max(0, nMoons - total);
+                    const txt = !S.cache || !S.cache.ruin ? "waiting for the galaxy map\u2026" : total + " open" + (other ? " \u00B7 " + other + " cooling or taken" : "")
+                        + (more ? " \u00B7 " + (!ruinTried && !Object.keys(st.sys).length ? "waiting to start\u2026" : (st.prev ? "weekly refresh: " : "building the list: ") + (all.length - todo.length) + " of " + all.length + " systems checked") : "");
                     if (info.textContent !== txt)
                         info.textContent = txt;
                     paintDig(sec);
@@ -48346,29 +47853,16 @@ nxtSnap | 92_gl_task_data | retired
                         if (nx.disabled !== (page >= pages - 1))
                             nx.disabled = page >= pages - 1;
                     }
-                    const sv = lsGet(RUIN_SURV_KEY, {}) || {}, now = Date.now();
+                    const now = Date.now();
                     const cool = lsGet(RUIN_COOL_KEY, {}) || {}, nextFree = Object.keys(st.moons).map((k) => num(cool[k])).filter((t) => t > now).sort((a, b) => a - b)[0];
-                    if (pvTbl() && ru3) {
-                        const host = pvMount(sec, "table.nl2-ru3-table", "fl-ruins", "1", { id: "fl-ruins", cols: [
-                                { k: "name", l: "Moon", w: 220, name: true, cell: (x) => (x.own ? NL.h("span", null, NL.planetLink(x.m.name, { moon: true }), NL.h("span", { class: "nl2-t-dim" }, " yours")) : x.m.name) },
-                                { k: "sys", l: "System", w: 160, cell: (x) => x.sysN },
-                                { k: "dist", l: "Distance", w: 120 },
-                                { k: "pad", l: "", w: "flex", cell: () => NL.h("span") }
-                            ], actions: { w: 90, list: [{ k: "sv", label: "Survey", cls: "nl2-t-b-info", run: (x) => openRuins(x.m.id, ruOne() ? { oneClick: true } : null) }] } }, () => { S.ruinPage = 0; paintRuins(); });
-                        host._empT = more ? "Looking for Ancient moons\u2026" : nMoons ? "Every Ancient moon on file is being surveyed or cooling down" + (nextFree ? " \u00B7 next one free at " + clockOf(nextFree) : "") + "." : "No Ancient moons within " + RUIN_RANGE + " ly of your planets.";
-                        host._t.update(rows.map(({ m, dist, own }) => ({ key: "m" + m.id, m, own, sysN: NL.table.zonePill(pveZoneOf(m.sysId), m.sysName || ("System #" + m.sysId), "/galaxy?system=" + m.sysId), vals: { name: m.name, dist: Math.round(dist) + " ly" }, sortVals: { dist, sys: String(m.sysName || "") }, sig: { name: m.name + own, sys: m.sysId + "" + m.sysName + pveZoneOf(m.sysId) }, cellCls: { dist: DIST_T[distCls(dist)] || "" } })));
-                        return;
-                    }
-                    const html = rows.length ? rows.map(({ m, dist, own }) => "<tr><td>" + esc(m.name) + (own ? " <span class=\"nxs-dim nxs-ruinown\">yours</span>" : "") + "</td><td>" + sysLinkHtml(m.sysId, m.sysName) + "</td>"
-                        + "<td><span class=\"" + distCls(dist) + "\">" + Math.round(dist) + " ly</span></td>"
-                        + (ru3 ? "" : "<td>" + (sv[m.id] ? "<span class=\"nxs-dim\" data-nl2-tip=\"" + esc(NL.fl382 ? (NL.gl589 !== false && NL.dateFull ? NL.dateFull(sv[m.id]) + " " + new Date(sv[m.id]).toISOString().slice(11, 19) : new Date(sv[m.id]).toISOString().replace("T", " ").slice(0, 19) + " UTC") : new Date(sv[m.id]).toLocaleString()) + "\">" + fmtAgo(now - sv[m.id]) + " ago</span>" : dashCell) + "</td>")
-                        + "<td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn\" data-ruin=\"" + m.id + "\">Survey</button></td></tr>").join("")
-                        : "<tr><td colspan=\"" + (ru3 ? 4 : 5) + "\" class=\"nxs-dim\">" + (more ? "Looking for Ancient moons\u2026" : nMoons ? "Every Ancient moon on file is being surveyed or cooling down" + (nextFree ? " \u00B7 next one free in <span data-cd=\"" + nextFree + "\"></span>" : "") + "." : "No Ancient moons within " + RUIN_RANGE + " ly of your dead-space planets.") + "</td></tr>";
-                    const tb = sec.querySelector(".nxs-tbody");
-                    if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
-                    }
+                    const host = pvMount(sec, null, "fl-ruins", "1", { id: "fl-ruins", cols: [
+                            { k: "name", l: "Moon", w: 220, name: true, cell: (x) => (x.own ? NL.h("span", null, NL.planetLink(x.m.name, { moon: true }), NL.h("span", { class: "nl2-t-dim" }, " yours")) : x.m.name) },
+                            { k: "sys", l: "System", w: 160, cell: (x) => x.sysN },
+                            { k: "dist", l: "Distance", w: 120 },
+                            { k: "pad", l: "", w: "flex", cell: () => NL.h("span") }
+                        ], actions: { w: 90, list: [{ k: "sv", label: "Survey", cls: "nl2-t-b-info", run: (x) => openRuins(x.m.id, ruOne() ? { oneClick: true } : null) }] } }, () => { S.ruinPage = 0; paintRuins(); });
+                    host._empT = more ? "Looking for Ancient moons\u2026" : nMoons ? "Every Ancient moon on file is being surveyed or cooling down" + (nextFree ? " \u00B7 next one free at " + clockOf(nextFree) : "") + "." : "No Ancient moons within " + RUIN_RANGE + " ly of your planets.";
+                    host._t.update(rows.map(({ m, dist, own }) => ({ key: "m" + m.id, m, own, sysN: NL.table.zonePill(pveZoneOf(m.sysId), m.sysName || ("System #" + m.sysId), "/galaxy?system=" + m.sysId), vals: { name: m.name, dist: Math.round(dist) + " ly" }, sortVals: { dist, sys: String(m.sysName || "") }, sig: { name: m.name + own, sys: m.sysId + "" + m.sysName + pveZoneOf(m.sysId) }, cellCls: { dist: DIST_T[distCls(dist)] || "" } })));
                 }
                 function xdigHtml(d) {
                     if (!NL.fl421 || !d || !d.hasResearch)
@@ -48383,7 +47877,7 @@ nxtSnap | 92_gl_task_data | retired
                         const n = num(ch.clueCount != null ? ch.clueCount : Array.isArray(ch.clues) ? ch.clues.length : ch.cluesFound), x = at(ch.expiresAt);
                         const site = ch.site && ch.site.moonId != null ? ch.site : null;
                         if (n >= need && site && digOn())
-                            parts.push("Dig site " + esc(site.moonName || "found") + (site.systemName ? " <span class=\"nxs-dim\">(" + esc(site.systemName) + ")</span>" : "") + (NL.digTake ? "" : " <button type=\"button\" class=\"nxs-btn nxs-launchbtn\" data-xdig>Send dig</button>"));
+                            parts.push("Dig site " + esc(site.moonName || "found") + (site.systemName ? " <span class=\"nxs-dim\">(" + esc(site.systemName) + ")</span>" : "") + (NL.digTake ? "" : " <button type=\"button\" class=\"nl2-btn nl2-t-b-ok nxs-btn nxs-launchbtn\" data-xdig>Send dig</button>"));
                         else
                             parts.push(n >= need ? "Dig site found \u00B7 launch it from the game\u2019s Ruins dig screen" : "Clue chain: " + n + " of " + need + " clues");
                         if (x && x > Date.now())
@@ -48605,403 +48099,10 @@ nxtSnap | 92_gl_task_data | retired
                     };
                     fleetDialog2(cfg);
                 }
-                const GEN_TIERS = { outpost: { massLimit: 40000, sizes: ["small"], mean: 10000 }, ambush: { massLimit: 100000, sizes: ["small"], mean: 30000 }, forge: { massLimit: 250000, sizes: ["small", "medium", "large"], mean: 75000 } };
-                const GEN_HAUL = ["bulk_carrier", "transport_shuttle"], GEN_MARGIN = 1.2, GEN_CP_SHARE = 0.1;
-                const GEN_RT_KEY = "nl2.genRetreat", GEN_SCOUT_KEY = "nl2.genScoutShips", GEN_EST_NET = { id: "pve-gen-est", _net: { until: 0, backoff: 0 } };
-                const genType = (tier, variant) => cap1(tier) + (variant != null && variant !== "" ? " " + variant : "");
-                NL.genType = genType;
-                const GEN_PROBLEM = { mass_exceeded: "The fleet is heavier than the base allows.", ship_size: "Some ships do not fit the tunnels.", too_late: "The fleet would arrive after the base fades.", busy: "An attack on this base is already on its way.", no_ships: "Select ships." };
-                function genStoresMax(tier) {
-                    const rs = [].concat((S.genData && Array.isArray(S.genData.reports)) ? S.genData.reports : [], NL.genesisLog ? NL.genesisLog() : []);
-                    return rs.filter((r) => r && r.tier === tier).reduce((a, r) => Math.max(a, num(r.stored)), 0);
-                }
-                NL.genStoresMax = genStoresMax;
-                const GEN_OWN_RUNS = 3, GEN_MEAN_X = 1.3;
-                function genNeed(tier, variant) {
-                    const seen = new Map();
-                    for (const r of [].concat((S.genData && Array.isArray(S.genData.reports)) ? S.genData.reports : [], NL.genesisLog ? NL.genesisLog() : []))
-                        if (r && r.tier === tier && num(r.stored) > 0)
-                            seen.set(r.id != null ? String(r.id) : seen.size + ":x", r);
-                    const all = [...seen.values()], own = all.filter((r) => String(r.variant) === String(variant)), use = own.length >= GEN_OWN_RUNS ? own : all;
-                    const mx = use.reduce((a, r) => Math.max(a, num(r.stored)), 0), mean = num((GEN_TIERS[tier] || {}).mean);
-                    return { need: mx > 0 ? mx : Math.ceil(mean * GEN_MEAN_X), mx, own: use === own && own.length > 0, n: use.length, mean };
-                }
-                NL.genNeed = genNeed;
-                const genBaseNow = (id) => ((S.genData && Array.isArray(S.genData.bases)) ? S.genData.bases : []).find((b) => b && String(b.id) === String(id)) || null;
-                const genShipsKV = (list) => (Array.isArray(list) ? list : []).filter((x) => x && num(x.quantity) > 0).map((x) => fmt(num(x.quantity)) + " " + genUnit(x.key)).join(", ");
-                const genUnit = (k) => String(k || "").replace(/^genesis_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bAi\b/, "AI");
-                NL.genUnit = genUnit;
-                async function genPost(path, body) {
-                    const r = await fetch(path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json", ...hcHead() }, body: JSON.stringify(body) });
-                    const j = await r.json().catch(() => null);
-                    if (!r.ok)
-                        throw Object.assign(new Error((j && (j.error || j.message)) || ("HTTP " + r.status)), { status: r.status, code: j && j.code, body: j });
-                    return j;
-                }
-                const genReload = () => setTimeout(() => { U(() => Promise.all([getJson("/api/rogue-bases"), missAfter()])).catch(() => { }); }, 1500);
-                const genHold = (st) => st.ships.reduce((a, x) => a + num(st.act[x.key]) * (num(x.cap) || num(FALLBACK_CAP[x.key])), 0);
-                function genHaulFill(st, need) {
-                    const haul = GEN_HAUL.map((k) => st.ships.find((x) => x.key === k && x.qty > 0)).filter(Boolean)[0];
-                    if (!haul)
-                        return null;
-                    const capH = num(haul.cap) || num(FALLBACK_CAP[haul.key]);
-                    if (!(capH > 0))
-                        return null;
-                    const others = st.ships.filter((x) => !GEN_HAUL.includes(x.key));
-                    if (need > 0) {
-                        const have = others.reduce((a, x) => a + num(st.act[x.key]) * (num(x.cap) || 0), 0);
-                        return { [haul.key]: Math.max(1, Math.ceil(Math.max(0, need - have) / capH)) };
-                    }
-                    const cp = others.reduce((a, x) => a + num(st.act[x.key]) * num(x.hp), 0), hpH = num(haul.hp);
-                    return cp > 0 && hpH > 0 ? { [haul.key]: Math.max(1, Math.ceil(cp * GEN_CP_SHARE / (1 - GEN_CP_SHARE) / hpH)) } : null;
-                }
-                function genAdd(st, b) {
-                    const g = genNeed(b.tier, b.variant), short = g.need - genHold(st);
-                    if (!(short > 0))
-                        return null;
-                    const h = GEN_HAUL.map((k) => st.ships.find((x) => x.key === k && x.id != null && x.qty > num(st.act[x.key]))).filter(Boolean)[0];
-                    const capH = h ? num(h.cap) || num(FALLBACK_CAP[h.key]) : 0;
-                    return capH > 0 ? { ship: h, n: Math.min(Math.ceil(short / capH), h.qty - num(st.act[h.key])) } : null;
-                }
-                function genShortNote(st, b, html) {
-                    const mx = genStoresMax(b.tier), hold = genHold(st);
-                    if (!st.ships.some((x) => num(st.act[x.key]) > 0))
-                        return "";
-                    if (NL.genTplFill) {
-                        const g = genNeed(b.tier, b.variant), a = genAdd(st, b);
-                        if (!(g.need > 0) || hold >= g.need)
-                            return "";
-                        const why = g.mx > 0 ? "largest " + (g.own ? genType(b.tier, b.variant) : cap1(b.tier)) + " stores seen " + fmt(g.mx) : "no " + cap1(b.tier) + " stores seen yet: the game\u2019s average " + fmt(g.mean) + " \u00D7 1.3";
-                        const E = html ? esc : (x) => x, nd = html && !(g.mx > 0) ? "<i>" + fmt(g.need) + "</i>" : fmt(g.need);
-                        return E("Fleet hold " + fmt(hold) + " is under ") + nd + E(" (" + why + ")." + (a ? " Add " + fmt(a.n) + " " + a.ship.name + (a.n === 1 || /s$/.test(a.ship.name) ? "" : "s") + "." : " Loot that does not fit burns."));
-                    }
-                    if (mx > 0) {
-                        const need = Math.ceil(mx * GEN_MARGIN);
-                        return hold < need ? "Fleet hold " + fmt(hold) + " is under " + fmt(need) + " (largest " + cap1(b.tier) + " stores seen " + fmt(mx) + " + 20%). Loot that does not fit burns." : "";
-                    }
-                    const hp = (k) => st.ships.filter((x) => (k ? GEN_HAUL.includes(x.key) : true)).reduce((a, x) => a + num(st.act[x.key]) * num(x.hp), 0);
-                    const all = hp(false), sh = all > 0 ? hp(true) / all : 0;
-                    return sh < GEN_CP_SHARE - 0.005 ? "Haulers are " + Math.round(sh * 100) + "% of the fleet\u2019s CP, under 10% (no " + cap1(b.tier) + " stores seen yet). Loot that does not fit burns." : "";
-                }
-                function genInfo(b, extra) {
-                    const T = GEN_TIERS[b.tier] || {}, sizes = Array.isArray(b.allowedShipSizes) && b.allowedShipSizes.length ? b.allowedShipSizes : T.sizes || ["small"];
-                    const gar = b.garrisonRevealed && Array.isArray(b.garrison) && b.garrison.length ? esc(genShipsKV(b.garrison)) : "<span class=\"nxs-dim\">Not scouted</span>";
-                    const fade = tsOf(b.deadlineAt);
-                    return "<span class=\"nxs-dim\">Base</span><span>" + esc(genType(b.tier, b.variant)) + (b.sectorName ? " <span class=\"nxs-dim\">\u00B7 Rift \u00B7 " + esc(NL.sectorShort(b.sectorName, b.sectorId)) + "</span>" : "") + "</span>"
-                        + "<span class=\"nxs-dim\">Tunnels</span><span>" + esc(sizes.map(cap1).join(", ")) + " ships \u00B7 mass up to " + fmt(num(b.massLimit) || num(T.massLimit)) + "</span>"
-                        + "<span class=\"nxs-dim\">Garrison</span><span>" + gar + "</span>"
-                        + (fade ? "<span class=\"nxs-dim\">Fades</span><span>" + esc(NL.clock ? NL.clock(fade) : new Date(fade).toLocaleString()) + "</span>" : "")
-                        + (extra || "");
-                }
-                const genSizes = (b) => (Array.isArray(b.allowedShipSizes) && b.allowedShipSizes.length ? b.allowedShipSizes : (GEN_TIERS[b.tier] || {}).sizes || ["small"]);
-                function genCheck(getSt, b, what) {
-                    return (list) => {
-                        if (!list.length)
-                            return "";
-                        const st = getSt(), e = st && st.est, out = [];
-                        const ml = num(e && e.massLimit) || num(b.massLimit) || num((GEN_TIERS[b.tier] || {}).massLimit);
-                        if (e && ml && num(e.mass) > ml)
-                            out.push("Fleet mass " + fmt(num(e.mass)) + " is over the " + fmt(ml) + " limit.");
-                        const bl = e && Array.isArray(e.blockedShips) ? e.blockedShips : [];
-                        if (bl.length)
-                            out.push("These ships do not fit the tunnels: " + bl.map((x) => (x && typeof x === "object" ? shipNm(x.name || x.key) : String(x))).join(", ") + ".");
-                        const pr = e && Array.isArray(e.problems) ? e.problems : [];
-                        for (const p of pr) {
-                            const k = typeof p === "string" ? p : String((p && (p.code || p.key || p.message)) || "");
-                            if ((k === "mass_exceeded" && out.length) || (k === "ship_size" && bl.length))
-                                continue;
-                            out.push(GEN_PROBLEM[k] || k);
-                        }
-                        if (what === "attack" && e && e.arrivesBeforeDeadline === false && !pr.includes("too_late"))
-                            out.push(GEN_PROBLEM.too_late);
-                        return out.filter(Boolean).join(" ");
-                    };
-                }
-                function openGenesis(base, mode, opts) {
-                    const b = genBaseNow(base && base.id) || base;
-                    if (!b || b.id == null) {
-                        toast("This Genesis base is gone.", true);
-                        return null;
-                    }
-                    if (!S.planets.length) {
-                        toast("No planet to launch from.", true);
-                        return null;
-                    }
-                    if (mode === "scout")
-                        return openGenScout(b, opts);
-                    if (b.attack) {
-                        toast("An attack on this base is already on its way.", true);
-                        return null;
-                    }
-                    const sizes = genSizes(b), tKey = "gen:" + b.tier + " " + num(b.variant), label = genType(b.tier, b.variant);
-                    let dst = null, rt = lsGet(GEN_RT_KEY, null);
-                    if (![null, 0.3, 0.5].includes(rt))
-                        rt = null;
-                    const rtSel = "<select class=\"nxs-sel\" data-grt>" + [[null, "Off"], [0.3, "30%"], [0.5, "50%"]].map(([v, l]) => "<option value=\"" + (v == null ? "" : v) + "\"" + (v === rt ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
-                    const mx = genStoresMax(b.tier), gNeed = genNeed(b.tier, b.variant);
-                    const storesTxt = NL.genTplFill
-                        ? (gNeed.mx > 0 ? "largest " + esc(gNeed.own ? genType(b.tier, b.variant) : cap1(b.tier)) + " seen " + fmt(gNeed.mx) : "none seen yet; average " + fmt(gNeed.mean) + " \u00D7 1.3") + " \u00B7 need " + (gNeed.mx > 0 ? fmt(gNeed.need) : "<i>" + fmt(gNeed.need) + "</i>")
-                        : (mx ? "largest " + esc(cap1(b.tier)) + " seen " + fmt(mx) + "; haulers filled for " + fmt(Math.ceil(mx * GEN_MARGIN)) : "none seen yet; haulers filled to 10% of CP");
-                    let gOv = null;
-                    const genAddRun = () => {
-                        const a = dst && genAdd(dst, b);
-                        if (!a || !gOv)
-                            return;
-                        const k = [...gOv.querySelectorAll(".nl2-fleet-row .nl2-fleet-k")].find((e) => (e.firstChild && e.firstChild.nodeValue) === a.ship.name);
-                        const i = k && k.closest(".nl2-fleet-row").querySelector(".nl2-fleet-qty:not(.nl2-fleet-tplq) input");
-                        if (!i)
-                            return;
-                        i.value = String(num(dst.act[a.ship.key]) + a.n);
-                        i.dispatchEvent(new Event("input", { bubbles: true }));
-                        cfg.redraw();
-                    };
-                    const massV = document.createElement("span");
-                    massV.textContent = "\u2014";
-                    const massPaint = (e, pend) => {
-                        const ml = num(e && e.massLimit) || num(b.massLimit) || num((GEN_TIERS[b.tier] || {}).massLimit), m = e ? num(e.mass) : null;
-                        massV.classList.toggle("nl2-fleet-stale", !!pend);
-                        if (!pend) {
-                            massV.textContent = m != null && ml ? fmt(m) + " / " + fmt(ml) + " (" + Math.round(m / ml * 100) + "%)" : ml ? "\u2014 / " + fmt(ml) : "\u2014";
-                            massV.classList.toggle("nl2-bad", m != null && ml > 0 && m > ml);
-                        }
-                    };
-                    const cfg = {
-                        live: ["gen", b.id],
-                        hangar: true,
-                        sumExtra: () => [["Mass", massV, { after: "Ships" }]],
-                        title: "Attack \u00B7 " + label + (b.sectorName ? " (" + NL.sectorShort(b.sectorName, b.sectorId) + ")" : ""),
-                        infoHtml: genInfo(b, "<span class=\"nxs-dim\">Stores</span><span class=\"nxs-dim\">" + storesTxt + "</span>"
-                            + "<span class=\"nxs-dim\">Retreat</span><span>" + rtSel + " <span class=\"nxs-dim\">leaves after losing this share of its hull, empty-handed</span></span>"),
-                        onOpen: (ov) => { gOv = ov; ov.addEventListener("change", (e) => { const t = e.target; if (!t.hasAttribute("data-grt"))
-                            return; rt = t.value === "" ? null : Number(t.value); lsSet(GEN_RT_KEY, rt); }); },
-                        allowed: S.planets.slice(),
-                        distTo: null,
-                        defaultSrc: lastSrc("gen", S.planets).id,
-                        srcKind: "gen",
-                        tplKey: tKey,
-                        tplName: label,
-                        missionType: "rogue_base_attack",
-                        target: {},
-                        cp: null,
-                        hullRow: true,
-                        shipOk: (x) => sizes.includes(x.size || "small"),
-                        wantShips: null,
-                        autoFill: NL.genTplFill ? null : (st) => { dst = st; return genHaulFill(st, mx > 0 ? Math.ceil(mx * GEN_MARGIN) : 0) || {}; },
-                        estimate: async (st, ships) => {
-                            dst = st;
-                            massPaint(null, true);
-                            const r = await NL.postJson("/api/rogue-bases/" + b.id + "/estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}) }, GEN_EST_NET);
-                            const j = r && r.ok ? r.data : null;
-                            massPaint(j && typeof j === "object" ? j : null, false);
-                            return j && typeof j === "object" ? { ...j, fuelCost: num(j.fuelCost), travelTime: num(j.travelTimeSeconds != null ? j.travelTimeSeconds : j.travelTime) } : null;
-                        },
-                        notes: (st) => {
-                            dst = st;
-                            if (!st.ships.some((x) => num(st.act[x.key]) > 0))
-                                massPaint(null, false);
-                            else
-                                massPaint(st.est, false);
-                            const t = genShortNote(st, b);
-                            if (!t)
-                                return "";
-                            const a = NL.genTplFill ? genAdd(st, b) : null;
-                            const node = NL.genTplFill ? document.createElement("span") : null;
-                            if (node)
-                                node.innerHTML = genShortNote(st, b, true);
-                            return NL.genTplFill ? { level: "yellow", text: t, node, action: a ? { label: "Add " + fmt(a.n), title: "Adds them to this launch only; the template stays as it is", run: genAddRun } : null } : "<span class=\"nxs-y\">" + esc(t) + "</span>";
-                        },
-                        preLaunch: (st) => { const t = genShortNote(st, b); return t ? { title: "Small fleet hold", html: "<p class=\"nxs-y\">" + (NL.genTplFill ? genShortNote(st, b, true) : esc(t)) + "</p>" } : null; },
-                        check: genCheck(() => dst, b, "attack"),
-                        send: (x) => genPost("/api/rogue-bases/" + b.id + "/attack", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}), retreatThreshold: rt, hangarAssignments: x.hangar || {} }),
-                        logLaunch: logLaunch("gen", b.id),
-                        done: (x) => { toast("Attack sent to " + label + " from " + x.srcName + "."); genReload(); },
-                    };
-                    return fleetDialog2(cfg);
-                }
-                const CORE_GUARD = "40 Heavy Drones \u00B7 Core + 17 Wardens", CORE_EST_NET = { id: "pve-core-est", _net: { until: 0, backoff: 0 } };
-                function openGenesisCore(signal) {
-                    const gc = S.genesis && typeof S.genesis === "object" ? S.genesis : {};
-                    const sg = signal && signal.id != null ? signal : gc.signal;
-                    const last = sg ? tsOf(sg.latestArrivalAt) : null;
-                    if (!sg || sg.id == null || (sg.status != null && sg.status !== "active")) {
-                        toast("There is no open Genesis Core signal.", true);
-                        return null;
-                    }
-                    if (gc.run && typeof gc.run === "object") {
-                        toast("A run to the Genesis Core is already under way.", true);
-                        return null;
-                    }
-                    if (last && last <= Date.now()) {
-                        toast("Too late: a fleet can no longer reach the Genesis Core in time.", true);
-                        return null;
-                    }
-                    if (!S.planets.length) {
-                        toast("No planet to launch from.", true);
-                        return null;
-                    }
-                    const ml = num(gc.massLimit) || 400000, sec = sg.sectorName || sg.sectorId != null ? NL.sectorShort(sg.sectorName, sg.sectorId) : "";
-                    let dst = null, path = "hack", order = "wait", lastEst = null;
-                    const hackers = () => (dst ? num(dst.act.hacker_ship) : 0);
-                    const hackLbl = (e) => {
-                        const c = e && e.forecast && e.forecast.hackChance != null ? Math.round(num(e.forecast.hackChance) * 100) + "%" : null, n = hackers();
-                        return "Hack" + (n || c ? " \u00B7 " + (n ? fmt(n) + " hacker" + (n === 1 ? "" : "s") : "no hackers") + (c ? ", " + c : "") : "");
-                    };
-                    const sel = (k, opts) => "<select class=\"nxs-sel\" data-" + k + ">" + opts.map(([v, l]) => "<option value=\"" + v + "\">" + esc(l) + "</option>").join("") + "</select>";
-                    const fc = document.createElement("i");
-                    fc.textContent = "\u2014";
-                    const coreShipNm = (k) => ((dst && dst.ships.find((x) => x.key === k)) || {}).name || keyNm(k);
-                    const fcPaint = (e) => {
-                        const a = e && e.forecast && e.forecast.adaptation;
-                        if (!a) {
-                            if (!e)
-                                return;
-                            fc.textContent = "\u2014";
-                            return;
-                        }
-                        const rf = Array.isArray(a.rapidFire) ? a.rapidFire.map((r) => "x" + num(r.multiplier) + " vs " + coreShipNm(r.key)).join(" \u00B7 ") : "";
-                        fc.replaceChildren("Core adapts to ", Object.assign(document.createElement("b"), { textContent: String(a.weapon || "\u2014") }), rf ? " \u00B7 " + rf : "");
-                    };
-                    let cOv = null;
-                    const massV = document.createElement("span");
-                    massV.textContent = "\u2014 / " + fmt(ml);
-                    const massPaint = (e, pend) => {
-                        massV.classList.toggle("nl2-fleet-stale", !!pend);
-                        if (!pend) {
-                            const m = e && e.mass != null ? num(e.mass) : null, l = num(e && e.massLimit) || ml;
-                            massV.textContent = m != null ? fmt(m) + " / " + fmt(l) + " (" + Math.round(m / l * 100) + "%)" : "\u2014 / " + fmt(l);
-                            massV.classList.toggle("nl2-bad", m != null && m > l);
-                        }
-                    };
-                    const hackPaint = () => { const o = cOv && cOv.querySelector("[data-cpath] option[value=\"hack\"]"); if (o)
-                        o.textContent = hackLbl(lastEst); };
-                    const info = "<span class=\"nxs-dim\">Perimeter</span><span>" + sel("cpath", [["hack", "Hack"], ["force", "Force"]]) + "</span>"
-                        + "<span class=\"nxs-dim\">After the scan</span><span>" + sel("corder", [["wait", "Wait for my decision"], ["attack_now", "Attack now"]]) + "</span>"
-                        + "<span class=\"nxs-dim\">Target</span><span>Genesis Core" + (sec ? " <span class=\"nxs-dim\">\u00B7 Rift \u00B7 " + esc(sec) + "</span>" : "") + "</span>"
-                        + "<span class=\"nxs-dim\">Passage</span><span>Any hull size \u00B7 mass up to " + fmt(ml) + "</span>"
-                        + "<span class=\"nxs-dim\">Guard</span><span>" + CORE_GUARD + "</span>"
-                        + (last ? "<span class=\"nxs-dim\">Arrive by</span><span>" + esc(NL.clock ? NL.clock(last) : new Date(last).toLocaleString()) + "</span>" : "")
-                        + "<span class=\"nxs-dim\">Forecast</span><span data-cfc></span>";
-                    const cfg = {
-                        live: ["core", sg.id],
-                        hangar: true,
-                        leaderOn: true,
-                        sumExtra: () => [["Mass", massV, { after: "Ships" }]],
-                        title: "Attack \u00B7 Genesis Core" + (sec ? " (" + sec + ")" : ""),
-                        infoHtml: info,
-                        onOpen: (ov) => {
-                            cOv = ov;
-                            const h = ov.querySelector("[data-cfc]");
-                            if (h)
-                                h.append(fc);
-                            hackPaint();
-                            ov.addEventListener("change", (e) => { const t = e.target; if (t.hasAttribute("data-cpath")) {
-                                path = t.value;
-                                if (cfg.rerender)
-                                    cfg.rerender();
-                            }
-                            else if (t.hasAttribute("data-corder"))
-                                order = t.value; });
-                        },
-                        allowed: S.planets.slice(),
-                        distTo: null,
-                        defaultSrc: lastSrc("core", S.planets).id,
-                        srcKind: "core",
-                        tplKey: "core:genesis",
-                        tplName: "Genesis Core",
-                        missionType: "genesis_core",
-                        target: {},
-                        cp: null,
-                        hullRow: true,
-                        wantShips: null,
-                        autoFill: null,
-                        estimate: async (st, ships) => {
-                            dst = st;
-                            massPaint(null, true);
-                            const r = await NL.postJson("/api/genesis-core/signals/" + sg.id + "/estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}), path }, CORE_EST_NET);
-                            const j = r && r.ok ? r.data : null;
-                            lastEst = j && typeof j === "object" ? j : null;
-                            fcPaint(lastEst);
-                            hackPaint();
-                            massPaint(lastEst, false);
-                            return lastEst ? { ...lastEst, fuelCost: num(lastEst.fuelCost), travelTime: num(lastEst.travelTimeSeconds != null ? lastEst.travelTimeSeconds : lastEst.travelTime) } : null;
-                        },
-                        notes: (st) => { dst = st; hackPaint(); massPaint(st.ships.some((x) => num(st.act[x.key]) > 0) ? st.est : null, false); return ""; },
-                        check: (list) => {
-                            if (!list.length)
-                                return "";
-                            const e = dst && dst.est, out = [], m = num(e && e.massLimit) || ml;
-                            if (e && num(e.mass) > m)
-                                out.push("Fleet mass " + fmt(num(e.mass)) + " is over the " + fmt(m) + " limit.");
-                            for (const p of e && Array.isArray(e.problems) ? e.problems : []) {
-                                const k = typeof p === "string" ? p : String((p && (p.message || p.code || p.key)) || "");
-                                if (k && !(k === "mass_exceeded" && out.length))
-                                    out.push(GEN_PROBLEM[k] || k);
-                            }
-                            if (path === "hack" && !hackers())
-                                out.push("Hack needs Hacker ships; pick some, or choose Force.");
-                            return out.join(" ");
-                        },
-                        send: (x) => genPost("/api/genesis-core/signals/" + sg.id + "/dispatch", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}), path, scanOrder: order, hangarAssignments: x.hangar || {} }),
-                        logLaunch: logLaunch("core", sg.id),
-                        done: (x) => { toast("Fleet sent to the Genesis Core from " + x.srcName + "."); setTimeout(() => { U(() => Promise.all([getJson("/api/genesis-core"), missAfter()])).catch(() => { }); }, 1500); },
-                    };
-                    return fleetDialog2(cfg);
-                }
-                async function genScoutPick(b) {
-                    const byDist = S.planets.map((p) => { const n = b.x != null && b.y != null ? nearestPlanet(num(b.x), num(b.y), [p]) : null; return { p, d: n ? n.dist : 1000000000000000 }; }).sort((a, c) => a.d - c.d);
-                    for (const { p } of byDist) {
-                        const ships = await planetShips(p.id, [], ["probe", "spy_probe"]).catch(() => []);
-                        const has = (k) => ships.some((x) => x.key === k && num(x.qty) > 0);
-                        if (has("probe"))
-                            return { src: p.id, key: "probe" };
-                        if (has("spy_probe"))
-                            return { src: p.id, key: "spy_probe" };
-                    }
-                    return null;
-                }
-                async function openGenScout(b, opts) {
-                    if (b.scout) {
-                        toast("Scouts are already on the way to this base.", true);
-                        return null;
-                    }
-                    const label = genType(b.tier, b.variant);
-                    const pick = NL.fl566 && opts && opts.oneClick ? await genScoutPick(b) : null;
-                    if (NL.fl566 && opts && opts.oneClick && !pick)
-                        toast("No planet has a Probe or Spy Probe; pick the scouts here.", true);
-                    let dst = null;
-                    const last = pick ? { [pick.key]: 1 } : lsGet(GEN_SCOUT_KEY, null) || { spy_probe: 1 };
-                    const cfg = {
-                        live: ["gen", b.id],
-                        title: "Scout \u00B7 " + label + (b.sectorName ? " (" + NL.sectorShort(b.sectorName, b.sectorId) + ")" : ""),
-                        infoHtml: genInfo(b),
-                        allowed: S.planets.slice(),
-                        distTo: null,
-                        defaultSrc: pick ? pick.src : lastSrc("genscout", S.planets).id,
-                        srcKind: "genscout",
-                        oneClick: !!pick,
-                        noTpl: true,
-                        tplKey: "genscout",
-                        tplName: "Scout",
-                        missionType: "rogue_base_scout",
-                        target: {},
-                        cp: null,
-                        exclude: [],
-                        wantShips: Object.keys(last),
-                        autoFill: (st) => { dst = st; return last; },
-                        estimate: async (st, ships) => {
-                            dst = st;
-                            const r = await NL.postJson("/api/rogue-bases/" + b.id + "/scout-estimate", { sourcePlanetId: st.src, ships, ...(st.leader ? { attachLeader: true } : {}) }, GEN_EST_NET);
-                            const j = r && r.ok ? r.data : null;
-                            return j && typeof j === "object" ? { ...j, fuelCost: num(j.fuelCost), travelTime: num(j.travelTime) } : null;
-                        },
-                        check: (list) => (list.length ? "" : ""),
-                        send: (x) => genPost("/api/rogue-bases/" + b.id + "/scout", { sourcePlanetId: x.src, ships: x.ships, ...(x.leader ? { attachLeader: true } : {}) }),
-                        logLaunch: (ctx) => { if (pick)
-                            return; lsSet(GEN_SCOUT_KEY, Object.fromEntries(dst ? dst.ships.filter((s) => num(dst.act[s.key]) > 0).map((s) => [s.key, num(dst.act[s.key])]) : [])); void ctx; },
-                        done: (x) => { toast("Scouts sent to " + label + " from " + x.srcName + "."); genReload(); },
-                    };
-                    return fleetDialog2(cfg);
-                }
+                let genDlg = null;
+                const genD = () => genDlg || (genDlg = NL.genDialogs ? NL.genDialogs({ S, num, fmt, esc, toast, cap1, lastSrc, fleetDialog2, FALLBACK_CAP, tsOf, missAfter, lsSet, lsGet, logLaunch, getJson, U, shipNm, planetShips, nearestPlanet, keyNm, hcHead }) : null);
+                function openGenesis(base, mode, opts) { const g = genD(); return g ? g.openGenesis(base, mode, opts) : null; }
+                function openGenesisCore(signal) { const g = genD(); return g ? g.openGenesisCore(signal) : null; }
                 async function ruinRecheck(m) {
                     try {
                         const st = await ruinReadSystem({ id: m.sysId, x: m.x, y: m.y, name: m.sysName }, true), now = st.moons[m.id];
@@ -49104,7 +48205,6 @@ nxtSnap | 92_gl_task_data | retired
                         },
                     });
                 }
-                const sysLinkHtml = (id, name) => NL.sysLinkHtml(id, name);
                 const dashCell = "<span class=\"nxs-dim\">\u2014</span>";
                 const WH_AUTO_MS = 10 * 60 * 1000;
                 const WHIDE_KEY = "nxsWhHide";
@@ -49504,7 +48604,7 @@ nxtSnap | 92_gl_task_data | retired
                 function stnRouteBtn(x, src) {
                     const nwSt = stationOf(x.id);
                     const why = stnNoWd(nwSt) ? STN_NOWD_TIP(nwSt) : !NL.stnRouteDialog ? "Turn on the Transfer tab to make routes here" : src && !src.has(+x.id) ? "The game doesn\u2019t offer this station as a Logistics route source" : "";
-                    return "<button type=\"button\" class=\"nxs-btn nl2-c-blue nxs-sroute\" data-sroute=\"" + x.id + "\"" + (why ? " disabled " + NL.tipA + "=\"" + esc(why) + "\"" : " " + NL.tipA + "=\"Make a Logistics route from " + esc(x.name) + "\"") + ">Route</button> ";
+                    return "<button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-sroute\" data-sroute=\"" + x.id + "\"" + (why ? " disabled " + NL.tipA + "=\"" + esc(why) + "\"" : " " + NL.tipA + "=\"Make a Logistics route from " + esc(x.name) + "\"") + ">Route</button> ";
                 }
                 function openStationRoute(id) {
                     const x = S.stations.find((q) => q.id === +id);
@@ -49545,7 +48645,7 @@ nxtSnap | 92_gl_task_data | retired
                     const fbTxt = fc ? "Filter (" + fc + ")" : "Filter";
                     if (fb.textContent !== fbTxt)
                         fb.textContent = fbTxt;
-                    fb.classList.toggle("nxs-on", fc > 0);
+                    fb.classList.toggle("nl2-t-b-amber", fc > 0);
                     setClearBtn(sec, fc);
                     const ob = sec.querySelector("[data-stnone]");
                     if (ob && ob.checked !== stnOne())
@@ -49553,7 +48653,7 @@ nxtSnap | 92_gl_task_data | retired
                     const sysLink = (id, name) => NL.sysLinkHtml(id, name);
                     const bulksAt = (near) => { const f = near && S.fleets.get(near.p.id); return f ? fmt(num(f.bulk_carrier)) : "<span class=\"nxs-dim\">\u2014</span>"; };
                     const rtSrc = NL.stnRouteSources ? NL.stnRouteSources() : null;
-                    if (s9 && NL.stn9.tblOn && NL.stn9.tblOn()) {
+                    if (s9) {
                         NL.stn9.paintTable(sec, { rows, under, hidRows, rtSrc, nFilt });
                         stnKick();
                         return;
@@ -49572,7 +48672,7 @@ nxtSnap | 92_gl_task_data | retired
                                 + "<td>" + (near ? planetLink(near.p) : "<span class=\"nl2-ftr-d\">\u2014</span>") + "</td>"
                                 + "<td>" + bulksAt(near) + "</td>"
                                 + "<td>" + (near ? "<span class=\"" + distCls(near.dist) + "\">" + Math.round(near.dist) + " ly</span>" : "<span class=\"nl2-ftr-d\">\u2014</span>") + "</td>"
-                                + "<td class=\"nl2-ftr-acts nl2-ftr-tr\">" + stnRouteBtn(x, rtSrc).replace("nxs-btn nl2-c-blue", "nl2-c-blue").trim()
+                                + "<td class=\"nl2-ftr-acts nl2-ftr-tr\">" + stnRouteBtn(x, rtSrc).replace("nl2-btn nl2-t-b-info nxs-btn", "nl2-btn nl2-t-b-info").trim()
                                 + "<button type=\"button\" class=\"nl2-c-green\" data-scollect=\"" + x.id + "\"" + (canCollect ? "" : " disabled") + nwTip + ">Collect</button></td>"
                                 + "<td class=\"nl2-ftr-hide\">" + sup + "</td></tr>";
                         return "<tr><td>" + sysLink(x.systemId, x.systemName) + "</td>"
@@ -49583,7 +48683,7 @@ nxtSnap | 92_gl_task_data | retired
                             + "<td>" + bulksAt(near) + "</td>"
                             + "<td>" + (near ? "<span class=\"" + distCls(near.dist) + "\">" + Math.round(near.dist) + " ly</span>" : "<span class=\"nxs-dim\">\u2014</span>") + "</td>"
                             + "<td class=\"nxs-hidecell\"><input type=\"checkbox\" data-suppress=\"" + x.id + "\" aria-label=\"Suppress " + esc(x.name) + " for one hour\"></td>"
-                            + "<td class=\"nxs-act\">" + stnRouteBtn(x, rtSrc) + "<button type=\"button\" class=\"nxs-btn\" data-scollect=\"" + x.id + "\"" + (canCollect ? "" : " disabled") + ">Collect</button></td></tr>";
+                            + "<td class=\"nxs-act\">" + stnRouteBtn(x, rtSrc) + "<button type=\"button\" class=\"nl2-btn nl2-t-b-ok nxs-btn\" data-scollect=\"" + x.id + "\"" + (canCollect ? "" : " disabled") + ">Collect</button></td></tr>";
                     };
                     const open = rows.map(rowHtml);
                     const gone = under.map((m) => {
@@ -49720,7 +48820,7 @@ nxtSnap | 92_gl_task_data | retired
                     ov.innerHTML = "<div class=\"nxs-modal\" role=\"dialog\" aria-modal=\"true\"><div class=\"nxs-mh\"><strong>Station Filter</strong><button type=\"button\" class=\"nxs-x\" data-close aria-label=\"Close\">\u00D7</button></div>"
                         + "<div class=\"nxs-mb\"><div class=\"nxs-fgrid\">" + build() + "</div>"
                         + "<p class=\"nxs-dim nxs-fnote\">Nothing ticked in a group means no filter on it. Groups combine (all must match); within a group any tick matches. Distance options are cumulative: \u2264 100 means anything up to 100 ly.</p>"
-                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nxs-btn\" data-clear>Clear all</button><button type=\"button\" class=\"nxs-btn nxs-go\" data-close>Done</button></div></div></div>";
+                        + "<div class=\"nxs-mf\"><button type=\"button\" class=\"nl2-btn nxs-btn\" data-clear>Clear all</button><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-go\" data-close>Done</button></div></div></div>";
                     ov.addEventListener("click", (e) => {
                         if (e.target === ov || e.target.hasAttribute("data-close")) {
                             closeModal();
@@ -50002,80 +49102,13 @@ nxtSnap | 92_gl_task_data | retired
                         },
                     });
                 }
-                const DEB_FILL_SEC = (k) => (k === "bulk_carrier" ? 180 : 60), DEB_EST_MS = 10 * 60000, DEB_LOG_KEY = "nl2.debCollectLog";
-                const debCollectSec = (list) => {
-                    const ks = (list || []).filter((x) => num(x.n) > 0).map((x) => x.key);
-                    return ks.length ? Math.max(...ks.map(DEB_FILL_SEC)) : null;
-                };
+                let debDlg = null;
+                const debD = () => debDlg || (debDlg = NL.debEstimates ? NL.debEstimates({ S, num, FALLBACK_CAP, tsOf, cargoQty, stnPrep, planetShips, pjs, pileTotal, originOf, nearestPlanet, lsSet, lsGet, chooseCollectFleet, USE_HIGHWAY }) : null);
+                function debCollectSec(list) { const d = debD(); return d ? d.debCollectSec(list) : null; }
                 NL.debCollectSec = debCollectSec;
-                const debEst = new Map(), debQ = [];
-                let debBusy = false;
-                async function debEstRun() {
-                    if (debBusy)
-                        return;
-                    debBusy = true;
-                    try {
-                        while (debQ.length) {
-                            const p = debQ.shift(), k = String(p.id), old = debEst.get(k);
-                            if (old && old.at && Date.now() - old.at < DEB_EST_MS)
-                                continue;
-                            debEst.set(k, { at: 0, pend: true });
-                            let v = null;
-                            try {
-                                await stnPrep().catch(() => { });
-                                const r = NL.pve.rowOf("deb", p) || p, total = pileTotal(p);
-                                const dOf = (q) => { const d = nearestPlanet(num(r.systemX), num(r.systemY), [q]); return d ? d.dist : Infinity; };
-                                const src = S.planets.filter((q) => !p.requiresDeadPlanetOrigin || (originOf(q) || {}).zone === "dead").filter((q) => Number.isFinite(dOf(q))).sort((a, b) => dOf(a) - dOf(b))[0];
-                                const CARR = ["bulk_carrier", "transport_shuttle"];
-                                const ships = src && total > 0 ? await planetShips(src.id, { includes: (x) => !CARR.includes(x) }, CARR) : null;
-                                if (ships) {
-                                    const g = (key) => { const x = ships.find((y) => y.key === key && y.id != null); return x ? { id: x.id, qty: x.qty, cap: num(x.cap) || FALLBACK_CAP[key] } : { id: null, qty: 0, cap: FALLBACK_CAP[key] }; };
-                                    const fleet = { bc: g("bulk_carrier"), sh: g("transport_shuttle") };
-                                    if (fleet.bc.qty + fleet.sh.qty > 0) {
-                                        const pl = await chooseCollectFleet(src.id, { missionType: "collect_debris", body: { targetSystemId: p.systemId } }, total, fleet, false, USE_HIGHWAY);
-                                        const fly = pl.est ? num(pl.est.travelTime) : 0, col = debCollectSec([{ key: "bulk_carrier", n: pl.bc, cap: fleet.bc.cap }, { key: "transport_shuttle", n: pl.sh, cap: fleet.sh.cap }], total);
-                                        if (fly > 0 && col != null)
-                                            v = { flySec: fly, colSec: col, phaseSec: fly + col, tripSec: fly * 2 + col, src: src.name, bc: pl.bc, sh: pl.sh, short: !!pl.shortage };
-                                    }
-                                }
-                            }
-                            catch (e) {
-                                v = null;
-                            }
-                            debEst.set(k, { at: Date.now(), v });
-                            if (NL._kick)
-                                NL._kick();
-                            if (debQ.length)
-                                await new Promise((res) => setTimeout(res, 1000));
-                        }
-                    }
-                    finally {
-                        debBusy = false;
-                    }
-                }
-                function debEstOf(p) {
-                    if (!p || p.id == null)
-                        return null;
-                    const c = debEst.get(String(p.id));
-                    if (!c || (!c.pend && Date.now() - c.at > DEB_EST_MS)) {
-                        if (!debQ.some((x) => x.id === p.id))
-                            debQ.push(p);
-                        debEstRun();
-                    }
-                    return c && !c.pend ? c.v : null;
-                }
-                function logDebCollect(m) {
-                    const arr = tsOf(m.arrivesAt), dep = tsOf(m.returnDepartsAt);
-                    if (arr == null || dep == null || dep <= arr)
-                        return;
-                    const log = lsGet(DEB_LOG_KEY, []) || [];
-                    if (log.some((x) => x.id === m.id))
-                        return;
-                    const fl = (m.fleetComposition || []).map((x) => ({ key: x.shipKey || x.key, n: num(x.quantity) }));
-                    const c = pjs(m.cargo, null) || {}, got = Object.values(c.collected || c.loaded || c.resources || {}).reduce((a, x) => a + num(x), 0);
-                    log.push({ id: m.id, at: Date.now(), sec: Math.round((dep - arr) / 1000), fleet: fl, requested: cargoQty(m), got, rule: Math.round(num(debCollectSec(fl.map((x) => ({ ...x, cap: FALLBACK_CAP[x.key] || 0 })), cargoQty(m) || Infinity))) });
-                    lsSet(DEB_LOG_KEY, log.slice(-40));
-                }
+                function debEstOf(p) { const d = debD(); return d ? d.debEstOf(p) : null; }
+                function logDebCollect(m) { const d = debD(); if (d)
+                    d.logDebCollect(m); }
                 function openCollect(pileId) {
                     const p = S.debris.find((x) => x.id === pileId);
                     if (!p)
@@ -50182,14 +49215,6 @@ nxtSnap | 92_gl_task_data | retired
                             location.href = path;
                         return;
                     }
-                    const rsh = NL.flRuins2 && e.target.closest ? e.target.closest(".nl2-ru3 [data-rusort]") : null;
-                    if (rsh) {
-                        const k = rsh.getAttribute("data-rusort"), so = lsGet(RU3_SORT, null) || { k: "dist", d: 1 };
-                        lsSet(RU3_SORT, so.k === k ? { k, d: -so.d } : { k, d: 1 });
-                        S.ruinPage = 0;
-                        paintRuins();
-                        return;
-                    }
                     const b = e.target.closest ? e.target.closest("button") : null;
                     if (!b)
                         return;
@@ -50201,11 +49226,6 @@ nxtSnap | 92_gl_task_data | retired
                     if (b.hasAttribute("data-patlaunch")) {
                         if (!b.disabled)
                             openPatrol();
-                        return;
-                    }
-                    if (b.hasAttribute("data-survfold")) {
-                        S.survOpen = !S.survOpen;
-                        paintSurvey();
                         return;
                     }
                     const fcl = b.getAttribute("data-fclear");
@@ -50254,37 +49274,13 @@ nxtSnap | 92_gl_task_data | retired
                             openDig();
                         return;
                     }
-                    const ruid = b.getAttribute("data-ruin");
-                    if (ruid) {
-                        openRuins(+ruid, ruOne() ? { oneClick: true } : null);
-                        return;
-                    }
-                    const sid = b.getAttribute("data-survey");
-                    if (sid) {
-                        launch(+sid);
-                        return;
-                    }
-                    const ssid = b.getAttribute("data-scansurv");
-                    if (ssid && !b.disabled) {
-                        scanSurvey(+ssid);
-                        return;
-                    }
                 }
-                +"<section class=\"nxs-wrap nxs-surv\" hidden><div class=\"nxs-head\"><strong>Survey</strong><span class=\"nxs-info\"></span>"
-                    + "<span class=\"nxs-hbtns\"><button type=\"button\" class=\"nxs-btn\" data-survrange " + NL.tipA + "=\"How far from your planets the Survey table looks\">Range</button><button type=\"button\" class=\"nxs-btn nxs-gfilter\" data-gfilter=\"surv\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"surv\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"surv\" " + NL.tipA + "=\"Reload cooldowns, missions and probes\">Refresh</button></span></div>"
-                    + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>From</th><th>Probes</th><th>Distance</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>";
-                const RUIN_HTML = "<section class=\"nxs-wrap nxs-ruin\" hidden><div class=\"nxs-head\"><strong>Survey Ruins</strong><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\"><span class=\"nxs-ruinpg\"><button type=\"button\" class=\"nxs-btn\" data-ruinpg=\"-1\" data-nl2-tip=\"Previous 10 moons\" aria-label=\"Previous 10 moons\">\u2039</button><span class=\"nxs-ruinpgt nxs-dim\"></span><button type=\"button\" class=\"nxs-btn\" data-ruinpg=\"1\" data-nl2-tip=\"Next 10 moons\" aria-label=\"Next 10 moons\">\u203A</button></span><span class=\"nxs-dim\">From</span><select class=\"nxs-sel\" data-ruinsrc data-nl2-tip=\"Distances are measured from this planet\"></select><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"ruin\" data-nl2-tip=\"Reload research, missions and leader\">Refresh</button></span></div>"
-                    + "<div class=\"nxs-xdig\" hidden></div>"
-                    + "<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>Moon</th><th>System</th><th>Distance</th><th>Last surveyed</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>";
-                const RU3_SORT = "nl2.ruSort";
-                const ru3Th = (k, t) => "<th data-rusort=\"" + k + "\">" + t + "<span class=\"nl2-mt-ar\"></span></th>";
                 const RUIN3_HTML = "<section class=\"nxs-wrap nxs-ruin nl2-ru3\" hidden><div class=\"nxs-head\"><span class=\"nxs-info\"></span><span class=\"nxs-hbtns\">"
                     + ("<label class=\"nxs-chk\" " + NL.tipA + "=\"Survey launches your last survey's ships from the From planet without the dialog; the dialog still opens when something needs a look\"><input type=\"checkbox\" data-ruone> One click mode</label>")
-                    + "<span class=\"nxs-ruinpg\"><button type=\"button\" class=\"nxs-btn\" data-ruinpg=\"-1\" data-nl2-tip=\"Previous 10 moons\" aria-label=\"Previous 10 moons\">\u2039</button><span class=\"nxs-ruinpgt nxs-dim\"></span><button type=\"button\" class=\"nxs-btn\" data-ruinpg=\"1\" data-nl2-tip=\"Next 10 moons\" aria-label=\"Next 10 moons\">\u203A</button></span><span class=\"nxs-dim\">From</span><select class=\"nxs-sel\" data-ruinsrc data-nl2-tip=\"Distances are measured from this planet\"></select><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"ruin\" data-nl2-tip=\"Reload research, missions and leader\">Refresh</button></span></div>"
+                    + "<span class=\"nxs-ruinpg\"><button type=\"button\" class=\"nl2-btn nxs-btn\" data-ruinpg=\"-1\" data-nl2-tip=\"Previous 10 moons\" aria-label=\"Previous 10 moons\">\u2039</button><span class=\"nxs-ruinpgt nxs-dim\"></span><button type=\"button\" class=\"nl2-btn nxs-btn\" data-ruinpg=\"1\" data-nl2-tip=\"Next 10 moons\" aria-label=\"Next 10 moons\">\u203A</button></span><span class=\"nxs-dim\">From</span><select class=\"nxs-sel\" data-ruinsrc data-nl2-tip=\"Distances are measured from this planet\"></select><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-rf\" data-refresh=\"ruin\" data-nl2-tip=\"Reload research, missions and leader\">Refresh</button></span></div>"
                     + "<div class=\"nxs-xdig\" hidden></div>"
-                    + "<table class=\"nxs-table nl2-ru3-table\"><colgroup><col class=\"nl2-ru3-c1\"><col class=\"nl2-ru3-c2\"><col class=\"nl2-ru3-c3\"><col class=\"nl2-ru3-c4\"></colgroup>"
-                    + "<thead><tr>" + ru3Th("name", "Moon") + ru3Th("sys", "System") + ru3Th("dist", "Distance") + "<th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></section>";
-                const STN_BTNS = ("<label class=\"nxs-chk\" " + NL.tipA + "=\"Collect launches the fleet without the dialog; the dialog still opens when something needs a look\"><input type=\"checkbox\" data-stnone> One click mode</label>") + "<button type=\"button\" class=\"nxs-btn nxs-sfilter\">Filter</button><button type=\"button\" class=\"nxs-btn nxs-fclear\" data-fclear=\"stn\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nxs-btn nxs-rf\" data-refresh=\"stn\" " + NL.tipA + "=\"Re-read every station and clear suppressed ones\">Refresh</button>";
+                    + "</section>";
+                const STN_BTNS = ("<label class=\"nxs-chk\" " + NL.tipA + "=\"Collect launches the fleet without the dialog; the dialog still opens when something needs a look\"><input type=\"checkbox\" data-stnone> One click mode</label>") + "<button type=\"button\" class=\"nl2-btn nxs-btn nxs-sfilter\">Filter</button><button type=\"button\" class=\"nl2-btn nxs-btn nxs-fclear\" data-fclear=\"stn\" " + NL.tipA + "=\"Clear this table\u2019s filters\" disabled>Clear</button><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-rf\" data-refresh=\"stn\" " + NL.tipA + "=\"Re-read every station and clear suppressed ones\">Refresh</button>";
                 +"<div class=\"nxs-scroll\"><table class=\"nxs-table\"><thead><tr><th>System</th><th>Name</th><th>Resource</th><th>Capacity</th><th>Nearest Planet</th><th>Bulks Available</th><th>Distance</th><th class=\"nxs-hidecell\">Suppress</th><th></th></tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div></section>";
                 function planetLink(p) {
                     if (NL.planetLink)
@@ -50518,7 +49514,7 @@ nxtSnap | 92_gl_task_data | retired
                     await stnMap();
                 }
                 const MT_RES_KEY = "nxsMineTabRes";
-                const MT3_ONE = "nl2.mtOne", MT3_MULT = "nl2.mtMult", MT3_SORT = "nl2.mtSort", MT3_MULTS = NL.fl575 ? [1, 2, 4, 8, 16] : [1, 2, 4, 8], MT3_EST_MS = 600000, MT3_SHIP_MS = 60000;
+                const MT3_ONE = "nl2.mtOne", MT3_MULT = "nl2.mtMult", MT3_MULTS = NL.fl575 ? [1, 2, 4, 8, 16] : [1, 2, 4, 8], MT3_EST_MS = 600000, MT3_SHIP_MS = 60000;
                 const mt3One = () => !!lsGet(MT3_ONE, false);
                 const MT3_MULT_BY = "nl2.mtMultBy";
                 const mt3Res = () => (S.mt && S.mt.res) || lsGet(MT_RES_KEY, "ore");
@@ -50657,8 +49653,7 @@ nxtSnap | 92_gl_task_data | retired
                 function mt3Html() {
                     const chips = MINE_RES.map((r) => "<button type=\"button\" class=\"nl2-mt-chip\" data-mtres=\"" + r.key + "\">" + esc(r.label) + "</button>").join("");
                     const one = "<label class=\"nxs-chk\" " + NL.tipA + "=\"Mine launches the fleet without the dialog; the dialog still opens when something needs a look\"><input type=\"checkbox\" data-mtone> One click mode</label>"
-                        + "<span class=\"nl2-mt-mult\" data-mtmultbox hidden>" + MT3_MULTS.map((m) => "<button type=\"button\" class=\"nl2-mt-chip nl2-mt-mx\" data-mtmult=\"" + m + "\" " + NL.tipA + "=\"" + (m === 1 ? "The miners needed to empty the belt" : m + " times the miners needed to empty the belt") + "; escorts follow your ratio\">" + m + "x</button>").join("") + "</span>";
-                    const th = (k, t) => "<th data-mtsort=\"" + k + "\">" + t + "<span class=\"nl2-mt-ar\"></span></th>";
+                        + "<span class=\"nl2-mt-mult\" data-mtmultbox hidden>" + MT3_MULTS.map((m) => "<button type=\"button\" class=\"nl2-chip nl2-mt-mx\" data-mtmult=\"" + m + "\" " + NL.tipA + "=\"" + (m === 1 ? "The miners needed to empty the belt" : m + " times the miners needed to empty the belt") + "; escorts follow your ratio\">" + m + "x</button>").join("") + "</span>";
                     return "<section class=\"nxs-wrap nxs-mtab nl2-mt3 nl2-mt4\"><div class=\"nxs-head\">"
                         + "<span class=\"nl2-mt-chips\">" + chips + "</span>"
                         + "<span class=\"nxs-hbtns nl2-ctl\">" + (NL.fl404 ? "<label class=\"nxs-chk nl2-mt-exc\"><input type=\"checkbox\" data-mtexc> Excavator mode</label>" : "") + one
@@ -50666,11 +49661,8 @@ nxtSnap | 92_gl_task_data | retired
                         + "<span class=\"nxs-dim\">Range</span><span class=\"nl2-mt-rbox\"><input type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" class=\"nxs-in nl2-mt-range\" data-mtrange><span class=\"nl2-mt-ly\">ly</span></span>"
                         + (NL.flMinRich ? "<span class=\"nxs-dim\">Min richness</span><input type=\"text\" inputmode=\"decimal\" autocomplete=\"off\" class=\"nxs-in nl2-mt-rich\" data-mtrich " + NL.tipA + "=\"Hide belts below this richness; empty shows all\">" : "")
                         + "<label class=\"nxs-chk\"><input type=\"checkbox\" data-mtfull> Only 100% belts</label>"
-                        + "<button type=\"button\" class=\"nxs-btn nxs-rf\" data-mtrefresh data-nl2-tip=\"Read the belts, outposts, missions and ships again\">Refresh</button></span></div>"
+                        + "<button type=\"button\" class=\"nl2-btn nl2-t-b-info nxs-btn nxs-rf\" data-mtrefresh data-nl2-tip=\"Read the belts, outposts, missions and ships again\">Refresh</button></span></div>"
                         + "<div class=\"nxs-mineidle\"></div>"
-                        + "<table class=\"nxs-table nl2-mt-table nl2-mt3-table\"><colgroup><col class=\"nl2-mt3-c1\"><col class=\"nl2-mt3-c2\"><col class=\"nl2-mt3-c3\"><col class=\"nl2-mt3-c4\"><col class=\"nl2-mt3-c5\"><col class=\"nl2-mt3-c6\"><col class=\"nl2-mt3-c7\"></colgroup>"
-                        + "<thead><tr>" + th("name", "Belt") + th("dist", "Distance") + th("rich", "Richness") + th("rem", "Remaining") + th("pct", "% Remaining") + th("trip", "Total Trip") + "<th></th></tr></thead>"
-                        + "<tbody class=\"nxs-tbody\"></tbody></table>"
                         + "<div class=\"nl2-mt-foot nxs-dim\"></div></section>";
                 }
                 function mt3Ctl(sec) {
@@ -50696,13 +49688,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (box.hidden === one)
                             box.hidden = !one;
                         for (const b of box.querySelectorAll("[data-mtmult]"))
-                            b.classList.toggle("nl2-on", +b.getAttribute("data-mtmult") === mult);
-                    }
-                    const so = lsGet(MT3_SORT, null) || { k: "dist", d: 1 };
-                    for (const h of sec.querySelectorAll("[data-mtsort]")) {
-                        const a = h.querySelector(".nl2-mt-ar"), t = h.getAttribute("data-mtsort") === so.k ? (so.d > 0 ? " \u25B2" : " \u25BC") : "";
-                        if (a && a.textContent !== t)
-                            a.textContent = t;
+                            b.setAttribute("aria-pressed", String(+b.getAttribute("data-mtmult") === mult));
                     }
                 }
                 const mt3Pct = (f) => { const c = num(f.capacity), r = num(f.remaining); if (!c)
@@ -50726,42 +49712,10 @@ nxtSnap | 92_gl_task_data | retired
                     const tip = fmtCd(out) + " out \u00B7 " + fmtCd(mine) + " mining (" + fl.cy + " cycle" + (fl.cy === 1 ? "" : "s") + ", " + fmt(fl.n) + (R.exm ? " Excavators" : " miners") + (mult > 1 ? ", " + mult + "x" : "") + ") \u00B7 " + fmtCd(out) + " back. Assumes no pirate raid.";
                     return { ms, html: "<span class=\"nxs-est" + cls + "\" " + NL.tipA + "=\"" + esc(tip) + "\">" + fmtCd(ms) + "</span>" };
                 }
-                function mt3Rows(sec, st, belts, R, src) {
-                    const ships = mt3Ships(src.id), tpl = mt3Tpl(), mult = mt3Mult();
-                    const so = lsGet(MT3_SORT, null) || { k: "dist", d: 1 };
-                    const rows = st.belts.map((b, i) => ({ b, i, trip: mt3Trip(b, R, src.id, ships, tpl, mult) }));
-                    const val = (r) => so.k === "name" ? String(r.b.f.name || "") : so.k === "rich" ? num(r.b.f.richness) : so.k === "rem" ? num(r.b.f.remaining)
-                        : so.k === "pct" ? (num(r.b.f.capacity) ? num(r.b.f.remaining) / num(r.b.f.capacity) : 0) : so.k === "trip" ? (r.trip ? r.trip.ms : Infinity) : r.b.dist;
-                    rows.sort((a, b) => { const x = val(a), y = val(b); if (x === y)
-                        return a.i - b.i; if (x === Infinity)
-                        return 1; if (y === Infinity)
-                        return -1; return (typeof x === "string" ? x.localeCompare(y) : x - y) * so.d; });
-                    const html = rows.length ? rows.map((r) => {
-                        const b = r.b, p = mt3Pct(b.f);
-                        return "<tr><td " + NL.tipA + "=\"" + esc(b.f.name) + "\">" + esc(b.f.name) + "</td><td><span class=\"" + distCls(b.dist) + "\">" + b.dist.toFixed(1) + " ly</span></td><td>" + richPill(b.f.richness) + "</td>"
-                            + "<td>" + fmt(b.f.remaining) + "</td><td>" + (p || dashCell) + "</td><td>" + (r.trip ? r.trip.html : "") + "</td>"
-                            + "<td class=\"nxs-act\"><button type=\"button\" class=\"nxs-btn nl2-mt-go\" data-mtbelt=\"" + r.i + "\">Mine</button></td></tr>";
-                    }).join("")
-                        : "<tr><td colspan=\"7\" class=\"nxs-dim\">No Dead Space " + esc(R.label) + " belts within " + (num(lsGet(MINE_RANGE_KEY, 50)) || 50) + " ly of " + esc(src.name) + (mtMinRich() ? " with richness " + mtMinRich() + " or more" : "") + ".</td></tr>";
-                    const n = sec.querySelector(".nl2-mt-n"), nt = (belts.length > st.belts.length ? "Closest " + st.belts.length + " of " + belts.length : belts.length) + " " + R.label + " belt" + (belts.length === 1 ? "" : "s");
-                    if (n && n.textContent !== nt)
-                        n.textContent = nt;
-                    const ft = "Dead Space only \u00B7 remaining as of " + (NL.fl382 ? NL.clock(S.fieldIdx.at) : new Date(S.fieldIdx.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
-                    if (ships)
-                        mt3Fill(src.id, R);
-                    return { html, ft };
-                }
                 function mt3Click(e) {
                     const m = e.target.closest && e.target.closest("[data-mtmult]");
                     if (m) {
                         mt3SetMult(+m.getAttribute("data-mtmult") || 1);
-                        paintMineTab();
-                        return true;
-                    }
-                    const h = e.target.closest && e.target.closest("[data-mtsort]");
-                    if (h) {
-                        const k = h.getAttribute("data-mtsort"), so = lsGet(MT3_SORT, null) || { k: "dist", d: 1 };
-                        lsSet(MT3_SORT, so.k === k ? { k, d: -so.d } : { k, d: 1 });
                         paintMineTab();
                         return true;
                     }
@@ -50796,7 +49750,7 @@ nxtSnap | 92_gl_task_data | retired
                     const minRich = mtMinRich(), rb = sec.querySelector("[data-mtrich]");
                     if (rb && document.activeElement !== rb && rb.value !== (minRich ? String(minRich) : ""))
                         rb.value = minRich ? String(minRich) : "";
-                    const tb = sec.querySelector(".nxs-tbody"), foot = sec.querySelector(".nl2-mt-foot");
+                    const foot = sec.querySelector(".nl2-mt-foot");
                     let html, ft = "";
                     if (!S.cache && NL.fl589 && S.mapFail)
                         html = "<tr><td colspan=\"7\" class=\"nxs-dim\"><span class=\"nxs-r\">Could not load the galaxy map.</span> Press Refresh to try again.</td></tr>";
@@ -50828,31 +49782,18 @@ nxtSnap | 92_gl_task_data | retired
                         st.belts = belts.slice(0, lim);
                         st.src = src.id;
                         st.R = R;
-                        if (pvTbl()) {
-                            ft = mt4Rows(sec, st, belts, R, src);
-                            html = null;
-                        }
-                        else {
-                            const r3 = mt3Rows(sec, st, belts, R, src);
-                            html = r3.html;
-                            ft = r3.ft;
-                        }
+                        ft = mt4Rows(sec, st, belts, R, src);
+                        html = null;
                     }
-                    if (pvTbl()) {
-                        const host = mt4Host(sec);
-                        if (html != null) {
-                            host._empT = (html.replace(/<[^>]+>/g, "") || "").trim();
-                            host._t.update([]);
-                        }
-                    }
-                    else if (tb.__html !== html) {
-                        tb.innerHTML = html;
-                        tb.__html = html;
+                    const host = mt4Host(sec);
+                    if (html != null) {
+                        host._empT = (html.replace(/<[^>]+>/g, "") || "").trim();
+                        host._t.update([]);
                     }
                     if (foot.textContent !== ft)
                         foot.textContent = ft;
                 }
-                const mt4Host = (sec) => pvMount(sec, "table.nl2-mt3-table", "fl-mining", "true", { id: "fl-mining", cols: [
+                const mt4Host = (sec) => pvMount(sec, ".nl2-mt-foot", "fl-mining", "true", { id: "fl-mining", cols: [
                         { k: "name", l: "Belt", w: "flex", name: true },
                         { k: "dist", l: "Distance", w: 110 },
                         { k: "rich", l: "Richness", w: 110, cell: (x) => x.richN },
@@ -50886,13 +49827,6 @@ nxtSnap | 92_gl_task_data | retired
                         st.res = c.getAttribute("data-mtres");
                         lsSet(MT_RES_KEY, st.res);
                         paintMineTab();
-                        return;
-                    }
-                    const g = e.target.closest && e.target.closest("[data-mtbelt]");
-                    if (g) {
-                        const st = mineTabState(), belt = st.belts[+g.getAttribute("data-mtbelt")];
-                        if (belt && st.R)
-                            openMining(st.R, belt, st.src, { oneClick: mt3One(), mult: mt3Mult() });
                         return;
                     }
                     const rf = e.target.closest && e.target.closest("[data-mtrefresh]");
@@ -51021,7 +49955,7 @@ nxtSnap | 92_gl_task_data | retired
                             paintRuins();
                             return;
                         }
-                        el.innerHTML = NL.flRuins2 ? RUIN3_HTML : RUIN_HTML;
+                        el.innerHTML = RUIN3_HTML;
                         if (!el.__nlRu) {
                             el.__nlRu = true;
                             el.addEventListener("change", rootChange);
@@ -51881,6 +50815,8 @@ nxtSnap | 92_gl_task_data | retired
                 async function openMining(R, belt, defaultSrcId, opts) {
                     return openMining2(R, belt, defaultSrcId, opts);
                 }
+                genD();
+                debD();
                 const style = document.createElement("style");
                 style.textContent = `
     .nxs-wrap[hidden]{display:none}
@@ -51894,7 +50830,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-rf{margin-left:auto}
     .nxs-ships{max-width:340px;overflow:hidden;text-overflow:ellipsis}
     .nxs-recall{white-space:nowrap}
-    .nxs-rcs{display:inline-flex;flex-direction:column;align-items:center;gap:4px;white-space:nowrap}.nxs-rcs .nxs-btn{box-sizing:border-box;width:84px;margin:0;padding:2px 8px;font-size:11px;display:inline-flex;align-items:center;justify-content:center;text-align:center}.nxs-dsel .nxs-hrow{display:flex;align-items:center;gap:10px;margin:4px 0}.nxs-dsel .nxs-hrow>span:first-child{flex:0 0 33%}.nxs-dsnote{min-height:1.2em;margin:6px 0}
     .nxs-hidecell{text-align:center!important}
     .nxs-star{color:#e5c07b;font-weight:700;cursor:help}
     .nxs-wpill{display:inline-block;min-width:26px;padding:1px 9px;border-radius:999px;border:1px solid transparent;font-weight:700;font-size:.92em;text-align:center;line-height:1.35}
@@ -51909,10 +50844,9 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-slots{margin-left:6px;font-weight:600;font-variant-numeric:tabular-nums}
     .sidebar-badge.nxs-attn:empty{display:none!important}
     .nxs-hdronly .nxs-head{margin-bottom:0}
-    .nxs-capped td{opacity:.45}
     .nxs-xdig{margin:4px 0 6px;font-size:12px}.nl2-fleet-row:has(> .nl2-fleet-d [data-prt][data-off]),.nl2-fleet-row:has([data-prt][data-off]){display:none!important}.nl2-pro{margin:8px 0 10px;padding:10px 12px;border:1px solid rgba(255,255,255,.12);border-radius:6px;background:rgba(255,255,255,.03);font-size:13px}.nl2-pro-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--nl2-head);margin-bottom:8px;font-weight:600}.nl2-pro-r{display:grid;grid-template-columns:120px 1fr 110px;align-items:center;gap:10px;margin:6px 0}.nl2-pro-top{align-items:start}.nl2-pro-r2{grid-template-columns:120px 1fr;align-items:start}.nl2-pro-k{color:var(--nl2-dim)}.nl2-pro-v{text-align:right;color:var(--nl2-text)}.nl2-pro-bar{height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}.nl2-pro-bar i{display:block;height:100%}.nl2-pro-ok{background:var(--nl2-ok)}.nl2-pro-amber{background:var(--nl2-amber)}.nl2-pro-bad{background:var(--nl2-bad)}.nl2-pro-info{background:var(--nl2-info)}.nl2-pro-dw{grid-column:2 / 4}.nl2-pro-d{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:6px}.nl2-pro-dc{border:1px solid rgba(255,255,255,.10);border-radius:4px;padding:5px 6px;text-align:center;font-size:12px}.nl2-pro-dc b{display:block;color:var(--nl2-text);font-weight:600}.nl2-pro-dc.nl2-pro-sel{border-color:var(--nl2-info)}.nl2-pro-okt{color:var(--nl2-ok)}.nl2-pro-ambert{color:var(--nl2-amber)}.nl2-pro-badt{color:var(--nl2-bad)}.nl2-pro-plaint{color:var(--nl2-text)}.nl2-pro-hint{color:var(--nl2-dim);font-size:12px;margin-top:4px}.nl2-pro-esc{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--nl2-dim);border-radius:4px;background:rgba(255,255,255,.03);font-size:13px}.nl2-pro-esc-amber{border-left-color:var(--nl2-amber)}.nl2-pro-esc-amber b{color:var(--nl2-amber)}.nl2-pro-esc-bad{border-left-color:var(--nl2-bad)}.nl2-pro-esc-bad b{color:var(--nl2-bad)}.nl2-fleet-above .nl2-pro{border:0;padding:0;background:none;margin:0 0 10px}.nl2-fleet-above .nl2-pro-esc{margin:0}@media (max-width:520px){.nl2-pro-r{grid-template-columns:90px 1fr 80px}.nl2-pro-r2{grid-template-columns:90px 1fr}}.nl2-mt2-rr{display:inline-flex;align-items:center;gap:6px}.nl2-mt2-r{width:64px;text-align:right}.nl2-mt2-tpl{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.nxs-gcore{margin-left:8px}
-    .nxs-xpick{display:flex;gap:6px;flex-wrap:wrap}.nxs-xpick .nxs-btn{height:26px;line-height:24px;padding:0 12px;font-size:12px}.nxs-xpick .nxs-btn.nxs-on{background:rgba(34,195,221,.4);border-color:#22c3dd;color:#fff}
-    .nxs-ruinpg{display:inline-flex;align-items:center;gap:6px;margin-right:10px}.nxs-ruinpg .nxs-btn{min-width:26px;font-size:15px;line-height:1}.nxs-ruinpgt{min-width:92px;text-align:center;white-space:nowrap}
+    .nxs-xpick{display:flex;gap:6px;flex-wrap:wrap}.nxs-xpick .nxs-btn{height:26px;line-height:24px;padding:0 12px}      
+    .nxs-ruinpg{display:inline-flex;align-items:center;gap:6px;margin-right:10px}.nxs-ruinpg .nxs-btn{min-width:26px;line-height:1}.nxs-ruinpgt{min-width:92px;text-align:center;white-space:nowrap}
     .nxs-mineidle{flex:1 1 100%;text-align:center;font-size:12px;color:#e6f2ff}
     .nxs-beltt td,.nxs-beltt th{white-space:nowrap}
     .nxs-x2{min-width:40px}.nxs-mults{display:inline-flex;gap:4px;margin-left:6px}
@@ -51921,8 +50855,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-apill{display:inline-flex;align-items:center;box-sizing:border-box;height:20px;padding:1.5px 10px 0;border-radius:999px;font-weight:600;font-size:11.5px;line-height:1;white-space:nowrap;vertical-align:middle}
     .nxs-mtag{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;color:#9aa7bd;margin-left:6px;cursor:help;vertical-align:middle}
     .nxs-eta,.nxs-est{font-style:italic}
-    .nxs-btn.nxs-cont{background:#1f8a4c;border-color:#35c27a;color:#eafff2}.nxs-btn.nxs-cont:hover{background:#27a15a}
-    .nxs-btn.nxs-retr{background:#a82f3a;border-color:#e06c75;color:#fff0f1}.nxs-btn.nxs-retr:hover{background:#c23a46}.nxs-btn.nxs-retr.nxs-warnbtn{background:#d11f31;border-color:#ff8c96;box-shadow:0 0 0 2px rgba(255,90,105,.35)}
     .nxs-of.nxs-r{font-weight:600}
     .nxs-recall{padding:2px 8px;font-size:11px}
     .nxs-sp{display:inline-flex;flex-direction:column;margin-left:3px}
@@ -51934,12 +50866,10 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-dtxt{flex:1 1 320px;min-width:0}.nxs-dbtn{flex:0 0 auto;white-space:nowrap}
     .nxs-age{font-size:11px;margin-left:8px;white-space:nowrap}
     .nxs-xdis{margin-left:6px;padding:0 6px;line-height:16px;font-size:14px;cursor:pointer;border:1px solid rgba(255,255,255,.25);border-radius:4px;background:transparent;color:inherit}.nxs-xdis:hover{background:rgba(255,255,255,.12)}
-    .nxs-act .nxs-cont,.nxs-act .nxs-btn.nxs-retr{margin:1px 0}
     .nxs-bdec{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px}
     .nxs-bdec{background:rgba(245,158,11,.12);border-radius:5px;padding:2px 6px;margin-top:3px}
     .nxs-warnbtn{border-color:#e06c75;color:#ffb3b9}
     .nxs-guard{margin-right:6px;font-size:11px;font-weight:600}
-    .nxs-btn.nxs-on{background:rgba(56,189,248,.35);color:#fff}
     .nxs-fgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px}
     .nxs-ft{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#7f9ab0;margin-bottom:4px}
     .nxs-fo{display:flex;flex-direction:column;gap:3px}
@@ -51950,8 +50880,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-table tbody tr:hover{background:rgba(56,189,248,.06)}
     .nxs-table th:last-child,.nxs-table td:last-child{width:1%;text-align:right}
     .nxs-sys{color:#7fd4ff;text-decoration:none}.nxs-sys:hover{text-decoration:underline}
-    .nxs-btn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.3);color:#cfe9ff;border-radius:4px;padding:0 8px;height:18px;line-height:16px;font:inherit;font-size:11px;cursor:pointer;vertical-align:middle}
-    .nxs-btn:hover:not(:disabled){background:rgba(56,189,248,.22)}
     .nxs-dim{color:#7890a5}.nxs-g{color:#5ee08a}.nxs-y{color:#e5c07b}.nxs-r{color:#e06c75}
     .nxs-scroll{max-height:${VISIBLE_ROWS * ROW_H + 30}px;overflow-y:auto;overflow-x:auto}
     .nxs-table th{position:sticky;top:0;z-index:2;background:#0c1830}
@@ -51960,7 +50888,6 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-under td{background:#0c1830;color:#9fb4c7}
     .nxs-under a{opacity:.8}
     .nxs-ut td{cursor:pointer;color:#cfe9ff;font-size:12px;border-top:1px solid rgba(56,189,248,.3)}.nxs-ut:hover td{background:#12264a}
-    .nxs-btn:disabled{opacity:.35;cursor:default}
     .nxs-overlay{position:fixed;inset:0;background:rgba(2,6,14,.72);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}
     .nxs-overlay.nxs-hc{visibility:hidden}
     .nxs-overlay.nxs-oc{visibility:hidden;pointer-events:none}
@@ -51979,15 +50906,12 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
     .nl2-mt-exc.nl2-mt-off{opacity:.45;cursor:default}
     .nxs-tplbar{margin:8px 0 4px;display:flex;gap:8px;align-items:center}
-    .nxs-ruinown{color:#38bdf8;font-size:12px}
     .nxs-sel{background:#0b1929;border:1px solid #52738c;border-radius:5px;color:#f1f6ff;font:inherit;padding:2px 6px}
     .nxs-ships{width:100%;border-collapse:collapse;margin-top:12px}
     .nxs-modal .nxs-ships{max-width:none;table-layout:fixed}
     .nxs-modal .nxs-ships th:first-child,.nxs-modal .nxs-ships td:first-child{width:162px;padding-left:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .nxs-modal .nxs-ships th:nth-child(2),.nxs-modal .nxs-ships td:nth-child(2){padding-left:0}
     .nxs-modal .nxs-ships:not(.nxs-notpl) th:nth-child(2),.nxs-modal .nxs-ships:not(.nxs-notpl) td:nth-child(2){width:190px}
-    .nxs-btn.nxs-launchbtn:not(:disabled){background:rgba(34,197,94,.32);border-color:#22c55e;color:#eafff1;font-weight:600}
-    .nxs-btn.nxs-launchbtn:not(:disabled):hover{background:rgba(34,197,94,.5)}
     .nxs-ships th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:#7f9ab0;border-bottom:1px solid rgba(120,144,165,.3);padding:4px 6px;font-weight:600}
     .nxs-ships td{padding:3px 6px;border-bottom:1px solid rgba(120,144,165,.12)}
     .nxs-in{width:76px;background:#0b1929;border:1px solid #52738c;border-radius:5px;color:#f1f6ff;font:inherit;font-size:13px;padding:2px 6px}
@@ -51995,9 +50919,7 @@ nxtSnap | 92_gl_task_data | retired
     .nxs-of{color:#7890a5}
     .nxs-msg{margin:10px 0 0}
     .nxs-mf{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
-    .nxs-mf .nxs-btn{height:26px;line-height:24px;padding:0 14px;font-size:12px}
-    .nxs-go{background:rgba(56,189,248,.28)!important;color:#fff!important}
-    .nxs-btn.nxs-recall{background:#a82f3a;border-color:#e06c75;color:#fff0f1}.nxs-btn.nxs-recall:hover:not(:disabled){background:#c23a46}.nxs-btn.nxs-recall.nxs-warnbtn{background:#d11f31;border-color:#ff8c96;box-shadow:0 0 0 2px rgba(255,90,105,.35)}
+    .nxs-mf .nxs-btn{height:26px;line-height:24px;padding:0 14px}
     .nxs-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:rgba(8,16,32,.97);border:1px solid rgba(94,224,138,.5);color:#5ee08a;padding:8px 16px;border-radius:6px;z-index:10001;font-size:13px}
     .nxs-toast-err{border-color:rgba(224,108,117,.6);color:#e06c75}
   `;
@@ -52295,9 +51217,6 @@ nxtSnap | 92_gl_task_data | retired
   .nl2-fstn .nl2-stn9 .nl2-stn9-h .nxs-hbtns{font-weight:500;cursor:default}
   .nl2-stn9-box[hidden]{display:none!important}
   .nl2-stn9-box a.nxs-sys{color:#7fd4ff;text-decoration:none}.nl2-stn9-box a.nxs-sys:hover{text-decoration:underline}
-  .nl2-stn9-box td.nl2-ftr-acts .nl2-ftr-t{margin-left:6px}
-  .nl2-stn9-box tr.nxs-ut td{cursor:pointer;color:#9fb3d1}
-  .nl2-stn9-box td.nl2-ftr-hide input{cursor:pointer;margin:0}
 `
             + "\n  .nl2-ftr.nl2-ftr-x td.nl2-ftr-acts.nl2-ftr-tr button,.nl2-ftr.nl2-ftr-x td.nl2-ftr-acts.nl2-ftr-tr .nl2-ftr-gap{width:80px}");
         {
@@ -52332,12 +51251,10 @@ nxtSnap | 92_gl_task_data | retired
                 return "";
             }
             const STN_SHUT = "nl2.stn.shut";
-            const STN9_COLS = [["System", "110px"], ["Name", ""], ["Resource", "140px"], ["Capacity", "110px"], ["Nearest planet", "150px"], ["Bulks available", "140px"], ["Distance", "110px"], ["", "180px"], ["Hide", "80px"]];
             const STN9_HTML = () => {
                 const shut = !!lsGet(STN_SHUT, false);
                 return "<section class=\"nxs-wrap nxs-stn nl2-stn9\" hidden><div class=\"nxs-head nl2-ftr-sec nl2-stn9-h\"><span class=\"nl2-ftr-ar\">" + (shut ? "\u25B8" : "\u25BE") + "</span><span>Stations</span><span class=\"nl2-ftr-n nl2-stn9-n\"></span><span class=\"nxs-info nl2-ftr-sub\"></span><span class=\"nxs-hbtns\">" + P().STN_BTNS + "</span></div>"
-                    + "<div class=\"nl2-ftr nl2-ftr-x nl2-ftr-box nl2-stn9-box\"" + (shut ? " hidden" : "") + "><table><colgroup>" + STN9_COLS.map(([, w]) => "<col" + (w ? " style=\"width:" + w + "\"" : "") + ">").join("") + "</colgroup>"
-                    + "<thead><tr>" + STN9_COLS.map(([l], i) => "<th class=\"nl2-ftr-nos" + (i === STN9_COLS.length - 1 ? " nl2-ftr-hide" : "") + "\">" + l + "</th>").join("") + "</tr></thead><tbody class=\"nxs-tbody\"></tbody></table></div>"
+                    + "<div class=\"nl2-ftr nl2-ftr-x nl2-ftr-box nl2-stn9-box\"" + (shut ? " hidden" : "") + "></div>"
                     + "</section>"
                     + "<div class=\"nl2-ftr nl2-ftr-x nl2-stnrt\"></div>";
             };
@@ -52386,7 +51303,6 @@ nxtSnap | 92_gl_task_data | retired
                 stationLabel(id) { const x = P().stations().find((q) => q.id === +id); return x ? (x.systemName ? x.systemName + " " : "") + x.name : null; },
                 stnOwned: (id) => (P().stations().length ? P().stations().some((x) => x.id === +id) : null),
             };
-            function stnTblOn() { return !!(NL.table && NL.table.mount); }
             const dash = () => stnNode("<span class=\"nl2-t-dim\">\u2014</span>");
             const ownLink = (p) => stnPlink(p.name);
             const sysNode = (x) => (x && NL.table && NL.table.zonePill ? NL.table.zonePill(stnZoneOf(x), (x && x.systemName) || "\u2014", x && x.systemId ? "/galaxy?system=" + x.systemId : null)
@@ -52448,7 +51364,6 @@ nxtSnap | 92_gl_task_data | retired
                 }
             }
             NL.stn9 = {
-                tblOn: stnTblOn,
                 paintTable: stnPaintTable,
                 hideOn: stnHideOn,
                 hidMap: stnHidMap,
@@ -52470,91 +51385,6 @@ nxtSnap | 92_gl_task_data | retired
     }
     {
         (NL._tdParts = NL._tdParts || {}).moons = function (T) {
-            const MS_SORT_KEY = "nl2.moScanSort";
-            const msSort = () => { const v = T.lsGet(MS_SORT_KEY, null); return v && v.k ? v : { k: "ready", d: 1 }; };
-            function scanHtml2(scan) {
-                const hid = scannedSectors(), hrs = T.scanHours(), now = Date.now(), so = msSort();
-                const shortSec = (n) => (NL.sectorShort ? NL.sectorShort(n) : String(n || ""));
-                const leftOf = (t) => (t.ready ? 0 : t.left);
-                const rows = scan.map((r, i) => ({ r, i, ready: T.SCAN_TYPES.filter(([type]) => r.types[type].ready).length, soon: Math.min(...T.SCAN_TYPES.map(([type]) => leftOf(r.types[type]))) }));
-                const byName = (a, b) => String(a.r.name).localeCompare(String(b.r.name));
-                const cmp = { ready: (a, b) => b.ready - a.ready || a.soon - b.soon || byName(a, b), name: byName };
-                for (const [type] of T.SCAN_TYPES)
-                    cmp[type] = (a, b) => leftOf(a.r.types[type]) - leftOf(b.r.types[type]) || byName(a, b);
-                const FIX = NL.moScanOrder === true;
-                if (FIX) {
-                    const pk = ((NL._g && NL._g.moons) || []).map((m) => m.name), at = (n) => { const k = pk.indexOf(n); return k < 0 ? Infinity : k; };
-                    rows.sort((a, b) => (at(a.r.name) === at(b.r.name) ? a.i - b.i : at(a.r.name) < at(b.r.name) ? -1 : 1));
-                }
-                else {
-                    const f = cmp[so.k] || cmp.ready;
-                    rows.sort((a, b) => f(a, b) * (so.k === "ready" ? 1 : so.d));
-                }
-                const ar = (k) => (!FIX && so.k === k ? "<span class=\"nxt-ms-ar\">" + (so.d > 0 ? "\u25B4" : "\u25BE") + "</span>" : "");
-                const mss = (k) => (FIX ? "" : " data-mss=\"" + k + "\"");
-                const readyN = rows.reduce((a, x) => a + x.ready, 0);
-                const PICK = NL.moScanPick === true;
-                const zoneLab = (z) => { const v = String(z || ""); return /^dead/i.test(v) ? "Dead" : /^rift/i.test(v) ? "Rift" : v; };
-                const cell = (r, i, type) => {
-                    const t = r.types[type];
-                    if (t.ready && PICK) {
-                        const sc = secPick(r, type), opts = sc.list || [];
-                        const sel = sc.err ? "<option value=\"\">Couldn\u2019t load sectors</option>" : !sc.list ? "<option value=\"\">Loading\u2026</option>"
-                            : !opts.length ? "<option value=\"\">None available</option>"
-                                : opts.map((x) => "<option value=\"" + x.sectorId + "\"" + (+x.sectorId === +sc.pick ? " selected" : "") + " data-nm=\"" + T.esc(x.name) + "\">" + T.esc(shortSec(x.name) + " \u00B7 " + zoneLab(x.securityZone) + " \u00B7 " + T.fmt(x.distance) + " ly") + "</option>").join("");
-                        const off = !opts.length ? " disabled" : "", pk = opts.find((x) => +x.sectorId === +sc.pick) || opts[0], tip = sc.err ? " data-nl2-tip=\"" + T.esc(sc.err) + "\"" : pk ? " " + NL.tipA + "=\"" + T.esc(T.fullSec(pk.name)) + "\"" : "";
-                        return "<td class=\"nxt-ms-c\"><select class=\"nxt-sel nxt-ms-sec\" data-msk=\"" + r.m.id + "|" + type + "\"" + off + tip + ">" + sel + "</select>"
-                            + "<button type=\"button\" class=\"nxt-btn nxt-ms-go\" data-sc=\"" + i + "|" + type + "\"" + off + ">Scan</button></td>";
-                    }
-                    if (t.ready)
-                        return "<td class=\"nxt-ms-c\">" + "<button type=\"button\" class=\"nxt-btn nxt-ms-go\" data-sc=\"" + i + "|" + type + "\">Scan</button></td>";
-                    const at = now + t.left;
-                    return "<td class=\"nxt-ms-c\"><span class=\"nxt-ms-cd\" data-cd=\"" + at + "\" data-cdr=\"1\">" + NL.countdown(t.left) + "</span><span class=\"nxt-dim\">" + T.esc(NL.clock(at)) + "</span></td>";
-                };
-                const cols = "<colgroup><col><col style=\"width:260px\"><col style=\"width:260px\"></colgroup>";
-                const label = { wormhole: "Wormhole", activity: "Pirate" };
-                const secs = [];
-                for (const [type] of T.SCAN_TYPES)
-                    for (const e of Object.values(hid[type] || {}))
-                        secs.push({ type, name: shortSec(e.name), full: String(e.name || ""), until: e.until });
-                const sso = T.lsGet(MS_SORT_KEY + "Sec", null) || { k: "until", d: 1 };
-                const scmp = { until: (a, b) => a.until - b.until, name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), type: (a, b) => a.type.localeCompare(b.type) || a.until - b.until };
-                secs.sort((a, b) => (scmp[sso.k] || scmp.until)(a, b) * sso.d);
-                const sar = (k) => (sso.k === k ? "<span class=\"nxt-ms-ar\">" + (sso.d > 0 ? "\u25B4" : "\u25BE") + "</span>" : "");
-                return "<section class=\"nxd-wrap nxt-ms\"><div class=\"nxt-wh\"><strong>Moon Scans</strong><span class=\"nxt-dim nxt-ms-n\">" + rows.length + (rows.length === 1 ? " moon" : " moons") + " \u00B7 " + readyN + (readyN === 1 ? " scan" : " scans") + " ready</span>"
-                    + "<span class=\"nxt-ms-cfg\"><span class=\"nxt-dim\">Keep a scanned sector out of every moon's list for</span> <select class=\"nxt-sel\" data-scanh>"
-                    + [1, 2, 3, 4, 5, 6, 7, 8].map((h) => "<option value=\"" + h + "\"" + (h === hrs ? " selected" : "") + ">" + h + (h === 1 ? " Hour" : " Hours") + "</option>").join("") + "</select></span></div>"
-                    + "<table class=\"nxt-table nxt-ms-t\" data-ms=\"moons\">" + cols + "<thead><tr><th" + mss("name") + ">Moon" + ar("name") + "</th>"
-                    + T.SCAN_TYPES.map(([type, lab]) => "<th" + mss(type) + ">" + lab + ar(type) + "</th>").join("") + "</tr></thead><tbody>"
-                    + rows.map(({ r, i }) => "<tr><td><a class=\"nxt-link\" href=\"#\" data-msmoon=\"" + T.esc(r.name) + "\" data-nl2-tip=\"" + T.esc(r.name) + "\">" + T.esc(r.name) + "</a></td>" + T.SCAN_TYPES.map(([type]) => cell(r, i, type)).join("") + "</tr>").join("")
-                    + "</tbody></table><div class=\"nxt-sub\">Sectors on cooldown</div>"
-                    + "<table class=\"nxt-table nxt-ms-t\" data-ms=\"secs\">" + cols + "<thead><tr><th data-msss=\"name\">Sector" + sar("name") + "</th><th data-msss=\"type\">Scan type" + sar("type") + "</th><th data-msss=\"until\">Back in" + sar("until") + "</th></tr></thead><tbody>"
-                    + (secs.length ? secs.map((x) => "<tr><td " + NL.tipA + "=\"" + T.esc(x.full) + "\">" + T.esc(x.name) + "</td><td><span class=\"nxt-ms-pill nxt-ms-" + x.type + "\">" + label[x.type] + "</span></td><td><span data-cd=\"" + x.until + "\">" + NL.countdown(x.until - now) + "</span></td></tr>").join("")
-                        : "<tr><td>\u2014</td><td>\u2014</td><td>\u2014</td></tr>")
-                    + "</tbody></table></section>";
-            }
-            function scanHtml(scan) {
-                if (NL.moScans !== false)
-                    return scanHtml2(scan);
-                const hid = scannedSectors(), hrs = T.scanHours();
-                const shortSec = (n) => (NL.sectorShort ? NL.sectorShort(n) : String(n || ""));
-                const cool = (type) => {
-                    const list = Object.entries(hid[type] || {}).sort((a, b) => a[1].until - b[1].until);
-                    return list.length ? list.map(([, e]) => T.esc(shortSec(e.name)) + " \u00B7 <span data-cd=\"" + e.until + "\">" + T.dur((e.until - Date.now()) / 1000) + "</span>").join(", ") : "<span class=\"nxt-dim\">none</span>";
-                };
-                const coolLabel = { wormhole: "Wormhole sectors on cooldown", activity: "Pirate sectors on cooldown" };
-                return "<section class=\"nxd-wrap\"><div class=\"nxt-wh\"><strong>Moon Scans</strong><span class=\"nxt-sum\">not counted as tasks</span></div>"
-                    + "<div class=\"nxt-cfg\"><span><span class=\"nxt-dim\">Keep a scanned sector out of every moon's list for</span> <select class=\"nxt-sel\" data-scanh>"
-                    + [1, 2, 3, 4, 5, 6, 7, 8].map((h) => "<option value=\"" + h + "\"" + (h === hrs ? " selected" : "") + ">" + h + (h === 1 ? " Hour" : " Hours") + "</option>").join("") + "</select></span></div>"
-                    + T.SCAN_TYPES.map(([type]) => "<div class=\"nxt-line\"><span class=\"nxt-dim\">" + coolLabel[type] + ":</span> " + cool(type) + "</div>").join("")
-                    + "<table class=\"nxt-table nxt-scant\"><colgroup><col style=\"width:160px\">" + T.SCAN_TYPES.map(() => "<col style=\"width:140px\">").join("") + "</colgroup>" + "<thead><tr><th>Moon</th>"
-                    + T.SCAN_TYPES.map(([, label]) => "<th>" + label + "</th>").join("") + "</tr></thead><tbody>"
-                    + scan.map((r, i) => "<tr><td>" + T.esc(r.name) + "</td>" + T.SCAN_TYPES.map(([type]) => {
-                        const t = r.types[type];
-                        return "<td class=\"nxt-act\">" + (t.ready ? T.btn("Scan", "data-sc=\"" + i + "|" + type + "\"") : "<span class=\"nxt-dim\">ready in " + T.dur(t.left / 1000) + "</span>") + "</td>";
-                    }).join("") + "</tr>").join("")
-                    + "</tbody></table></section>";
-            }
             let mroot = null;
             function mountMoons(host) {
                 mroot = document.createElement("div");
@@ -52562,22 +51392,6 @@ nxtSnap | 92_gl_task_data | retired
                 mroot.dataset.nxd = "moons";
                 mroot.innerHTML = "<section class=\"nxd-wrap\"><div class=\"nxt-head\"><strong>Moons</strong></div></section><div class=\"nxt-body\"></div>";
                 mroot.addEventListener("click", (e) => {
-                    const lk = e.target.closest && e.target.closest("a[data-msmoon]");
-                    if (lk && mroot.contains(lk)) {
-                        e.preventDefault();
-                        if (NL.badgeOpenPlace)
-                            NL.badgeOpenPlace({ n: lk.dataset.msmoon, moon: true }, "/shipyard");
-                        return;
-                    }
-                    const hs = e.target.closest && e.target.closest("th[data-mss],th[data-msss]");
-                    if (hs && mroot.contains(hs)) {
-                        const sec = !!hs.dataset.msss, key = sec ? MS_SORT_KEY + "Sec" : MS_SORT_KEY, k = hs.dataset.msss || hs.dataset.mss;
-                        const cur = sec ? (T.lsGet(key, null) || { k: "until", d: 1 }) : msSort();
-                        const nk = !sec && k === "name" && cur.k === "name" && cur.d < 0 ? { k: "ready", d: 1 } : { k, d: cur.k === k ? -cur.d : 1 };
-                        T.lsSet(key, nk);
-                        T.paint();
-                        return;
-                    }
                     const t = e.target.closest && e.target.closest("button[data-sc]");
                     if (!t || t.disabled || !mroot.contains(t) || !T.S.d)
                         return;
@@ -52618,7 +51432,6 @@ nxtSnap | 92_gl_task_data | retired
                 T.loadAll();
             }
             let msT = null;
-            const msTblOn = () => NL.moScanTbl !== false && NL.moScans !== false && !!(NL.table && typeof NL.table.mount === "function");
             function scanTables(body, scan) {
                 const H = (...a) => NL.h(...a);
                 const hid = scannedSectors(), hrs = T.scanHours(), now = Date.now();
@@ -52669,7 +51482,7 @@ nxtSnap | 92_gl_task_data | retired
                                 : opts.map((x) => H("option", { value: String(x.sectorId), "data-nm": x.name }, shortSec(x.name) + " \u00B7 " + zoneLab(x.securityZone) + " \u00B7 " + T.fmt(x.distance) + " ly"))));
                             if (sc.list && opts.length)
                                 sel.value = String(sc.pick);
-                            const go = H("button", { type: "button", class: "nxt-btn nxt-ms-go", "data-sc": i + "|" + type }, "Scan");
+                            const go = H("button", { type: "button", class: "nl2-btn nl2-t-b-ok nxt-btn nxt-ms-go", "data-sc": i + "|" + type }, "Scan");
                             if (!opts.length) {
                                 sel.disabled = true;
                                 go.disabled = true;
@@ -52683,7 +51496,7 @@ nxtSnap | 92_gl_task_data | retired
                         return { sig, build };
                     }
                     if (t.ready)
-                        return { sig: "r|" + i, build: () => H("button", { type: "button", class: "nxt-btn nxt-ms-go", "data-sc": i + "|" + type }, "Scan") };
+                        return { sig: "r|" + i, build: () => H("button", { type: "button", class: "nl2-btn nl2-t-b-ok nxt-btn nxt-ms-go", "data-sc": i + "|" + type }, "Scan") };
                     const at = now + t.left, atm = Math.round(at / 60000);
                     return { sig: "c|" + atm, build: () => H("span", { class: "nxt-ms-cell" }, H("span", { class: "nxt-ms-cd", "data-cd": String(at), "data-cdr": "1" }, NL.countdown(t.left)), H("span", { class: "nxt-dim" }, NL.clock(at))) };
                 };
@@ -52721,12 +51534,12 @@ nxtSnap | 92_gl_task_data | retired
                     return;
                 }
                 const scan = T.computeAll().scan;
-                if (scan.length && msTblOn()) {
+                if (scan.length && NL.table && typeof NL.table.mount === "function") {
                     scanTables(body, scan);
                     return;
                 }
                 msT = null;
-                const html = scan.length ? scanHtml(scan) : "<section class=\"nxd-wrap\"><div class=\"nxt-wh\"><strong>Moon Scans</strong></div><span class=\"nxt-dim\">No moon has a Sensor Array yet.</span></section>";
+                const html = "<section class=\"nxd-wrap\"><div class=\"nxt-wh\"><strong>Moon Scans</strong></div><span class=\"nxt-dim\">No moon has a Sensor Array yet.</span></section>";
                 if (body.innerHTML !== html)
                     body.innerHTML = html;
             }
@@ -52822,7 +51635,7 @@ nxtSnap | 92_gl_task_data | retired
             async function scanDialog(r, type) {
                 const label = (T.SCAN_TYPES.find((x) => x[0] === type) || [])[1] || "Scan";
                 const ov = T.openModal(label + " \u00B7 " + r.name, "<div class=\"nxt-grid\"><span class=\"nxt-dim\">Sector</span><span><select class=\"nxt-sel\" data-sec disabled><option>Loading\u2026</option></select></span></div>"
-                    + "<p class=\"nxt-dim nxt-snote\"></p><p class=\"nxt-msg\"></p><div class=\"nxt-mf\"><button type=\"button\" class=\"nxt-btn\" data-close>Cancel</button><button type=\"button\" class=\"nxt-btn nxt-go\" data-go disabled>Scan</button></div>");
+                    + "<p class=\"nxt-dim nxt-snote\"></p><p class=\"nxt-msg\"></p><div class=\"nxt-mf\"><button type=\"button\" class=\"nl2-btn nxt-btn\" data-close>Cancel</button><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxt-btn nxt-go\" data-go disabled>Scan</button></div>");
                 const sel = ov.querySelector("[data-sec]"), go = ov.querySelector("[data-go]"), msg = ov.querySelector(".nxt-msg"), note = ov.querySelector(".nxt-snote");
                 try {
                     const d = await T.transportGet("scanSectors", r.m.id, { type });
@@ -52925,7 +51738,7 @@ nxtSnap | 92_gl_task_data | retired
                     + "<span class=\"nxt-dim\">For</span><span>" + T.esc(cfg.what) + "</span>"
                     + (cfg.note ? "<span></span><span class=\"nxt-y\">" + T.esc(cfg.note) + "</span>" : "")
                     + (cfg.edit
-                        ? editKeys.map((k) => "<span class=\"nxt-dim\">" + T.esc(T.RES_NAME[k]) + "</span><span class=\"nxt-lc\"><input type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" class=\"nxt-in\" data-r=\"" + k + "\" value=\"" + T.num(st.res[k]) + "\"><button type=\"button\" class=\"nxt-btn\" data-max=\"" + k + "\" " + NL.tipA + "=\"Fill in the most that fits: the target's free storage or what the source planet can spare\">Max</button>" + (T.num(cfg.edit[k]) < Number.MAX_SAFE_INTEGER ? "<span class=\"nxt-dim\">of " + T.fmt(cfg.edit[k]) + " free</span>" : "") + "</span>").join("")
+                        ? editKeys.map((k) => "<span class=\"nxt-dim\">" + T.esc(T.RES_NAME[k]) + "</span><span class=\"nxt-lc\"><input type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" class=\"nxt-in\" data-r=\"" + k + "\" value=\"" + T.num(st.res[k]) + "\"><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxt-btn\" data-max=\"" + k + "\" " + NL.tipA + "=\"Fill in the most that fits: the target's free storage or what the source planet can spare\">Max</button>" + (T.num(cfg.edit[k]) < Number.MAX_SAFE_INTEGER ? "<span class=\"nxt-dim\">of " + T.fmt(cfg.edit[k]) + " free</span>" : "") + "</span>").join("")
                         : "<span class=\"nxt-dim\">" + (cfg.collect ? "Collect" : "Resources") + "</span><span>" + T.esc(T.costHtml(cfg.need)) + " <span class=\"nxt-dim\">(" + T.fmt(total()) + ")</span></span>")
                     + (cfg.collect ? "" : "<span class=\"nxt-dim\">On Source</span><span class=\"nxt-have\"></span>")
                     + (!cfg.collect && (cfg.edit || T.num(cfg.need.hydrogen) > 0) ? "<span></span><span class=\"nxt-dim\">The source planet keeps " + T.fmt(T.SRC_H_KEEP) + " hydrogen.</span>" : "")
@@ -52936,7 +51749,7 @@ nxtSnap | 92_gl_task_data | retired
                     + "<div class=\"nxt-grid nxt-grid2\"><span class=\"nxt-dim\">Fleet Slots</span><span class=\"nxt-fs\"></span><span class=\"nxt-dim\">Cargo Capacity</span><span class=\"nxt-cap\"></span>"
                     + "<span class=\"nxt-dim\">Hydrogen Cost</span><span class=\"nxt-hc\"></span><span class=\"nxt-dim\">Hydrogen Remainder</span><span class=\"nxt-hr\"></span>"
                     + "<span class=\"nxt-dim\">Travel Time</span><span class=\"nxt-tt\"></span><span class=\"nxt-dim\">Total Time</span><span class=\"nxt-tot\"></span><span class=\"nxt-dim\">Home By</span><span class=\"nxt-hb\"></span></div>"
-                    + "<p class=\"nxt-msg\"></p><div class=\"nxt-mf\"><button type=\"button\" class=\"nxt-btn\" data-close>Cancel</button><button type=\"button\" class=\"nxt-btn nxt-go\" data-go disabled>Launch</button></div>");
+                    + "<p class=\"nxt-msg\"></p><div class=\"nxt-mf\"><button type=\"button\" class=\"nl2-btn nxt-btn\" data-close>Cancel</button><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxt-btn nxt-go\" data-go disabled>Launch</button></div>");
                 const q = (s) => ov.querySelector(s), go = q("[data-go]"), msg = q(".nxt-msg");
                 const dash = "<span class=\"nxt-dim\">\u2014</span>";
                 const capacity = () => T.CARRIERS.reduce((a, c) => a + T.num(st.n[c.key]) * T.num(st.caps[c.key]), 0);
@@ -53163,7 +51976,7 @@ nxtSnap | 92_gl_task_data | retired
                 const row = (x) => "<label><input type=\"checkbox\" data-up=\"" + x.key + "\"" + (x === first ? " checked" : "") + (x.cost ? "" : " disabled") + "><span><strong>" + T.esc(x.name) + "</strong> "
                     + (x.cost ? x.level + " \u2192 " + (x.level + 1) + " <span class=\"nxt-dim\">\u00B7 costs " + T.esc(T.costHtml(x.cost)) + "</span> \u00B7 " + T.availTxt(x.short) : "<span class=\"nxt-dim\">level " + x.level + ", the highest</span>") + "</span></label>";
                 const ov = T.openModal("Send for upgrade \u00B7 " + (o.name || "Outpost"), "<div class=\"nxt-up\">" + list.map(row).join("") + "</div>"
-                    + "<p class=\"nxt-msg\"></p><div class=\"nxt-mf\"><button type=\"button\" class=\"nxt-btn\" data-close>Cancel</button><button type=\"button\" class=\"nxt-btn nxt-go\" data-go>Next</button></div>");
+                    + "<p class=\"nxt-msg\"></p><div class=\"nxt-mf\"><button type=\"button\" class=\"nl2-btn nxt-btn\" data-close>Cancel</button><button type=\"button\" class=\"nl2-btn nl2-t-b-info nxt-btn nxt-go\" data-go>Next</button></div>");
                 const go = ov.querySelector("[data-go]"), msg = ov.querySelector(".nxt-msg");
                 const pick = () => list.filter((x) => x.cost && ov.querySelector("[data-up=\"" + x.key + "\"]").checked);
                 const calc = () => {
@@ -53204,7 +52017,6 @@ nxtSnap | 92_gl_task_data | retired
             init() { if (tasksBoot)
                 tasksBoot(); },
         });
-        NL.moScanTbl = true;
         NL.gl585 = true;
         NL.gl408 = true;
         NL.taskData = NL.taskData || { snap: null, subs: [], sub(fn) { this.subs.push(fn); if (this.snap) {
@@ -53237,7 +52049,7 @@ nxtSnap | 92_gl_task_data | retired
         }
         catch (e) { }
         NL.storeBuildA = true;
-        NL.storeRetired = ["nl2.ga-table.sysinfo", "nl2.fl-targets.ci", "nl2.zones.map", "nl2.gl-defense2.map", "nl2.gl-offense2.map", "nxsMapCache", "nl2.fl-targets.ranks", "nl2.fl-spy-launch.ranks"];
+        NL.storeRetired = ["nl2.ga-table.sysinfo", "nl2.fl-targets.ci", "nl2.zones.map", "nl2.gl-defense2.map", "nl2.gl-offense2.map", "nxsMapCache", "nl2.fl-targets.ranks", "nl2.fl-spy-launch.ranks", "nl2.moScanSort", "nl2.moScanSortSec"];
         if (NL.storeBuildA !== false) {
             if (NL.ptgShare !== false)
                 NL.storeRetired.push("nl2.fl-spy-launch.ci");
@@ -54212,7 +53024,6 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     function paintBadge() { if (S.d)
                         computeAll(); }
-                    const btn = (label, data) => "<button type=\"button\" class=\"nxt-btn\" " + data + ">" + label + "</button>";
                     const availTxt = (short) => (isEmpty(short) ? "<span class=\"nxt-g\">Enough</span>" : "<span class=\"nxt-r\">Short " + esc(costHtml(short)) + "</span>");
                     const T = {
                         get CACHE() { return CACHE; },
@@ -54230,7 +53041,6 @@ nxtSnap | 92_gl_task_data | retired
                         get SRC_H_KEEP() { return SRC_H_KEEP; },
                         get USE_HIGHWAY() { return USE_HIGHWAY; },
                         get availTxt() { return availTxt; },
-                        get btn() { return btn; },
                         get capToRoom() { return capToRoom; },
                         get closeModal() { return closeModal; },
                         get computeAll() { return computeAll; },
@@ -54330,26 +53140,13 @@ nxtSnap | 92_gl_task_data | retired
     .nxt-table td{padding:3px 8px;border-bottom:1px solid rgba(120,144,165,.12);line-height:20px;white-space:nowrap}
     .nxt-table tbody tr:hover{background:rgba(56,189,248,.06)}
     .nxt-table th:last-child,.nxt-table td:last-child{width:1%;text-align:right}
-    .nxt-table.nxt-scant{width:auto;table-layout:fixed}
-    .nxt-table.nxt-scant th,.nxt-table.nxt-scant td{width:auto;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .nxt-ms .nxt-wh{align-items:center}.nxt-ms-n{font-size:12px}
     .nxt-ms-cfg{margin-left:auto;font-size:12px;white-space:nowrap}.nxt-ms-cfg .nxt-sel{font-size:12px;padding:0 4px}
-    .nxt-table.nxt-ms-t{width:100%;table-layout:fixed;font-size:14px}
-    .nxt-table.nxt-ms-t th{font-size:12px;cursor:pointer;user-select:none;width:auto;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .nxt-table.nxt-ms-t td{color:#f1f6ff;height:30px;padding:0 8px;line-height:22px;width:auto;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .nxt-ms-ar{color:#7fd4ff;margin-left:4px}
-    .nxt-btn.nxt-ms-go{width:96px;height:22px;line-height:20px;font-size:12px;text-align:center;overflow:hidden;text-overflow:ellipsis;background:rgba(94,224,138,.14);border-color:#2f8f55;color:#5ee08a}
-    .nxt-btn.nxt-ms-go:hover:not(:disabled){background:rgba(94,224,138,.26)}
+    .nxt-btn.nxt-ms-go{width:96px;height:22px;text-align:center}      
     .nxt-sel.nxt-ms-sec{width:140px;height:22px;font-size:12px;padding:0 4px;margin-right:6px;vertical-align:middle;text-overflow:ellipsis}
     .nxt-ms-cd{display:inline-block;width:96px;color:#cfe9ff}
-    .nxt-ms-pill{display:inline-block;padding:0 8px;border-radius:9px;font-size:12px;line-height:18px;border:1px solid}
-    .nxt-ms-wormhole{color:#b49cff;border-color:rgba(180,156,255,.45);background:rgba(180,156,255,.12)}
-    .nxt-ms-activity{color:#e5c07b;border-color:rgba(229,192,123,.45);background:rgba(229,192,123,.12)}
     .nxt-table tr.nxt-grey td:not(.nxt-act),.nxt-table tr.nxt-grey .nxt-act .nxt-dim{opacity:.45}
-    .nxt-act .nxt-btn+.nxt-btn{margin-left:4px}
-    .nxt-btn{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.3);color:#cfe9ff;border-radius:4px;padding:0 8px;height:18px;line-height:16px;font:inherit;font-size:11px;cursor:pointer;vertical-align:middle}
-    .nxt-btn:hover:not(:disabled){background:rgba(56,189,248,.22)}
-    .nxt-btn:disabled{opacity:.35;cursor:default}
+    .nxt-btn{padding:0 8px;height:24px}      
     .nxt-dim{color:#7890a5}.nxt-g{color:#5ee08a}.nxt-y{color:#e5c07b}.nxt-r{color:#e06c75}
     .nxt-overlay{position:fixed;inset:0;background:rgba(2,6,14,.72);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}
     .nxt-modal{width:min(560px,100%);max-height:92vh;overflow:auto;background:var(--bg-card,rgba(8,16,32,.98));border:1px solid rgba(56,189,248,.3);border-radius:10px;color:var(--text-primary,#f1f6ff);box-shadow:0 12px 48px rgba(0,0,0,.6)}
@@ -54367,8 +53164,7 @@ nxtSnap | 92_gl_task_data | retired
     .nxt-lc{display:flex;align-items:center;gap:8px}
     .nxt-msg{margin:10px 0 0;min-height:1em}
     .nxt-mf{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
-    .nxt-mf .nxt-btn{height:26px;line-height:24px;padding:0 14px;font-size:12px}
-    .nxt-go{background:rgba(56,189,248,.28)!important;color:#fff!important}
+    .nxt-mf .nxt-btn{height:26px;padding:0 14px}
     .nxt-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:rgba(8,16,32,.97);border:1px solid rgba(94,224,138,.5);color:#5ee08a;padding:8px 16px;border-radius:6px;z-index:10001;font-size:13px}
     .nxt-toast-err{border-color:rgba(224,108,117,.6);color:#e06c75}
     
@@ -54594,12 +53390,7 @@ nxtSnap | 92_gl_task_data | retired
             const RICON = (k) => "/images/resources/" + k + ".webp";
             const BASE4 = ["ore", "silicates", "hydrogen", "alloys"], NOTRES = ["artifact"];
             const RARP = { common: "nl2-t-pill", rare: "nl2-t-pill nl2-t-pill-info", epic: "nl2-t-pill nl2-t-pill-purple", legendary: "nl2-t-pill nl2-t-pill-amber" };
-            const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
-            const propUp = (el, want, n) => { let f = fiber(el); for (let i = 0; i < (n || 6) && f; i++, f = f.return) {
-                const p = f.memoizedProps;
-                if (p && typeof p === "object" && p[want] != null)
-                    return p[want];
-            } return null; };
+            const propUp = (el, want, n) => { const f = NL.fiberUp(el, (x) => { const p = x.memoizedProps; return !!p && typeof p === "object" && p[want] != null; }, n || 6); return f ? f.memoizedProps[want] : null; };
             const lootList = (o) => Object.entries(o || {}).filter(([k]) => !NOTRES.includes(k)).map(([k, n]) => ({ k, n: num(n) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
             const sumMaps = (ls) => { const m = {}; for (const l of ls)
                 for (const y of l)
@@ -54612,7 +53403,7 @@ nxtSnap | 92_gl_task_data | retired
                 return new Map(arr.map((r) => [String(r.id), r]));
             }
             const idOf = (c, saveB) => { const v = saveB ? propUp(saveB, "reportId", 4) : null; if (v != null)
-                return String(v); const f = fiber(c); return f && f.key != null ? String(f.key) : null; };
+                return String(v); return NL.fiberKey(c) || null; };
             const lossesOf = (c) => { const t = txt(c.querySelector(".expedition-losses")).replace(/^Losses:\s*/i, ""); return t ? t.split(/,\s*/).map((s) => s.replace(/^(\d[\d,]*)x\s*/, "$1 ").replace(/^\d[\d,]*\s+(.+?)\s*\(Leadership Vessel\)$/i, "$1")).filter(Boolean) : []; };
             const rewardsOf = (c, r) => {
                 const items = [...c.querySelectorAll(".leadership-reward-item")];
@@ -54811,12 +53602,7 @@ nxtSnap | 92_gl_task_data | retired
             const resName = (k) => RES[k] || words(k);
             const DEPL = { fresh: "Untouched", thinned: "Thinned", depleted: "Depleted" };
             const KIND = { wreck: "Ship wreck", scraps: "Scraps", valuable: "Valuable find", derelict: "Derelict", reactor: "Reactor breach", nothing: "Nothing found" };
-            const fiber = (el) => { const k = el && Object.keys(el).find((x) => x.startsWith("__reactFiber")); return k ? el[k] : null; };
-            const propUp = (el, want, n) => { let f = fiber(el); for (let i = 0; i < (n || 6) && f; i++, f = f.return) {
-                const p = f.memoizedProps;
-                if (p && typeof p === "object" && p[want] != null)
-                    return p[want];
-            } return null; };
+            const propUp = (el, want, n) => { const f = NL.fiberUp(el, (x) => { const p = x.memoizedProps; return !!p && typeof p === "object" && p[want] != null; }, n || 6); return f ? f.memoizedProps[want] : null; };
             const lootList = (o) => Object.entries(o || {}).map(([k, n]) => ({ k, n: num(n) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
             const BOOKMARK = () => { const d = document.createElement("span"); d.className = "nl2-t-ic"; d.innerHTML = "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\"/></svg>"; return d; };
             const RICON = (k) => "/images/resources/" + k + ".webp";
@@ -54840,7 +53626,7 @@ nxtSnap | 92_gl_task_data | retired
                 return new Map(arr.map((r) => [String(r.id), r]));
             }
             const idOf = (c, saveB) => { const v = saveB ? propUp(saveB, "reportId", 4) : null; if (v != null)
-                return String(v); const f = fiber(c); return f && f.key != null ? String(f.key) : null; };
+                return String(v); return NL.fiberKey(c) || null; };
             function rowOf(c, i, recs, reps) {
                 const saveB = c.querySelector(SEL.save), delB = c.querySelector(SEL.del);
                 const r = reps.get(idOf(c, saveB)) || {}, cl = r.combatLog || {}, ev = Array.isArray(cl.patrolEvents) ? cl.patrolEvents : [];
@@ -55844,13 +54630,6 @@ table.nl2-t-tbl tr.nl2-t-det button.nl2-t-b-ok,table.nl2-t-tbl .nl2-t-ctl button
 table.nl2-t-tbl td.nl2-t-act>button:disabled{opacity:1;cursor:not-allowed;border-color:#2a3446;background:rgba(120,130,150,.12);color:#6b7686}
 table.nl2-t-tbl tr.nl2-t-det button.nl2-t-b-info{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}
 table.nl2-t-tbl tr.nl2-t-det button:disabled{opacity:1;cursor:not-allowed;border-color:#2a3446;background:rgba(120,130,150,.12);color:#6b7686}
-
-:where(button.nl2-t-b-ok){border-color:rgba(74,222,128,.55);background:rgba(74,222,128,.12);color:var(--nl2-ok,#4ade80)}
-:where(button.nl2-t-b-bad){border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.12);color:var(--nl2-bad,#f87171)}
-:where(button.nl2-t-b-amber){border-color:color-mix(in srgb,var(--nl2-amber,#fbbf24) 55%,transparent);background:color-mix(in srgb,var(--nl2-amber,#fbbf24) 12%,transparent);color:var(--nl2-amber,#fbbf24)}
-:where(button.nl2-t-b-info){border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}
-:where(button.nl2-t-b-purple){border-color:rgba(168,85,247,.55);background:rgba(168,85,247,.12);color:#c084fc}
-:where(button[class*="nl2-t-b-"]:disabled){cursor:not-allowed;border-color:#2a3446;background:rgba(120,130,150,.12);color:#6b7686}
 table.nl2-t-tbl tr.nl2-t-sec>td{height:auto;padding:13px 8px 0;border-left:0;border-top:0;border-bottom:0;background:none;cursor:pointer;user-select:none;font:700 13px Rajdhani,"Exo 2",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--nl2-t-c);line-height:34px}
 
 
@@ -56888,6 +55667,17 @@ ${OURS} input:where([type="checkbox"],[type="radio"]){accent-color:var(--nl2-inf
                     NL.css("gl-art-hide", `${ART}{display:none!important}:where(.artifact-card-body,[class*="artifact"]) > :where(div,span,figure):has(> :is(${ART}):only-child){display:none!important}`);
                 }
                 const BCTL = ":is([data-nl2-bctl],[data-nl2-bctl] :not(.nl2-sypanel, .nl2-sypanel *))";
+                NL.css("gl-btn-std", `
+.nl2-btn,.nl2-chip{box-sizing:border-box;height:26px;padding:0 10px;border:1px solid;border-radius:6px;font:600 13px Rajdhani,"Exo 2",sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+:where(.nl2-btn){border-color:rgba(148,163,184,.5);background:rgba(148,163,184,.12);color:#cbd5e1}
+:where(button.nl2-t-b-ok){border-color:rgba(74,222,128,.55);background:rgba(74,222,128,.12);color:var(--nl2-ok,#4ade80)}
+:where(button.nl2-t-b-bad){border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.12);color:var(--nl2-bad,#f87171)}
+:where(button.nl2-t-b-amber){border-color:color-mix(in srgb,var(--nl2-amber,#fbbf24) 55%,transparent);background:color-mix(in srgb,var(--nl2-amber,#fbbf24) 12%,transparent);color:var(--nl2-amber,#fbbf24)}
+:where(button.nl2-t-b-info){border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}
+:where(button.nl2-t-b-purple){border-color:rgba(168,85,247,.55);background:rgba(168,85,247,.12);color:#c084fc}
+:where(.nl2-chip){border-color:rgba(148,163,184,.35);background:transparent;color:var(--nl2-dim,#8aa3c0)}
+:where(.nl2-chip[aria-pressed="true"]){border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:var(--nl2-info,#38bdf8)}
+:where(button[class*="nl2-t-b-"]:disabled,.nl2-btn:disabled,.nl2-chip:disabled){cursor:not-allowed;border-color:#2a3446;background:rgba(120,130,150,.12);color:#6b7686}`);
                 NL.css("gl-bctl-pos", ":where([data-nl2-bctl]){position:relative}");
                 {
                     const CTL = `${BCTL}:is(button,[role="button"],[class*="pill"]):where([class*="nl2-"]):not(.nl2-c-solid):not([data-nl2-label])`;
