@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.263
+// @version      0.5.264
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.263", features: [] };
+    const NL = window.__nl2 = { version: "0.5.264", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -454,6 +454,7 @@ nl2.gl-dst.done | 17_gl_dst | own
 nl2.gl-rank7d.* | 19_gl_rank7d | own
 nl2.gl-leader.keep | 19_gl_leader | own
 nl2.gl-crew-one.keep | 19_gl_crew | own
+nl2.badge-log.log | 15_gl_badge_log | own | clear cap=90000
 nl2.gl-defense2.map | 18_gl_defense2 | retired
 nl2.gl-offense2.map | 18_gl_offense2 | retired
 nl2:moondock | 10_global | own
@@ -4982,6 +4983,8 @@ nxtSnap | 92_gl_task_data | retired
                 await sleep(100);
             await sleep(300);
             scrapePicker(true);
+            if (NL.badgeLog)
+                NL.badgeLog.note("picker", { r: "ran", act: actSeen >= t0 ? 1 : 0 });
         });
         async function pickMoon(name) {
             await withPicker(async () => {
@@ -5740,6 +5743,8 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 setBadge(a, n ? String(n) : "", tip);
             }
+            if (NL.badgeLog)
+                NL.badgeLog.menu();
         }
         const JUMP_PATHS = ["/buildings", "/research", "/shipyard", "/overview"];
         function badgePlace(tip) {
@@ -6425,9 +6430,12 @@ nxtSnap | 92_gl_task_data | retired
                         setTimeout(refreshIdle, 1500);
                     setInterval(() => {
                         const a = document.activeElement;
-                        if (document.visibilityState === "visible" && !pickerDd() && !pickerBusy && Date.now() - lastRefresh >= 60000
-                            && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))
+                        const why = document.visibilityState !== "visible" ? "hidden" : pickerDd() ? "open" : pickerBusy ? "busy" : Date.now() - lastRefresh < 60000 ? "recent"
+                            : a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) ? "typing" : "";
+                        if (!why)
                             refreshIdle();
+                        else if (NL.badgeLog)
+                            NL.badgeLog.note("picker", { r: why });
                     }, 120000);
                 });
                 NL.watch(".sidebar-nav", menuTick);
@@ -9252,6 +9260,123 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
+        NL.badgeLog = { note() { }, menu() { }, report: () => "badge log off" };
+        if (Array.isArray(NL.storeEvictable) && !NL.storeEvictable.includes("nl2.badge-log.log"))
+            NL.storeEvictable.push("nl2.badge-log.log");
+        NL.feature({
+            id: "badge-log",
+            set: "Global",
+            name: "Badge log (GL-631)",
+            desc: "GL-631: for 3 days, keeps a small record of menu badge changes and the data refreshes behind them, so stuck badges can be traced. Nothing changes on screen.",
+            init(ctx) {
+                const MAX = 600, DAYS = 3, SAVE_MS = 30000, READ_MS = 300000, PICK_SAME_MS = 1800000;
+                const SRC = /^\/api\/(planets|research|artifacts|leadership|xeno|genesis-core|rogue-bases|outposts|command-center|fleet|messages\/system|trader|stations?|moons)(\/|\?|$)/;
+                const norm = (p) => String(p || "").split("?")[0].replace(/\/\d+(?=\/|$)/g, "/#").slice(0, 80);
+                let log = ctx.store.get("log", null);
+                if (!log || typeof log !== "object" || !Array.isArray(log.e) || !log.src)
+                    log = { since: Date.now(), e: [], src: {} };
+                const t0 = Date.now(), lastRead = {}, sig = {};
+                let dirty = false, lastSave = 0, lastPick = null;
+                const live = () => Date.now() - log.since < DAYS * 86400000;
+                const save = () => {
+                    if (!dirty)
+                        return;
+                    dirty = false;
+                    lastSave = Date.now();
+                    ctx.store.set("log", log);
+                };
+                const add = (k, x) => {
+                    if (!live())
+                        return;
+                    log.e.push(Object.assign({ t: Date.now(), k, v: document.visibilityState === "visible" ? 1 : 0 }, x));
+                    if (log.e.length > MAX)
+                        log.e.splice(0, log.e.length - MAX);
+                    dirty = true;
+                    if (Date.now() - lastSave >= SAVE_MS)
+                        save();
+                };
+                const menu = () => {
+                    for (const a of document.querySelectorAll(".sidebar-nav .nl2-mirror")) {
+                        const p = a.dataset && a.dataset.nl2Path;
+                        if (!p)
+                            continue;
+                        const b = a.querySelector(":scope > .nl2-idlebadge");
+                        const n = b ? String(b.textContent || "").slice(0, 8) : "";
+                        const tip = b ? b.getAttribute("data-nl2-tip") || "" : "";
+                        const ty = tip ? tip.split("\n").filter(Boolean).map((l) => (NL.badgeLineKey ? NL.badgeLineKey(p, l) : "?")).join(",") : "";
+                        const s = n + "|" + ty;
+                        if (sig[p] === s)
+                            continue;
+                        const was = sig[p];
+                        sig[p] = s;
+                        if (was === undefined && !n)
+                            continue;
+                        add("badge", { p, n, was: was === undefined ? null : was.split("|")[0], ty });
+                    }
+                };
+                const note = (k, x) => {
+                    if (k === "picker") {
+                        const s = JSON.stringify(x || {});
+                        if (lastPick && lastPick.s === s && Date.now() - lastPick.t < PICK_SAME_MS)
+                            return;
+                        lastPick = { s, t: Date.now() };
+                    }
+                    add(String(k).slice(0, 12), x || {});
+                };
+                const report = () => {
+                    const out = [], open = {}, hhmm = (t) => (NL.clock ? NL.clock(t) : String(t));
+                    const inside = (a, z) => {
+                        const es = log.e.filter((e) => e.t > a && e.t <= z), rd = {}, pk = {};
+                        for (const e of es) {
+                            if (e.k === "read")
+                                rd[e.p] = (rd[e.p] || 0) + 1;
+                            if (e.k === "picker")
+                                pk[e.r + (e.act === 0 ? "-noact" : "")] = (pk[e.r + (e.act === 0 ? "-noact" : "")] || 0) + 1;
+                        }
+                        return "reads " + (Object.entries(rd).map((x) => x[0] + " x" + x[1]).join(", ") || "none") + "; picker " + (Object.entries(pk).map((x) => x[0] + " x" + x[1]).join(", ") || "none") + "; hidden " + es.filter((e) => e.k === "vis" && !e.v).length + "x";
+                    };
+                    for (const e of log.e) {
+                        if (e.k !== "badge")
+                            continue;
+                        const up = +e.n > 0 || (e.n && !/^0?$/.test(e.n));
+                        if (up && !open[e.p])
+                            open[e.p] = e;
+                        if (open[e.p] && (!up || e.ty !== open[e.p].ty)) {
+                            const s = open[e.p];
+                            if (e.t - s.t >= 300000)
+                                out.push(e.p + " " + s.n + " [" + s.ty + "] " + hhmm(s.t) + " to " + hhmm(e.t) + " (" + Math.round((e.t - s.t) / 60000) + " min, ended " + (e.v ? "in front" : "hidden") + "): " + inside(s.t, e.t));
+                            open[e.p] = up ? e : null;
+                        }
+                    }
+                    for (const [p, s] of Object.entries(open))
+                        if (s && Date.now() - s.t >= 300000)
+                            out.push(p + " " + s.n + " [" + s.ty + "] since " + hhmm(s.t) + " (still up): " + inside(s.t, Date.now()));
+                    return "Badge log since " + new Date(log.since).toISOString() + ", " + log.e.length + " entries\n" + (out.join("\n") || "no stretch of 5 min or more");
+                };
+                NL.badgeLog = { note, menu, report, get: () => log, save: () => { dirty = true; save(); } };
+                NL.onData(SRC, (p, d, at) => {
+                    if (!(at >= t0))
+                        return;
+                    const q = norm(p), s = log.src[q] || (log.src[q] = { n: 0, at: 0 });
+                    s.n++;
+                    s.at = at;
+                    if (!lastRead[q] || at - lastRead[q] >= READ_MS) {
+                        lastRead[q] = at;
+                        add("read", { p: q });
+                    }
+                    else
+                        dirty = true;
+                });
+                NL.onWrite(/^\/api\//, (p, m) => add("write", { p: norm(p), m: String(m || "").slice(0, 6) }));
+                document.addEventListener("visibilitychange", () => { add("vis", {}); if (document.visibilityState === "hidden")
+                    save(); });
+                window.addEventListener("pagehide", save);
+                add("load", { ver: String(NL.version || "").slice(0, 12) });
+                menu();
+            },
+        });
+    }
+    {
         NL.missionDone = (status) => /^(returned|completed|complete|cancelled|canceled|failed|recalled|destroyed)$/i.test(String(status || ""));
         (function () {
             const subs = [], recent = new Map();
@@ -9497,6 +9622,7 @@ nxtSnap | 92_gl_task_data | retired
             return !t || NL.opt(bswKey(t)) !== false;
         };
         const bswType = (path, line) => BSW_TYPES.find((t) => t.re && (!t.path || t.path === path) && (t.path || path !== "/messages") && t.re.test(line)) || null;
+        NL.badgeLineKey = (path, line) => { const t = bswType(path, line); return t ? t.key : "?"; };
         const bswWeight = (t, line) => { const m = t && t.num && t.num.exec(line); return m ? +m[1] || 1 : 1; };
         NL.badgeFilter = (path, n, tip) => {
             if (!tip)
@@ -19552,8 +19678,8 @@ nxtSnap | 92_gl_task_data | retired
                         if (!card)
                             return fail(key, "Its card did not show on the " + cap(it.branch) + " tab");
                         if (kind === "plan") {
-                            const b = [...card.querySelectorAll("button")].find((x) => /add\s+to\s+plan/i.test(x.textContent || ""));
-                            if (!b) {
+                            const b = card.querySelector("button.research-plan-btn"), ok = b && /add\s+to\s+plan/i.test(b.textContent || "");
+                            if (!ok) {
                                 delete planWant[key];
                                 return fail(key, "Its card has no Add to plan button");
                             }
@@ -19561,8 +19687,8 @@ nxtSnap | 92_gl_task_data | retired
                             return;
                         }
                         if (kind === "bring") {
-                            const b = [...card.querySelectorAll("button")].find((x) => /bring missing/i.test(x.textContent || ""));
-                            if (!b)
+                            const b = card.querySelector("button.construction-supply-trigger");
+                            if (!b || !/bring missing/i.test(b.textContent || ""))
                                 return fail(key, "Its card has no Bring missing resources button");
                             b.click();
                             return;
@@ -20225,7 +20351,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     for (const b of [...det.querySelectorAll("button")].sort((x, y) => btnRank(x) - btnRank(y))) {
                         const label = txt(b);
-                        const ours = BTN(btnCls(b), label, () => { const c2 = cardFor(key), g = c2 && [...c2.querySelectorAll(".artifact-details button")].find((x) => txt(x) === label) || (c2 && [...c2.querySelectorAll("button")].find((x) => txt(x) === label)); if (g && !g.disabled)
+                        const ours = BTN(btnCls(b), label, () => { const c2 = cardFor(key), g = c2 && [...c2.querySelectorAll(".artifact-details :is(.activate-btn, .deactivate-btn, .artifact-discard-btn, .transcend-btn)")].find((x) => txt(x) === label); if (g && !g.disabled)
                             g.click(); setTimeout(() => { sig = ""; NL._kick(); }, 400); });
                         if (b.disabled) {
                             ours.disabled = true;
@@ -21695,7 +21821,10 @@ nxtSnap | 92_gl_task_data | retired
                     const quiet = one && NL.sh106 !== false;
                     if (quiet)
                         quietOn();
-                    b.click();
+                    if (k === "scrap")
+                        b.click();
+                    else
+                        b.click();
                     if (one)
                         (k === "repair" ? oneRepair : oneMaint)(b).then((pressed) => (quiet ? (pressed ? quietOffWhenGone() : quietOff()) : 0), (e) => { if (quiet)
                             quietOff(); console.warn("[NL] SH-087", e); });
@@ -41286,7 +41415,7 @@ nxtSnap | 92_gl_task_data | retired
                 };
                 const press = (r, k) => { const c = cardOf(r.key), b = c && btnOf(c, k); if (b && !b.disabled)
                     b.click(); };
-                const detCache = new Map();
+                const detCache = new Map(), DEM_1 = ".moon-bcard-footer > div > div > div > .entity-btn-demolish:first-child", DEM_ALL = ".moon-bcard-footer > div > div > div > .entity-btn-demolish + .entity-btn-demolish", DEM_X = ".moon-bcard-footer > div > div > div > .entity-btn-action";
                 function detailOf(card, key) {
                     const box = demOn(card) ? [...card.querySelectorAll(".moon-bcard-footer > div")].find((d) => d.querySelectorAll("button").length > 1 && d.querySelector(".entity-btn-demolish")) : null;
                     if (!box) {
@@ -41298,11 +41427,15 @@ nxtSnap | 92_gl_task_data | retired
                         return old.node;
                     const btns = [...box.querySelectorAll("button")], note = [...box.querySelectorAll("div")].find((d) => !d.querySelector("button") && txt(d));
                     const node = NL.h("div", { class: "nl2-mtt-det" }, NL.h("span", null, note ? txt(note) : "Demolish"));
-                    btns.forEach((b, i) => {
-                        const close = b.classList.contains("entity-btn-action");
+                    btns.forEach((b) => {
+                        const close = b.classList.contains("entity-btn-action"), all = !close && !!(b.previousElementSibling && b.previousElementSibling.classList.contains("entity-btn-demolish"));
                         const go = NL.h("button", { type: "button", class: "nl2-t-btn" + (close ? "" : " nl2-t-b-bad") }, close ? "Cancel" : txt(b));
-                        go.addEventListener("click", (e) => { e.stopPropagation(); const c = cardOf(key), all = c ? [...c.querySelectorAll(".moon-bcard-footer > div button")] : [], x = all[i]; if (x && !x.disabled)
-                            x.click(); });
+                        go.addEventListener("click", (e) => {
+                            e.stopPropagation();
+                            const c = cardOf(key), x = c && c.querySelector(close ? DEM_X : all ? DEM_ALL : DEM_1);
+                            if (x && !x.disabled)
+                                x.click();
+                        });
                         node.appendChild(go);
                     });
                     detCache.set(key, { sig, node });

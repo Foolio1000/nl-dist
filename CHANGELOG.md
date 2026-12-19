@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.264 · Dec 19, 2026
+
+**🌙 Moons**
+- Hotfix: in a moon building's demolish panel in Table View, -1 Level, Demolish All and Cancel each press their own game button again (MO-093)
+
+**🌐 Global**
+- A short-lived badge log records every badge change and data refresh, so the badge bug can be traced (GL-631)
+- Every click on a game button now names exactly which button it means, and the game contract check counts buttons, so a new game button can't be pressed by mistake (GL-632)
+
 ## v0.5.263 · Dec 19, 2026
 
 **🚀 Fleet**
@@ -275,14 +284,3 @@ A clean-up release. Nothing changes on screen.
 - When the Nexus Legacy version bubble shows amber "new", its hover now ends with "Click to mark as seen" (GL-602)
 - Fixed a rare case where a badge didn't clear after you acted on it, if the game reloaded its data at the same moment (GL-603)
 - A slow badge test now runs in about 10 seconds instead of over a minute (GL-379)
-
-## v0.5.244 · Dec 16, 2026
-
-**🤝 Alliance**
-- A blue Help bar now sits under your active building and active research. Click it once to ask your alliance for help; it then turns grey and reads "Requested", and once allies answer it shows how many are on site or en route and how much time they've cut. The bar only appears when the game lets you ask and you're in an alliance (GL-594, BU-076, RE-076)
-- Alliance moved out of Other in the left menu and now sits between Messages and Market (GL-601)
-
-**🌐 Everywhere**
-- The two version bubbles in the bottom left are stacked, with ours labelled "Companion App" on top and the game's labelled "Nexus Legacy" underneath. Clicking the amber "new" bubble clears the highlight (GL-602)
-- Sending ships to help an ally now updates the free fleet slot count straight away, and ships stationed as alliance help count as a used slot (GL-592)
-- The style guide now points to the caching rules for game data (GL-463)
