@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.261
+// @version      0.5.262
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.261", features: [] };
+    const NL = window.__nl2 = { version: "0.5.262", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -3191,7 +3191,7 @@ nxtSnap | 92_gl_task_data | retired
                         result = r;
                         if (NL.launched) {
                             const sn = snapshot(st);
-                            NL.launched({ kind: st.kind, srcId: st.sourceId, target: st.target, mission: sn.mission, ships: sn.ships.map((x) => ({ key: x.key, quantity: x.qty })), missionId: (r.missionId != null ? r.missionId : r.mission && r.mission.id) || null });
+                            NL.launched({ kind: st.kind, srcId: st.sourceId, target: st.target, mission: sn.mission, ships: sn.ships.map((x) => ({ key: x.key, quantity: x.qty })), missionId: (r.missionId != null ? r.missionId : r.mission && r.mission.id) || null, est: st.est || null, oneWay: !!st.oneWay });
                         }
                         let keep = false;
                         if (NL.fleetCombat && typeof o.keepOpen === "function" && !o.oneClick) {
@@ -13158,7 +13158,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.allyHelp = true;
         (function () {
             const bars = new Set(), asked = new Set(), sending = new Set(), seen = new Map(), late = new Set();
-            let viewRead = "", out = false;
+            let viewRead = "", out = false, readAt = 0, reading = false;
             const keyOf = (j) => j.kind === "building" ? j.planetId + ":" + j.buildingDefId : "r:" + j.researchDefId;
             const jobIn = (d, j) => ((d && d.jobs) || []).find((x) => x && (j.kind === "building"
                 ? x.kind === "building" && Number(x.planetId) === Number(j.planetId) && Number(x.buildingDefId) === Number(j.buildingDefId)
@@ -13260,7 +13260,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 el._nlAh = job && (job.kind === "building" ? job.planetId != null && job.buildingDefId != null : job.researchDefId != null) ? job : null;
                 if (el._nlAh && !seen.has(keyOf(el._nlAh)))
-                    seen.set(keyOf(el._nlAh), Date.now());
+                    seen.set(keyOf(el._nlAh), reading ? readAt : Date.now());
                 bars.add(el);
                 draw(el);
                 if (NL.allyHelp === false || out || !el._nlAh)
@@ -13268,7 +13268,10 @@ nxtSnap | 92_gl_task_data | retired
                 const v = location.pathname;
                 if (viewRead !== v) {
                     viewRead = v;
-                    NL.data.need("allyHelpJobs", { maxAge: 60000 });
+                    readAt = Date.now();
+                    reading = true;
+                    const done = () => { reading = false; };
+                    Promise.resolve(NL.data.need("allyHelpJobs", { maxAge: 60000 })).then(done, done);
                 }
             };
         })();
@@ -33148,7 +33151,7 @@ nxtSnap | 92_gl_task_data | retired
                                     const pl = await chooseCollectFleet(src.id, { missionType: "collect_debris", body: { targetSystemId: p.systemId } }, total, fleet, false, USE_HIGHWAY);
                                     const fly = pl.est ? num(pl.est.travelTime) : 0, col = debCollectSec([{ key: "bulk_carrier", n: pl.bc, cap: fleet.bc.cap }, { key: "transport_shuttle", n: pl.sh, cap: fleet.sh.cap }], total);
                                     if (fly > 0 && col != null)
-                                        v = { flySec: fly, colSec: col, phaseSec: fly + col, tripSec: fly * 2 + col, src: src.name, bc: pl.bc, sh: pl.sh, short: !!pl.shortage };
+                                        v = { flySec: fly, colSec: col, phaseSec: fly, tripSec: fly * 2 + col, src: src.name, bc: pl.bc, sh: pl.sh, short: !!pl.shortage };
                                 }
                             }
                         }
@@ -37881,6 +37884,118 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-tpl-g2 .nl2-tpl-ship:focus-within>span{color:#f1f5f9}
     .nl2-tpl-g2 .nl2-tpl-has input{font-weight:700;color:#f1f5f9}`);
         })();
+    }
+    {
+        NL.flTimes = true;
+        NL.fleetTimes = (() => {
+            const MAX = 300, PEND_MS = 48 * 3600000, WIN = 60000, FLAG_S = 5, FLAG_P = 0.05;
+            let st = null, pend = [];
+            const ts = (v) => { const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
+            const num = (v) => (Number.isFinite(+v) && v !== null && v !== "" ? +v : null);
+            const total = (ships) => (ships || []).reduce((a, s) => a + (Number(s.quantity != null ? s.quantity : s.qty) || 0), 0);
+            const compTotal = (m) => { const c = m.fleetComposition; if (Array.isArray(c))
+                return total(c); if (c && typeof c === "object")
+                return Object.values(c).reduce((a, v) => a + (Number(typeof v === "object" && v ? v.quantity : v) || 0), 0); return null; };
+            const srcOf = (m) => m.sourcePlanetId != null ? m.sourcePlanetId : m.source && m.source.id != null ? m.source.id : m.sourceOutpostId;
+            const log = () => (st ? st.get("log", []) : []);
+            const save = (a) => { if (st)
+                st.set("log", a.slice(-MAX)); };
+            const flag = (e) => {
+                const fo = e.actOut != null && e.estOut != null && Math.abs(e.actOut - e.estOut) > FLAG_S;
+                const ft = e.actTrip != null && e.estTrip != null && Math.abs(e.actTrip - e.estTrip) > Math.max(FLAG_S, FLAG_P * e.actTrip);
+                return { fo, ft };
+            };
+            const onLaunch = (d) => {
+                if (!d || d.from !== "nl" || !d.est || d.est.travelSec == null)
+                    return;
+                const e = d.est, out = num(e.travelSec), home = num(e.homeSec);
+                pend.push({ at: Date.now(), kind: d.kind || null, mission: (d.mission && (d.mission.value || d.mission.label)) || d.mission || null, srcId: d.srcId, n: total(d.ships), missionId: d.missionId, estOut: out, estTrip: home != null ? home : d.oneWay ? out : out != null ? 2 * out : null, estHow: home != null ? (e.homeEst ? "feature est" : "feature") : d.oneWay ? "one-way" : "2x travel" });
+            };
+            const onMissions = (data) => {
+                const list = Array.isArray(data) ? data : (data && (data.missions || data.data)) || [];
+                if (!list.length)
+                    return;
+                const now = Date.now();
+                let a = null, changed = false;
+                pend = pend.filter((p) => now - p.at < PEND_MS);
+                for (const p of pend.slice()) {
+                    const m = list.find((x) => p.missionId != null && x.id === p.missionId)
+                        || list.find((x) => { const dep = ts(x.departsAt) || ts(x.createdAt); return dep != null && Math.abs(dep - p.at) < WIN && (p.srcId == null || srcOf(x) == null || String(srcOf(x)) === String(p.srcId)) && (compTotal(x) == null || compTotal(x) === p.n); });
+                    if (!m)
+                        continue;
+                    const dep = ts(m.departsAt) || ts(m.createdAt), arr = ts(m.arrivesAt), back = ts(m.returnArrivesAt);
+                    const actOut = num(m.travelTime) != null && num(m.travelTime) > 0 ? num(m.travelTime) : dep && arr ? Math.round((arr - dep) / 1000) : null;
+                    const actTrip = dep && back ? Math.round((back - dep) / 1000) : null;
+                    if (actOut == null)
+                        continue;
+                    a = a || log().slice();
+                    const i = a.findIndex((x) => x.id === m.id);
+                    if (i >= 0 && a[i].actOut === actOut && a[i].actTrip === actTrip) {
+                        if (actTrip != null)
+                            pend.splice(pend.indexOf(p), 1);
+                        continue;
+                    }
+                    changed = true;
+                    const e = Object.assign(i >= 0 ? a[i] : { id: m.id, at: p.at, kind: p.kind, mission: p.mission || m.missionType || null, type: m.missionType || null, estOut: p.estOut, estTrip: p.estTrip, estHow: p.estHow }, { actOut, actTrip });
+                    const f = flag(e);
+                    e.flagOut = f.fo;
+                    e.flagTrip = f.ft;
+                    if (i >= 0)
+                        a[i] = e;
+                    else
+                        a.push(e);
+                    if ((f.fo && !p.warnedOut) || (f.ft && !p.warnedTrip)) {
+                        p.warnedOut = p.warnedOut || f.fo;
+                        p.warnedTrip = p.warnedTrip || f.ft;
+                        console.warn("[NL fleet times]", e.kind || e.type, "out ours", e.estOut, "s game", e.actOut, "s; trip ours", e.estTrip, "s (" + e.estHow + ") game", e.actTrip, "s");
+                    }
+                    const done = actTrip != null || /^(transfer|deploy|relocate|colonize)/i.test(String(m.missionType || ""));
+                    if (done)
+                        pend.splice(pend.indexOf(p), 1);
+                }
+                if (a && changed)
+                    save(a);
+            };
+            const report = () => {
+                const by = {};
+                for (const e of log()) {
+                    const k = e.kind || e.type || "?", r = by[k] = by[k] || { n: 0, outGap: 0, outN: 0, tripGap: 0, tripN: 0, flagged: 0 };
+                    r.n++;
+                    if (e.actOut != null && e.estOut != null) {
+                        r.outGap += e.actOut - e.estOut;
+                        r.outN++;
+                    }
+                    if (e.actTrip != null && e.estTrip != null) {
+                        r.tripGap += e.actTrip - e.estTrip;
+                        r.tripN++;
+                    }
+                    if (e.flagOut || e.flagTrip)
+                        r.flagged++;
+                }
+                const rows = Object.entries(by).map(([k, r]) => ({ kind: k, launches: r.n, "avg out gap s": r.outN ? Math.round(r.outGap / r.outN) : null, "avg trip gap s": r.tripN ? Math.round(r.tripGap / r.tripN) : null, flagged: r.flagged }));
+                try {
+                    console.table(rows);
+                }
+                catch (e) { }
+                return rows;
+            };
+            return { init: (store) => { st = store; }, onLaunch, onMissions, log, report };
+        })();
+        NL.feature({
+            id: "fl-fleet-times",
+            set: "Fleet",
+            name: "Fleet time check",
+            desc: "FL-808: logs each launch's estimated travel and trip time next to the game's real times and flags gaps (console; NL.fleetTimes.report()).",
+            init(ctx) {
+                if (!NL.flTimes)
+                    return;
+                NL.fleetTimes.init(ctx.store);
+                if (NL.onLaunched)
+                    NL.onLaunched(NL.fleetTimes.onLaunch);
+                if (NL.data && NL.data.on)
+                    NL.data.on("missions", NL.fleetTimes.onMissions);
+            },
+        });
     }
     {
         const FUS_PILL = { unsupplied: " nl2-t-pill-amber", mothballed: " nl2-t-pill-bad", deserted: " nl2-t-pill-bad" };

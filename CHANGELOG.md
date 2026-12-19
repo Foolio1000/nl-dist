@@ -2,6 +2,16 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.262 · Dec 19, 2026
+
+**🚀 Fleet**
+- Debris To collect rows show Phase time as the flight out only, matching Active and Fleets on the way (FL-809)
+- Fleet launches now log our time estimate against the game's real times for every mission type, so gaps can be found and fixed (FL-808)
+- A flaky Fleet check was made steady, with no change on screen (FL-807)
+
+**🌐 Global**
+- The Ask for help bar no longer makes an extra jobs read when a page opens with several build cards (GL-627)
+
 ## v0.5.261 · Dec 19, 2026
 
 **🌐 Global**
@@ -271,17 +281,3 @@ A clean-up release. Nothing changes on screen.
 
 **🔬 Research**
 - All artifacts waiting to be studied now share one Unidentified row, showing the real quantity and no planet (RE-075)
-
-## v0.5.242 · Dec 14, 2026
-
-**📅 One date and time format**
-- Dates now show as DD-MM in numbers. Anything within 6 days shows the day name instead, such as "Sun 09:48". Times are still UTC, but the "UTC" label is gone. Hover a date to see it in full, for example "02-December-2026". The PVP table keeps its local time columns, and the DST pill is gone, since every time is UTC (GL-589)
-
-**🎮 Game version**
-- A new pill next to the NL pill, bottom left, shows the game's build name, such as "Game CUi8fGuT". After a game patch it turns amber and says "new" for 24 hours, and its hover shows when it changed and the previous build (GL-590)
-
-**⛏️ Mining**
-- The escort warning in the Mine dialog has a Dismiss button. Once you dismiss it, One click mining launches again until a newer bad raid comes in (FL-776)
-
-**📜 Reports**
-- A mining raid where no cargo was stolen now leaves the Gains column empty. The details still say "No cargo stolen" (FL-778)

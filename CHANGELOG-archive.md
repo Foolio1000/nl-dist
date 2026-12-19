@@ -1,5 +1,19 @@
 # Release notes archive
 
+## v0.5.242 · Dec 14, 2026
+
+**📅 One date and time format**
+- Dates now show as DD-MM in numbers. Anything within 6 days shows the day name instead, such as "Sun 09:48". Times are still UTC, but the "UTC" label is gone. Hover a date to see it in full, for example "02-December-2026". The PVP table keeps its local time columns, and the DST pill is gone, since every time is UTC (GL-589)
+
+**🎮 Game version**
+- A new pill next to the NL pill, bottom left, shows the game's build name, such as "Game CUi8fGuT". After a game patch it turns amber and says "new" for 24 hours, and its hover shows when it changed and the previous build (GL-590)
+
+**⛏️ Mining**
+- The escort warning in the Mine dialog has a Dismiss button. Once you dismiss it, One click mining launches again until a newer bad raid comes in (FL-776)
+
+**📜 Reports**
+- A mining raid where no cargo was stolen now leaves the Gains column empty. The details still say "No cargo stolen" (FL-778)
+
 ## v0.5.241 · Dec 14, 2026
 
 **🕒 Times in UTC**
