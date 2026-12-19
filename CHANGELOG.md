@@ -2,6 +2,22 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.263 · Dec 19, 2026
+
+**🚀 Fleet**
+- Debris Refresh refreshes again instead of opening the game's Hide all dialog (FL-812)
+- Debris Phase and Trip times use the nearest planet that has Bulk Carriers or Shuttles, and show "—" with the reason when none is in reach (FL-811)
+- Rare deliver and Hub Pickup no longer pick ships that can't carry the cargo, such as the Tanker (FL-810)
+
+**🔬 Research**
+- The Research table shows missing prerequisites and Era locked buttons (RE-088)
+- Rows whose lab is busy on the Arc, and the Ark row, show the right button (RE-089)
+- Research Plan cleanup no longer tries to delete plan entries that are already gone (RE-090)
+
+**🌐 Global**
+- S0 has no Bio supply, so the Low Bio warning and Rare deliver's Bio checks are off there (GL-628)
+- Internal: every staged change now says how the project wiki changes, so the wiki stays current (GL-630)
+
 ## v0.5.262 · Dec 19, 2026
 
 **🚀 Fleet**
@@ -270,14 +286,3 @@ A clean-up release. Nothing changes on screen.
 - The two version bubbles in the bottom left are stacked, with ours labelled "Companion App" on top and the game's labelled "Nexus Legacy" underneath. Clicking the amber "new" bubble clears the highlight (GL-602)
 - Sending ships to help an ally now updates the free fleet slot count straight away, and ships stationed as alliance help count as a used slot (GL-592)
 - The style guide now points to the caching rules for game data (GL-463)
-
-## v0.5.243 · Dec 15, 2026
-
-**🚀 Fleet**
-- The Active table's Mission pill shows readable names such as "Xeno Survey" and "Ally Help" instead of the game's raw keys (FL-774)
-
-**🏗️ Buildings**
-- The green highlight on the cheapest energy building now shows straight away, instead of a few seconds late or not at all (BU-075)
-
-**🔬 Research**
-- All artifacts waiting to be studied now share one Unidentified row, showing the real quantity and no planet (RE-075)

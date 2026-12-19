@@ -1,5 +1,16 @@
 # Release notes archive
 
+## v0.5.243 · Dec 15, 2026
+
+**🚀 Fleet**
+- The Active table's Mission pill shows readable names such as "Xeno Survey" and "Ally Help" instead of the game's raw keys (FL-774)
+
+**🏗️ Buildings**
+- The green highlight on the cheapest energy building now shows straight away, instead of a few seconds late or not at all (BU-075)
+
+**🔬 Research**
+- All artifacts waiting to be studied now share one Unidentified row, showing the real quantity and no planet (RE-075)
+
 ## v0.5.242 · Dec 14, 2026
 
 **📅 One date and time format**

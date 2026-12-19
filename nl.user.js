@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.262
+// @version      0.5.263
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.262", features: [] };
+    const NL = window.__nl2 = { version: "0.5.263", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1745,8 +1745,15 @@ nxtSnap | 92_gl_task_data | retired
         const shipSig = (st) => st.ships.map((x) => x.key + ":" + x.qty).join(",");
         const refitCut = (st, fitFn) => { if (!NL.fleetRefitCut)
             return false; const b = shipSig(st); fitState(st, fitFn); return shipSig(st) !== b; };
+        const nm = (v) => String(v || "").toLowerCase().replace(/[^a-z]/g, "");
+        const cargoOf = (x) => { for (const c of (NL.data && NL.data.all ? NL.data.all("planetFleet") : []).slice().reverse())
+            for (const s of (c && c.data && c.data.fleet) || []) {
+                const d = s && s.definition;
+                if (d && Array.isArray(d.allowedCargo) && (x.name ? nm(d.name) === nm(x.name) : d.key === x.key))
+                    return d.allowedCargo;
+            } return []; };
         async function fitShips(ships, need) {
-            const input = ships.map((x) => ({ id: x.id, available: x.available, capacity: x.cargo, definition: { id: x.id, key: x.key, cargoCapacity: x.cargo } }));
+            const input = ships.map((x) => ({ id: x.id, available: x.available, capacity: x.cargo, definition: { id: x.id, key: x.key, cargoCapacity: x.cargo, allowedCargo: Array.isArray(x.allowedCargo) ? x.allowedCargo : cargoOf(x) } }));
             const f = await loadGameFit();
             let r = null;
             if (f) {
@@ -7458,7 +7465,7 @@ nxtSnap | 92_gl_task_data | retired
                 note.textContent = "Nothing to pick up";
                 return;
             }
-            const ships = shipRows().map((s, n) => ({ id: n + 1, key: HUB_SHIP_KEYS[s.name.toLowerCase()] || "freighter", available: Number(s.i.max) || 0, cargo: s.cargo, s }));
+            const ships = shipRows().map((s, n) => ({ id: n + 1, key: HUB_SHIP_KEYS[s.name.toLowerCase()] || "freighter", name: s.name, available: Number(s.i.max) || 0, cargo: s.cargo, s }));
             const r = await NL.fleet.fitShips(ships.map(({ s, ...x }) => x), need);
             const order = ships.slice().sort((a, b) => ((Number(r.ships[b.id]) || 0) > Number(b.s.i.value) ? 1 : 0) - ((Number(r.ships[a.id]) || 0) > Number(a.s.i.value) ? 1 : 0));
             for (const x of order)
@@ -7722,6 +7729,10 @@ nxtSnap | 92_gl_task_data | retired
         let bioSupply = null, bioPass = 0, shipBio = glLoad("shipBio", {}, "nxgShipBio");
         function gotSupply(j) {
             const sp = j && j.supplyPlanet;
+            if (j && j.enabled === false) {
+                bioSupply = { off: true, at: Date.now() };
+                return;
+            }
             if (sp && sp.id != null)
                 bioSupply = { id: Number(sp.id), name: String(sp.name || ""), bio: Number(sp.bioExtract) || 0, daily: Number(j.dailyCost) || 0, at: Date.now() };
         }
@@ -7798,12 +7809,14 @@ nxtSnap | 92_gl_task_data | retired
             try {
                 if (!(sp.bio > 0) || !Number.isFinite(sp.planetId))
                     return true;
+                if (bioSupply && bioSupply.off && Date.now() - bioSupply.at < 600000)
+                    return true;
                 if (!bioSupply || Date.now() - bioSupply.at > 15000) {
                     const j = await NL.getJson("/api/fleet/supply");
                     if (j)
                         gotSupply(j);
                 }
-                if (!bioSupply || bioSupply.id !== sp.planetId || !(bioSupply.daily > 0))
+                if (!bioSupply || bioSupply.off || bioSupply.id !== sp.planetId || !(bioSupply.daily > 0))
                     return true;
                 const left = bioSupply.bio - sp.bio;
                 if (left >= bioDays() * bioSupply.daily)
@@ -18748,7 +18761,7 @@ nxtSnap | 92_gl_task_data | retired
                 const PLAN = "/api/command-center/research-plan", PLAN_RE = /^\/api\/command-center\/research-plan$/;
                 const RES_RE = /^\/api\/research(\?|$)/, ACT_RE = /^\/api\/planets\/activity-summary(\?|$)/;
                 NL.css("re-plan", ".nl2-replan-err{margin:6px 0 8px;padding:6px 10px;border:1px solid #7f1d1d;border-radius:6px;background:rgba(239,68,68,.12);color:#f87171;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between}.nl2-replan-err button{background:none;border:0;color:#f87171;cursor:pointer;font-size:14px}[data-nl2-replan-gone]{display:none!important}");
-                let planWrote = 0, fail = null, sig = "", ourPut = false;
+                let planWrote = 0, fail = null, sig = "", ourPut = false, ownReads = 0, readFailAt = 0;
                 const tried = new Set(), gone = new Set();
                 NL.onWrite(/^\/api\/command-center\/research-plan(\/|$)/, () => { planWrote = Date.now(); });
                 const researchList = () => { const l = NL.cache.latest(RES_RE); const r = l && l.data && l.data.research; return r ? Object.values(r).filter(Boolean) : []; };
@@ -18786,13 +18799,32 @@ nxtSnap | 92_gl_task_data | retired
                     return (msg ? String(msg) : "no reason given") + (r && r.status ? " (" + r.status + ")" : "");
                 };
                 const remove = async (list, hits) => {
+                    if (Date.now() - readFailAt < 60000)
+                        return;
+                    ownReads++;
+                    const r0 = await NL.readJson(PLAN, ctx, { fresh: true }), now = r0.ok ? r0.data : null;
+                    if (!r0.ok) {
+                        ownReads = 0;
+                        if (!r0.paused)
+                            readFailAt = Date.now();
+                    }
+                    if (!Array.isArray(now))
+                        return;
+                    const on = new Set(now.map((x) => x && x.id));
+                    hits.forEach((p) => { if (!on.has(p.id))
+                        tried.add(p.id); });
+                    hits = hits.filter((p) => on.has(p.id));
+                    list = now;
+                    if (!hits.length)
+                        return;
                     let left = list;
                     for (const p of hits) {
                         tried.add(p.id);
                         const r = await NL.postJson(PLAN + "/" + encodeURIComponent(p.id), null, ctx, "DELETE");
-                        if (r.ok) {
+                        if (r.ok || r.status === 404) {
                             left = left.filter((x) => x !== p);
-                            gone.add(String(p.name || ""));
+                            if (r.ok)
+                                gone.add(String(p.name || ""));
                         }
                         else {
                             fail = { name: p.name || p.key || "a research", why: reason(r), at: Date.now() };
@@ -18847,8 +18879,12 @@ nxtSnap | 92_gl_task_data | retired
                 let t = 0;
                 NL.onData(/^\/api\/(command-center\/research-plan$|research(\?|$)|planets\/activity-summary(\?|$))/, (path) => {
                     if (PLAN_RE.test(path) && !ourPut) {
-                        gone.clear();
-                        NL._kick();
+                        if (ownReads > 0)
+                            ownReads--;
+                        else {
+                            gone.clear();
+                            NL._kick();
+                        }
                     }
                     clearTimeout(t);
                     t = setTimeout(heal, 400);
@@ -18975,6 +19011,8 @@ nxtSnap | 92_gl_task_data | retired
                     const b = (ps.buildings || []).find((x) => /research[\s_-]*lab/i.test(String((x.definition && (x.definition.key || x.definition.name)) || "")));
                     return b ? +b.level || 0 : null;
                 };
+                const labArc = (ps) => !!(ps.buildings || []).find((x) => /research[\s_-]*lab/i.test(String((x.definition && (x.definition.key || x.definition.name)) || "")) && x.arkLocked);
+                const needs0 = (t) => (/^Needs: /.test(t || "") ? ". " + t : "");
                 let us = null, usAsked = false, rsS = null, speedSeen = 0, labRun = null;
                 const PLAN = "/api/command-center/research-plan", PLAN_RE = /^\/api\/command-center\/research-plan$/;
                 const planWant = {};
@@ -19144,8 +19182,11 @@ nxtSnap | 92_gl_task_data | retired
                     r.roiCls = roi ? roi.cls : "";
                     r.roiTip = roi ? roi.tip : "";
                     const needs = [];
-                    parse(it.requirements).forEach((q) => { const d = q && byKey[q.key]; if (d && !((+d.level || 0) >= (+q.level || 1)))
-                        needs.push((d.name || cap(d.key)) + (q.level > 1 ? " " + q.level : "")); });
+                    let pre = 0;
+                    parse(it.requirements).forEach((q) => { const d = q && byKey[q.key]; if (d && !((+d.level || 0) >= (+q.level || 1))) {
+                        pre++;
+                        needs.push((d.name || cap(d.key)) + (q.level > 1 ? " " + q.level : ""));
+                    } });
                     if (lab != null && +it.requiredLabLevel > lab)
                         needs.push("Research Lab " + it.requiredLabLevel);
                     if (it.eraUnlocked === false)
@@ -19183,7 +19224,7 @@ nxtSnap | 92_gl_task_data | retired
                         r.st = "Needs (" + needs.length + ")";
                         r.tip = "Needs: " + needs.join(", ");
                         r.stc = "nl2-y";
-                        r.act = short || cardBring ? "bring" : "lvl-off";
+                        r.act = it.eraUnlocked === false ? "era" : pre ? "pre" : short || cardBring ? "bring" : "lvl-off";
                     }
                     else if (short || cardBring) {
                         r.st = "Short";
@@ -19209,6 +19250,15 @@ nxtSnap | 92_gl_task_data | retired
                         r.st = "Lab busy";
                         r.stc = "nl2-dim";
                         r.tip = labRun.name + " underway" + (labRun.end ? ", done " + NL.clock(labRun.end) : "");
+                    }
+                    if (!r.underway && !r.maxed && /^(lvl|lvl-off|busy|pre|era)$/.test(r.act) && (it.key === "ark" || labArc(ps))) {
+                        const ark = it.key === "ark";
+                        r.act = ark ? "arcp" : "arc";
+                        if (!needs.length) {
+                            r.st = ark ? "Use Arc panel" : "Lab on Arc";
+                            r.stc = "nl2-dim";
+                            r.tip = ark ? "Use the Arc panel below" : "Lab committed to Arc";
+                        }
                     }
                     r.plan = planHas(it.key);
                     const f = fails[it.key];
@@ -19266,10 +19316,10 @@ nxtSnap | 92_gl_task_data | retired
                         actions: { w: 104, empty: { label: "\u2014" }, list: [{
                                     k: "go",
                                     show: (r) => r.d.act !== "none",
-                                    label: (r) => (r.d.act === "busy" ? "Lab busy" : r.d.act === "bring" ? "\u26DF Bring" : "\u25B7 " + r.d.btn),
+                                    label: (r) => (r.d.act === "busy" ? "Lab busy" : r.d.act === "bring" ? "\u26DF Bring" : r.d.act === "pre" ? "Prereqs missing" : r.d.act === "era" ? "Era locked" : r.d.act === "arc" ? "Lab on Arc" : r.d.act === "arcp" ? "Use Arc panel" : "\u25B7 " + r.d.btn),
                                     cls: (r) => (r.d.act === "bring" ? "nl2-t-b-amber" : "nl2-t-b-ok"),
                                     enabled: (r) => r.d.act === "lvl" || r.d.act === "bring",
-                                    tip: (r) => (r.d.act === "bring" ? "Bring missing resources" : r.d.act === "lvl" ? "" : (r.d.tip || r.d.st || "")),
+                                    tip: (r) => (r.d.act === "bring" ? "Bring missing resources" : r.d.act === "lvl" ? "" : r.d.act === "pre" ? "Prerequisites missing. " + (r.d.tip || "") : r.d.act === "era" ? "Era locked. " + (r.d.tip || "") : r.d.act === "arc" ? "Lab committed to Arc" + (needs0(r.d.tip)) : r.d.act === "arcp" ? "Use the Arc panel below" + (needs0(r.d.tip)) : (r.d.tip || r.d.st || "")),
                                     run: (r) => act(r.key, r.d.act === "bring" ? "bring" : "lvl"),
                                 }] },
                     });
@@ -30885,29 +30935,30 @@ nxtSnap | 92_gl_task_data | retired
                     + ".market-hub-card-header button[data-nl2-gl449]{display:none!important}.market-hub-card-header button[data-nl2-gl449]+.nl2-rd-btn{margin-left:auto}");
                 let pending = 0, busy = false;
                 let sup = null, supAt = 0;
-                NL.onData(/^\/api\/fleet\/supply(\?|$)/, (p, d) => { if (d && d.supplyPlanet) {
-                    sup = d.supplyPlanet;
+                const supOf = (d) => (d && d.enabled === false ? "off" : d && d.supplyPlanet ? d.supplyPlanet : null);
+                NL.onData(/^\/api\/fleet\/supply(\?|$)/, (p, d) => { const v = supOf(d); if (v) {
+                    sup = v;
                     supAt = Date.now();
                 } });
                 async function supplyName() {
                     if (!sup || Date.now() - supAt > 300000) {
                         const c = NL.cache.latest(/^\/api\/fleet\/supply$/);
-                        if (c && c.data && c.data.supplyPlanet && Date.now() - c.at < 300000) {
-                            sup = c.data.supplyPlanet;
+                        if (c && supOf(c.data) && Date.now() - c.at < 300000) {
+                            sup = supOf(c.data);
                             supAt = c.at;
                         }
                         else {
                             try {
-                                const j = await NL.getJson("/api/fleet/supply", ctx);
-                                if (j && j.supplyPlanet) {
-                                    sup = j.supplyPlanet;
+                                const v = supOf(await NL.getJson("/api/fleet/supply", ctx));
+                                if (v) {
+                                    sup = v;
                                     supAt = Date.now();
                                 }
                             }
                             catch (e) { }
                         }
                     }
-                    return sup && sup.name ? String(sup.name).trim() : "";
+                    return sup === "off" ? null : sup && sup.name ? String(sup.name).trim() : "";
                 }
                 NL.watch(".market-hub-card", (card) => {
                     for (const x of card.querySelectorAll(".market-hub-card-header button:not(.nl2-rd-btn)")) {
@@ -31009,7 +31060,7 @@ nxtSnap | 92_gl_task_data | retired
                             note.textContent = "No rare resources on " + rdPlace(from) + (noBio ? " (Bio-Extract kept: fleet bio planet)" : "");
                             return;
                         }
-                        const list = ships.map((s, n) => ({ id: n + 1, key: RD_SHIP_KEYS[rdNorm(s.name)] || "freighter", available: Number(s.i.max) || 0, cargo: s.cargo, s }));
+                        const list = ships.map((s, n) => ({ id: n + 1, key: RD_SHIP_KEYS[rdNorm(s.name)] || "freighter", name: s.name, available: Number(s.i.max) || 0, cargo: s.cargo, s }));
                         const r = NL.fleet && NL.fleet.fitShips ? await NL.fleet.fitShips(list.map(({ s, ...x }) => x), want) : { ships: Object.fromEntries(list.map((x) => [x.id, x.available])) };
                         const qty = (x) => Math.min(x.available, Number(r.ships[x.id]) || 0);
                         for (const x of list.slice().sort((a, b) => (qty(b) > Number(b.s.i.value) ? 1 : 0) - (qty(a) > Number(a.s.i.value) ? 1 : 0)))
@@ -31028,7 +31079,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (sp)
                             NL.setInput(sp, 10);
                         const carried = Object.values(amt).reduce((a, b) => a + b, 0);
-                        const bioTxt = noBio ? " \u00B7 Bio-Extract kept (fleet bio planet)" : !bioPlanet && amt.bio_extract > 0 ? " \u00B7 Bio supply planet unknown: Bio-Extract included" : "";
+                        const bioTxt = noBio ? " \u00B7 Bio-Extract kept (fleet bio planet)" : bioPlanet === "" && amt.bio_extract > 0 ? " \u00B7 Bio supply planet unknown: Bio-Extract included" : "";
                         if (carried < sum) {
                             note.className = "nl2-rd-note nl2-rd-short";
                             note.textContent = "Short " + (sum - carried).toLocaleString("en-US") + " cargo: carrying what fits" + bioTxt;
@@ -33040,6 +33091,8 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     box.firstElementChild.replaceWith(bar);
                     const estSpan = (e, k) => {
+                        if (e.none)
+                            return NL.h("span", { class: "nl2-fdb-est", [TIP]: e.why }, "\u2014");
                         const sec = k === "ph" ? e.phaseSec : e.tripSec, fly = NL.countdown ? NL.countdown(e.flySec * 1000) : Math.round(e.flySec) + "s", col = NL.countdown ? NL.countdown(e.colSec * 1000) : Math.round(e.colSec) + "s";
                         const fl = [e.bc ? e.bc + " Bulk Carriers" : "", e.sh ? e.sh + " Transport Shuttles" : ""].filter(Boolean).join(" + ");
                         return NL.h("span", { class: "nl2-fdb-est", [TIP]: "Estimated if sent now from " + e.src + " with " + fl + ": flight " + fly + (k === "trip" ? " each way" : "") + ", collecting " + col + " (Bulk Carriers fill in 180 s, other ships in 60 s; not yet confirmed)." + (e.short ? " This fleet cannot carry the whole pile." : "") }, NL.countdown ? NL.countdown(sec * 1000) : Math.round(sec) + "s");
@@ -33060,11 +33113,11 @@ nxtSnap | 92_gl_task_data | retired
                             sortVals.ph = tr.ph ? tr.ph.t : Infinity;
                             sortVals.trip = tr.home ? tr.home.t : Infinity;
                         }
-                        else if (ee) {
+                        else if (ee && !ee.none) {
                             sortVals.ph = Date.now() + ee.phaseSec * 1000;
                             sortVals.trip = Date.now() + ee.tripSec * 1000;
                         }
-                        return { key: r.kind + ":" + r.o.id, r, tr, ee, one, vals, sortVals, link: r.link ? () => r.link.click() : null, cellCls: r.near ? { dist: DCLS[distCls(r.near.dist)] } : null, sig: { sys: [r.o.systemName, r.pub, r.guard, r.kind].join(":"), exp: String(r.exp), ph: tr ? [tr.ph && tr.ph.t, tr.ph && tr.ph.est].join() : ee ? "e" + Math.round(ee.phaseSec) : "", trip: tr ? [tr.home && tr.home.t, tr.home && tr.home.est].join() : ee ? "e" + Math.round(ee.tripSec) : "" } };
+                        return { key: r.kind + ":" + r.o.id, r, tr, ee, one, vals, sortVals, link: r.link ? () => r.link.click() : null, cellCls: r.near ? { dist: DCLS[distCls(r.near.dist)] } : null, sig: { sys: [r.o.systemName, r.pub, r.guard, r.kind].join(":"), exp: String(r.exp), ph: tr ? [tr.ph && tr.ph.t, tr.ph && tr.ph.est].join() : ee ? (ee.none ? "n" : "e" + Math.round(ee.phaseSec)) : "", trip: tr ? [tr.home && tr.home.t, tr.home && tr.home.est].join() : ee ? (ee.none ? "n" : "e" + Math.round(ee.tripSec)) : "" } };
                     };
                     const sub = (list) => { if (list.length < 2)
                         return null; const v = { tot: fmtN(list.reduce((a, r) => a + total(r.res), 0)) }; for (const [k] of shown) {
@@ -33095,7 +33148,8 @@ nxtSnap | 92_gl_task_data | retired
                     badge();
                     const shown = RES.filter(([k]) => rows.some((r) => num(r.res[k]) > 0));
                     const sig = [tbl, one, shown.map((x) => x[0]).join(":"), rows.map((r) => [r.kind, r.o.id, total(r.res), r.busy, r.hid, r.on ? r.on.map((m) => m.status + "@" + (m.arrivesAt || "") + (m.returnDepartsAt || "") + (m.returnArrivesAt || "")).join(";") : 0, r.guard, r.near ? r.near.name + Math.round(r.near.dist) : ""].join(":")).join(",")].join("|");
-                    const eSig = tbl && NL.debEstTimes && NL.pve.debEst ? rows.map((r) => (r.kind === "deb" && !r.busy ? Math.round((NL.pve.debEst(r.o) || {}).phaseSec || 0) : "")).join(";") : "";
+                    const eSig = tbl && NL.debEstTimes && NL.pve.debEst ? rows.map((r) => { if (r.kind !== "deb" || r.busy)
+                        return ""; const e = NL.pve.debEst(r.o); return e ? (e.none ? "n" : Math.round(e.phaseSec)) : 0; }).join(";") : "";
                     if (box.dataset.sig === sig + eSig) {
                         if (tbl)
                             tick();
@@ -33103,7 +33157,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     box.dataset.sig = sig + eSig;
                     const chk = (key, def, label) => { const i = NL.h("input", { type: "checkbox" }); i.checked = !!opt(key, def); i.addEventListener("change", () => { store.set(key, i.checked); NL._kick(); }); return NL.h("label", null, i, label); };
-                    const refresh = () => { const g = tab.querySelector(".debris-refresh-btn"); if (g)
+                    const refresh = () => { const g = tab.querySelector(".debris-refresh-btn:not(.debris-hide-all-btn)"); if (g)
                         g.click(); NL._kick(); };
                     const rfB = tbl ? [NL.h("button", { type: "button", class: "nl2-btn nl2-t-b-info nl2-fdb-rf", onclick: (e) => { e.stopPropagation(); refresh(); } }, "Refresh")] : [];
                     const bar = NL.h("div", { class: "nl2-fdb-bar" }, ...(NL.tvRight ? rfB : []), ...(tbl ? [chk("one", false, "One click mode")] : []), chk("table", true, "Table View"), ...(NL.tvRight ? [] : rfB));
@@ -33126,6 +33180,17 @@ nxtSnap | 92_gl_task_data | retired
             };
             const debEst = new Map(), debQ = [];
             let debBusy = false;
+            const DEB_SHIPS_MS = 2 * 60000, DEB_RETRY_MS = 60000, CARR = ["bulk_carrier", "transport_shuttle"], shipsC = new Map();
+            async function carriersAt(id) {
+                const c = shipsC.get(id);
+                if (c && Date.now() - c.at < DEB_SHIPS_MS)
+                    return c.ships;
+                const ships = await planetShips(id, { includes: (x) => !CARR.includes(x) }, CARR);
+                if (ships)
+                    shipsC.set(id, { at: Date.now(), ships });
+                return ships;
+            }
+            const hasCarr = (ships) => ships.some((y) => CARR.includes(y.key) && y.id != null && num(y.qty) > 0);
             async function debEstRun() {
                 if (debBusy)
                     return;
@@ -33133,17 +33198,31 @@ nxtSnap | 92_gl_task_data | retired
                 try {
                     while (debQ.length) {
                         const p = debQ.shift(), k = String(p.id), old = debEst.get(k);
-                        if (old && old.at && Date.now() - old.at < DEB_EST_MS)
+                        if (old && old.at && Date.now() - old.at < DEB_EST_MS && !(old.retry && Date.now() > old.retry))
                             continue;
                         debEst.set(k, { at: 0, pend: true });
-                        let v = null;
+                        let v = null, fail = false;
                         try {
                             await stnPrep().catch(() => { });
                             const r = NL.pve.rowOf("deb", p) || p, total = pileTotal(p);
                             const dOf = (q) => { const d = nearestPlanet(num(r.systemX), num(r.systemY), [q]); return d ? d.dist : Infinity; };
-                            const src = S.planets.filter((q) => !p.requiresDeadPlanetOrigin || (originOf(q) || {}).zone === "dead").filter((q) => Number.isFinite(dOf(q))).sort((a, b) => dOf(a) - dOf(b))[0];
-                            const CARR = ["bulk_carrier", "transport_shuttle"];
-                            const ships = src && total > 0 ? await planetShips(src.id, { includes: (x) => !CARR.includes(x) }, CARR) : null;
+                            const near = S.planets.filter((q) => !p.requiresDeadPlanetOrigin || (originOf(q) || {}).zone === "dead").filter((q) => Number.isFinite(dOf(q))).sort((a, b) => dOf(a) - dOf(b));
+                            let src = null, ships = null;
+                            if (total > 0)
+                                for (const q of near) {
+                                    const s = await carriersAt(q.id);
+                                    if (!s) {
+                                        fail = true;
+                                        break;
+                                    }
+                                    if (hasCarr(s)) {
+                                        src = q;
+                                        ships = s;
+                                        break;
+                                    }
+                                }
+                            if (!fail && !src && total > 0)
+                                v = { none: true, why: near.length ? "No planet that can reach this pile has Bulk Carriers or Transport Shuttles" : "No planet can launch to this pile" };
                             if (ships) {
                                 const g = (key) => { const x = ships.find((y) => y.key === key && y.id != null); return x ? { id: x.id, qty: x.qty, cap: num(x.cap) || FALLBACK_CAP[key] } : { id: null, qty: 0, cap: FALLBACK_CAP[key] }; };
                                 const fleet = { bc: g("bulk_carrier"), sh: g("transport_shuttle") };
@@ -33151,14 +33230,17 @@ nxtSnap | 92_gl_task_data | retired
                                     const pl = await chooseCollectFleet(src.id, { missionType: "collect_debris", body: { targetSystemId: p.systemId } }, total, fleet, false, USE_HIGHWAY);
                                     const fly = pl.est ? num(pl.est.travelTime) : 0, col = debCollectSec([{ key: "bulk_carrier", n: pl.bc, cap: fleet.bc.cap }, { key: "transport_shuttle", n: pl.sh, cap: fleet.sh.cap }], total);
                                     if (fly > 0 && col != null)
-                                        v = { flySec: fly, colSec: col, phaseSec: fly, tripSec: fly * 2 + col, src: src.name, bc: pl.bc, sh: pl.sh, short: !!pl.shortage };
+                                        v = { flySec: fly, colSec: col, phaseSec: fly, tripSec: fly * 2 + col, src: src.name, srcId: src.id, bc: pl.bc, sh: pl.sh, short: !!pl.shortage };
                                 }
                             }
                         }
                         catch (e) {
                             v = null;
+                            fail = true;
                         }
-                        debEst.set(k, { at: Date.now(), v });
+                        if (!v)
+                            fail = true;
+                        debEst.set(k, { at: Date.now(), v, retry: fail ? Date.now() + DEB_RETRY_MS : 0 });
                         if (NL._kick)
                             NL._kick();
                         if (debQ.length)
@@ -33173,7 +33255,7 @@ nxtSnap | 92_gl_task_data | retired
                 if (!p || p.id == null)
                     return null;
                 const c = debEst.get(String(p.id));
-                if (!c || (!c.pend && Date.now() - c.at > DEB_EST_MS)) {
+                if (!c || (!c.pend && (Date.now() - c.at > DEB_EST_MS || (c.retry && Date.now() > c.retry)))) {
                     if (!debQ.some((x) => x.id === p.id))
                         debQ.push(p);
                     debEstRun();
@@ -49020,7 +49102,7 @@ nxtSnap | 92_gl_task_data | retired
                             + (cfg.expiresAt ? "<span class=\"nxs-dim\">Expires</span><span><span data-cdx data-cd=\"" + cfg.expiresAt + "\"></span></span>" : ""),
                         allowed,
                         distTo: cfg.distTo,
-                        defaultSrc: allowed[0].id,
+                        defaultSrc: cfg.defaultSrc || allowed[0].id,
                         noTpl: true,
                         noLeader: !cfg.leader,
                         tplKey: "collect",
@@ -49174,11 +49256,14 @@ nxtSnap | 92_gl_task_data | retired
                         toast("No planet can launch to " + p.systemName + ".", true);
                         return;
                     }
+                    const e = debEstOf(p), carr = (q) => { const f = S.fleets.get(q.id); return !!f && num(f.bulk_carrier) + num(f.transport_shuttle) > 0; };
+                    const def = (e && e.srcId != null && allowed.find((q) => q.id === e.srcId)) || allowed.find(carr) || allowed[0];
                     return collectDialog({
                         live: ["deb", p.id],
                         actName: "Debris",
                         title: "Collect \u00B7 " + p.systemName,
                         atLabel: "At the Pile",
+                        defaultSrc: def.id,
                         atHtml: esc(resText(p)),
                         total: pileTotal(p),
                         expiresAt: p.expiresAt ? new Date(p.expiresAt).getTime() : 0,
