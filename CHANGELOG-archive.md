@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.240 · Dec 14, 2026
+
+**🏗️ Buildings**
+- The Buildings Energy column now shows energy after your bonuses, matching the Energy badge. Values the script can only estimate from the planet's average bonus are in italics (BU-074)
+
 ## v0.5.239 · Dec 14, 2026
 
 **🚀 Fleet**

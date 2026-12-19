@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.259
+// @version      0.5.260
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.259", features: [] };
+    const NL = window.__nl2 = { version: "0.5.260", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1561,16 +1561,17 @@ nxtSnap | 92_gl_task_data | retired
     .nl2-sec-find::placeholder{color:#8aa3c0}
     .nl2-filtering .nl2-sec-body{display:block}
     .nl2-filtering .nl2-sec-caret{transform:rotate(90deg)}
-    .nl2-filtering .nl2-sec.nl2-nomatch{display:none}
+    .nl2-filtering section.nl2-sec.nl2-nomatch{display:none}
     .nl2-sec-none{margin:10px 0}
-    .nl2-sec{margin:6px 0;border:1px solid rgba(120,200,255,.2);border-radius:8px;background:rgba(20,32,58,.45)}
+    
+    section.nl2-sec{margin:6px 0;border:1px solid rgba(120,200,255,.2);border-radius:8px;background:rgba(20,32,58,.45)}
     .nl2-sec-head{display:flex;align-items:center;gap:10px;width:100%;padding:9px 14px;background:none;border:0;color:#fff;font:700 15px Rajdhani,"Exo 2",system-ui,sans-serif;letter-spacing:.3px;text-align:left;cursor:pointer}
     .nl2-sec-head:hover{background:rgba(56,189,248,.08)}
     .nl2-sec-caret{width:0;height:0;border-left:6px solid #9fc3ff;border-top:5px solid transparent;border-bottom:5px solid transparent;transition:transform .15s}
-    .nl2-sec.nl2-open .nl2-sec-caret{transform:rotate(90deg)}
+    section.nl2-sec.nl2-open .nl2-sec-caret{transform:rotate(90deg)}
     .nl2-sec-n{margin-left:auto;color:#8aa3c0;font-size:13px;font-weight:600}
     .nl2-sec-body{display:none;padding:0 14px 10px 30px;border-top:1px solid rgba(120,200,255,.12)}
-    .nl2-sec.nl2-open .nl2-sec-body{display:block}
+    section.nl2-sec.nl2-open .nl2-sec-body{display:block}
     .nl2-sec-body > .nl2-set-h:first-child{margin-top:10px}`);
         const pill = NL.h("div", { class: "nl2-pill", title: "Nexus Legacy: Custom settings" }, "Companion App " + NL.version + " \u00B7 " + NL.instance.toUpperCase());
         pill.addEventListener("click", () => (screen ? NL.closeSettings() : NL.openSettings()));
@@ -13156,7 +13157,7 @@ nxtSnap | 92_gl_task_data | retired
     {
         NL.allyHelp = true;
         (function () {
-            const bars = new Set(), asked = new Set(), sending = new Set();
+            const bars = new Set(), asked = new Set(), sending = new Set(), seen = new Map(), late = new Set();
             let viewRead = "", out = false;
             const keyOf = (j) => j.kind === "building" ? j.planetId + ":" + j.buildingDefId : "r:" + j.researchDefId;
             const jobIn = (d, j) => ((d && d.jobs) || []).find((x) => x && (j.kind === "building"
@@ -13177,6 +13178,13 @@ nxtSnap | 92_gl_task_data | retired
                     return;
                 }
                 const c = NL.data.get("allyHelpJobs"), d = c && c.data, x = d && d.inAlliance ? jobIn(d, j) : null;
+                if (!x && d && d.inAlliance && NL.allyHelp !== false) {
+                    const k0 = keyOf(j), t = seen.get(k0);
+                    if (t != null && !late.has(k0) && (c.sent || c.at || 0) < t) {
+                        late.add(k0);
+                        NL.data.need("allyHelpJobs", { after: t });
+                    }
+                }
                 if (NL.allyHelp === false || !x) {
                     if (!el.hidden)
                         el.hidden = true;
@@ -13251,6 +13259,8 @@ nxtSnap | 92_gl_task_data | retired
                         ask(el); });
                 }
                 el._nlAh = job && (job.kind === "building" ? job.planetId != null && job.buildingDefId != null : job.researchDefId != null) ? job : null;
+                if (el._nlAh && !seen.has(keyOf(el._nlAh)))
+                    seen.set(keyOf(el._nlAh), Date.now());
                 bars.add(el);
                 draw(el);
                 if (NL.allyHelp === false || out || !el._nlAh)
@@ -26958,6 +26968,7 @@ nxtSnap | 92_gl_task_data | retired
       .combat-sim-side-heading > .nl2-ssf-clr{margin-left:10px}      
       .qol-import > p.nl2-ssf-note{color:#fbbf24}
       .combat-sim-ship > .nl2-ssf-av{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:600 13px Rajdhani,"Exo 2",sans-serif;color:var(--text-muted,#c0cce0);white-space:nowrap}
+      .combat-sim-ship > .nl2-ssf-av{grid-column:2 / -1;justify-self:start;margin-left:0}      
       .combat-sim-ship > .nl2-ssf-av button{height:22px;padding:0 8px}      `);
                 let store = null, storeP = null;
                 const loadStore = () => store ? Promise.resolve(store) : storeP || (storeP = (async () => {
@@ -41426,15 +41437,12 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
-        NL.moJumpAll = true;
         NL.feature({
             id: "mo-jump-all",
             set: "Moons",
             name: "Jump Gate Select All",
             desc: "MO-043: a Select All button on the moon Jump Gate sets every ship type to Max.",
             init() {
-                if (NL.moJumpAll !== true)
-                    return;
                 NL.watch(".moon-jump-ships", (list) => {
                     const lab = list.parentElement && list.parentElement.querySelector(":scope > label");
                     if (!lab || lab.querySelector(".nl2-mjall"))
