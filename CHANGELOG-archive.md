@@ -1,5 +1,36 @@
 # Release notes archive
 
+## v0.5.241 · Dec 14, 2026
+
+**🕒 Times in UTC**
+- The Prepare delivery message now gives the arrival time in UTC, not your browser's local time (GL-519)
+- The leader pill's hover shows when the leader is home or ready in UTC (GL-520)
+- The Command Center's Research "Ends at" and the Fleet Slots tip use UTC too (GL-561)
+
+**🚀 Fleet**
+- Fleet slots update straight away after you send to a Genesis signal or attack or scout a rogue base (GL-588)
+- Move out and the Transfer tab now count every healthy ship you have (FL-595)
+- Prepare delivery from a hub says so in the dialog when it can't pick the source planet, instead of filling the wrong one (FL-596)
+- Editing a route now tells you in red when the new route couldn't be found to pause, instead of only saying Saved (FL-597)
+- Fleet hours such as "1,250 h" are read as 1250 hours (FL-598)
+- Evacuate's Recall no longer disappears while the fleet is still out (FL-601)
+- Make route no longer gets stuck on "Creating…" when a re-read fails (FL-602)
+- Rare delivery says when the bio supply planet couldn't be read (GL-438)
+
+**⛏️ Debris and PVE**
+- Distances past the far band are gold rather than red, and mid distances are plain, so red now only means danger (FL-724)
+- The Debris badge counts exactly the rows the Debris table shows as To collect (FL-752)
+- The forced missions read now waits out the game's rate-limit pause (FL-743)
+
+**🏛️ Command Center**
+- A Keep untick that fails is retried by the automatic unmark instead of being skipped (GL-574)
+
+**Other**
+- Big tables keep the right scroll height and no longer leave listeners behind when they close (GL-428, GL-429)
+- Saved game data is written at most 10 seconds after a change, even during a busy stretch (GL-569)
+- The old leader-tracking switch is gone; the leader is always tracked the current way (GL-516)
+- Failed re-reads after a launch are caught and logged (FL-603)
+
 ## v0.5.240 · Dec 14, 2026
 
 **🏗️ Buildings**
