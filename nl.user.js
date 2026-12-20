@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.264
+// @version      0.5.265
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.264", features: [] };
+    const NL = window.__nl2 = { version: "0.5.265", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -10138,11 +10138,15 @@ nxtSnap | 92_gl_task_data | retired
         };
         function mbBuild(st) {
             const uc = st.uc, items = [];
-            const gone = (m) => st.readIds.has(m.id) || st.allSysRead(m);
+            const read = (m) => st.readIds.has(m.id) || st.allSysRead(m);
+            const quiet = (m) => !!(NL.msgQuietIs && NL.msgQuietIs({ messageType: "system", subject: m.subject, body: m.body }));
+            const inCount = (m) => { const d = NL._mq && NL._mq.done && NL._mq.done.get(m.id); return d == null || d > st.ucAt; };
+            const gone = (m) => read(m) || quiet(m);
             let sys = (st.sys || []).filter((m) => m && !m.isRead && !gone(m)).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
             const convs = (st.conv || []).filter((c) => c && +c.unreadCount > 0 && !st.readConv.has(c.id));
             const stale = uc && st.writeAt > st.ucAt;
-            const offS = stale ? (st.sys || []).filter((m) => m && !m.isRead && gone(m)).length : 0;
+            const offS = (stale ? (st.sys || []).filter((m) => m && !m.isRead && read(m)).length : 0)
+                + (uc ? (st.sys || []).filter((m) => m && !m.isRead && !read(m) && quiet(m) && inCount(m)).length : 0);
             const offP = stale ? (st.conv || []).filter((c) => c && +c.unreadCount > 0 && st.readConv.has(c.id)).reduce((t, c) => t + +c.unreadCount, 0) : 0;
             let pl = 0;
             for (const c of convs)
@@ -10348,6 +10352,8 @@ nxtSnap | 92_gl_task_data | retired
             if (/\blegendary\b/i.test(s + " " + b))
                 return false;
             return /^\s*asteroid field depleted/i.test(s) || /^\s*artifact recovered/i.test(s) || /^\s*command vessel reward/i.test(s)
+                || /^\s*flagship reward/i.test(s) || /^\s*xeno survey complete/i.test(s) || /^\s*dig complete/i.test(s) || /^\s*new helper rank/i.test(s)
+                || /^\s*newcomers are looking for mentors/i.test(s) || /^\s*artifact expired/i.test(s)
                 || /^\s*artifact identified/i.test(s) || /livery code has been recovered/i.test(b) || /^\s*skin (discovered|recovered|unlocked)/i.test(s)
                 || (NL.msgQuietGenAll && /^\s*genesis\b/i.test(s))
                 || /^\s*our stations?\b.*\b(under capture|captures? (have )?ended)/i.test(s);
@@ -10381,7 +10387,7 @@ nxtSnap | 92_gl_task_data | retired
             id: "gl-msg-quiet",
             set: "Global",
             name: "Quiet routine messages",
-            desc: "GL-232: Asteroid field depleted, Artifact Recovered, Command vessel reward, Artifact Identified and skin (livery) messages arrive with no sound, popup or unread count, and are marked read. Legendary finds behave as before.",
+            desc: "GL-232, GL-633: Asteroid field depleted, Artifact Recovered, Artifact Identified, Artifact Expired, Flagship (Command vessel) reward, Xeno survey complete, Dig complete, New helper rank, Newcomers looking for mentors, Genesis, station capture and skin (livery) messages arrive with no sound, popup or unread count, and are marked read. Legendary finds behave as before.",
             init(ctx) {
                 if (!NL._mq)
                     return;
@@ -17703,8 +17709,21 @@ nxtSnap | 92_gl_task_data | retired
                     return null;
                 };
                 const cardOf = (key) => [...document.querySelectorAll(".buildings-page .buildings-grid > .building-card")].find((c) => txt(c.querySelector("h4.building-name")) === key) || null;
-                const press = (r, k) => { const c = cardOf(r.key), b = c && btnOf(c, k); if (b && !b.disabled)
-                    b.click(); };
+                const press = (r, k) => {
+                    const c = cardOf(r.key), b = c && btnOf(c, k);
+                    if (!b || b.disabled)
+                        return;
+                    if (k === "up")
+                        b.click();
+                    else if (k === "bring")
+                        b.click();
+                    else if (k === "cancel")
+                        b.click();
+                    else if (k === "repair")
+                        b.click();
+                    else if (k === "demolish")
+                        b.click();
+                };
                 const detCache = new Map();
                 function detailOf(card, key) {
                     const dc = card.querySelector(".building-action-area > .demolish-confirm");
@@ -41413,8 +41432,19 @@ nxtSnap | 92_gl_task_data | retired
                         return demOn(card) ? card.querySelector(".moon-bcard-footer > div > .entity-btn-demolish") : null;
                     return null;
                 };
-                const press = (r, k) => { const c = cardOf(r.key), b = c && btnOf(c, k); if (b && !b.disabled)
-                    b.click(); };
+                const press = (r, k) => {
+                    const c = cardOf(r.key), b = c && btnOf(c, k);
+                    if (!b || b.disabled)
+                        return;
+                    if (k === "up")
+                        b.click();
+                    else if (k === "bring")
+                        b.click();
+                    else if (k === "cancel")
+                        b.click();
+                    else if (k === "demolish")
+                        b.click();
+                };
                 const detCache = new Map(), DEM_1 = ".moon-bcard-footer > div > div > div > .entity-btn-demolish:first-child", DEM_ALL = ".moon-bcard-footer > div > div > div > .entity-btn-demolish + .entity-btn-demolish", DEM_X = ".moon-bcard-footer > div > div > div > .entity-btn-action";
                 function detailOf(card, key) {
                     const box = demOn(card) ? [...card.querySelectorAll(".moon-bcard-footer > div")].find((d) => d.querySelectorAll("button").length > 1 && d.querySelector(".entity-btn-demolish")) : null;
@@ -41429,11 +41459,17 @@ nxtSnap | 92_gl_task_data | retired
                     const node = NL.h("div", { class: "nl2-mtt-det" }, NL.h("span", null, note ? txt(note) : "Demolish"));
                     btns.forEach((b) => {
                         const close = b.classList.contains("entity-btn-action"), all = !close && !!(b.previousElementSibling && b.previousElementSibling.classList.contains("entity-btn-demolish"));
-                        const go = NL.h("button", { type: "button", class: "nl2-t-btn" + (close ? "" : " nl2-t-b-bad") }, close ? "Cancel" : txt(b));
+                        const want = txt(b), go = NL.h("button", { type: "button", class: "nl2-t-btn" + (close ? "" : " nl2-t-b-bad") }, close ? "Cancel" : want);
                         go.addEventListener("click", (e) => {
                             e.stopPropagation();
                             const c = cardOf(key), x = c && c.querySelector(close ? DEM_X : all ? DEM_ALL : DEM_1);
-                            if (x && !x.disabled)
+                            if (!x || x.disabled || txt(x) !== want)
+                                return;
+                            if (close)
+                                x.click();
+                            else if (all)
+                                x.click();
+                            else
                                 x.click();
                         });
                         node.appendChild(go);

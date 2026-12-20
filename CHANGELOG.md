@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.265 · Dec 20, 2026
+
+**🔔 Badges**
+- Flagship reward and five more routine message types no longer light the Messages badge; legendary ones still do (GL-633)
+
+**🌐 Global**
+- More game-button clicks now name exactly which button they press, on the Buildings, Moons and Station pages (GL-632)
+
 ## v0.5.264 · Dec 19, 2026
 
 **🌙 Moons**
@@ -268,19 +276,3 @@ A clean-up release. Nothing changes on screen.
 
 **🔬 Research**
 - Delivering an artifact reads your ships and refreshes the artifact list through the shared data layer, so it makes fewer requests. Nothing changes on screen (RE-077)
-
-## v0.5.245 · Dec 16, 2026
-
-**🤝 Alliance**
-- The Ally Help bar says "Ask for help" again, sits just under the active building or research card with barely any gap, and the help details no longer show inside the card itself (GL-604)
-
-**🔬 Research**
-- Artifacts in your Collection that sit on a planet now have a blue Deliver button. It opens the normal fleet dialog with one probe and your last-used hub already picked, and sends the artifact to that hub (RE-077)
-
-**👑 Leader**
-- The Perks tab works again when you have an unspent perk point (GL-605)
-
-**🌐 Everywhere**
-- When the Nexus Legacy version bubble shows amber "new", its hover now ends with "Click to mark as seen" (GL-602)
-- Fixed a rare case where a badge didn't clear after you acted on it, if the game reloaded its data at the same moment (GL-603)
-- A slow badge test now runs in about 10 seconds instead of over a minute (GL-379)

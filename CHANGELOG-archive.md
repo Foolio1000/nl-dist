@@ -1,5 +1,21 @@
 # Release notes archive
 
+## v0.5.245 · Dec 16, 2026
+
+**🤝 Alliance**
+- The Ally Help bar says "Ask for help" again, sits just under the active building or research card with barely any gap, and the help details no longer show inside the card itself (GL-604)
+
+**🔬 Research**
+- Artifacts in your Collection that sit on a planet now have a blue Deliver button. It opens the normal fleet dialog with one probe and your last-used hub already picked, and sends the artifact to that hub (RE-077)
+
+**👑 Leader**
+- The Perks tab works again when you have an unspent perk point (GL-605)
+
+**🌐 Everywhere**
+- When the Nexus Legacy version bubble shows amber "new", its hover now ends with "Click to mark as seen" (GL-602)
+- Fixed a rare case where a badge didn't clear after you acted on it, if the game reloaded its data at the same moment (GL-603)
+- A slow badge test now runs in about 10 seconds instead of over a minute (GL-379)
+
 ## v0.5.244 · Dec 16, 2026
 
 **🤝 Alliance**
