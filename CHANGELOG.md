@@ -2,6 +2,13 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.267 · Dec 21, 2026
+
+**🌐 Global**
+- Cleanup: removed leftover wormhole badge code and the retired quiet-messages switch, with no change to what you see (GL-624, GL-625)
+- Cleanup: the Fleet Slots pill always uses its fixed-width layout; the old switch is gone (GL-634)
+- Research Artifacts button checks now open the Artifacts tab (GL-632)
+
 ## v0.5.266 · Dec 21, 2026
 
 **🔬 Research**
@@ -267,11 +274,3 @@ A clean-up release. Nothing changes on screen.
 **🌐 Everywhere**
 - The shared galaxy map now loads once on its own after the page opens, so the old separate copies are cleared and the storage saving from the last release actually arrives. Nothing changes on screen (GL-468)
 - The player rankings are now read once and saved once, and shared by Targets, spy launch and the 7-day rank change instead of each keeping its own copy. Nothing changes on screen (GL-607)
-
-## v0.5.247 · Dec 16, 2026
-
-**🚀 Shipyard**
-- The Build on all planets dialog now uses the shared table, with Can build and Free crew right-aligned like other number columns (SH-059)
-
-**🌐 Everywhere**
-- The galaxy map is now read once a day and saved once, and shared by the Galaxy, Outposts, PVE, spy launch and Stations pages instead of each keeping its own copy. Nothing changes on screen (GL-468)

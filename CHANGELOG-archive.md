@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.247 · Dec 16, 2026
+
+**🚀 Shipyard**
+- The Build on all planets dialog now uses the shared table, with Can build and Free crew right-aligned like other number columns (SH-059)
+
+**🌐 Everywhere**
+- The galaxy map is now read once a day and saved once, and shared by the Galaxy, Outposts, PVE, spy launch and Stations pages instead of each keeping its own copy. Nothing changes on screen (GL-468)
+
 ## v0.5.246 · Dec 16, 2026
 
 **🚀 Fleet**

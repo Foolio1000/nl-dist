@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.266
+// @version      0.5.267
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.266", features: [] };
+    const NL = window.__nl2 = { version: "0.5.267", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -7027,7 +7027,6 @@ nxtSnap | 92_gl_task_data | retired
             const arr = slT(m.arrivesAt), dep = slT(m.departsAt) || slT(m.createdAt);
             return arr && dep && arr > dep ? { t: arr + (arr - dep), est: true } : null;
         }
-        NL.fsFixedW = true;
         const slDur0 = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + "h " + String(m).padStart(2, "0") + "m " : m + "m ") + String(s % 60).padStart(2, "0") + "s"; };
         const slDur = (ms) => (NL.cdShared ? NL.countdown(ms) : slDur0(ms));
         const slTimeHtml = (t, est) => (est ? "<em>" + slDur(t - Date.now()) + "</em>" : slDur(t - Date.now()));
@@ -7258,7 +7257,7 @@ nxtSnap | 92_gl_task_data | retired
                 if (slBox) {
                     slBox.style.display = "";
                     if (slBox.dataset.nl2fs !== html) {
-                        slBox.innerHTML = "<span" + (NL.fsFixedW && s.next ? " class=\"nl2-fs-fix\"" : "") + ">" + html + "</span>";
+                        slBox.innerHTML = "<span" + (s.next ? " class=\"nl2-fs-fix\"" : "") + ">" + html + "</span>";
                         slBox.dataset.nl2fs = html;
                     }
                     NL.tip(slBox, s.next ? "Next slot frees at " + NL.clock(s.next.t) + (s.next.est ? " (estimated)" : "") : "No fleet due home");
@@ -9600,7 +9599,7 @@ nxtSnap | 92_gl_task_data | retired
             { key: "fleet-unread", menu: "Fleet", label: "Unread reports (Reports, Espionage, \u2026)", re: BSW_UNREAD, path: "/fleet", num: BSW_UNREAD },
             { key: "transfer", menu: "Fleet", label: "Transfer: Collect, Move out, Bring in, Supply hydrogen", re: /^(Storage|Collect|Move out|Bring in|Supply hydrogen):/ },
             { key: "fl-transfer.routebadge", menu: "Fleet", label: "Route paused (Logistics routes)", re: /^Routes? paused:/, own: true },
-            { key: "wormhole-runs", menu: "Fleet", label: "Wormhole runs waiting", re: /^Wormhole:/, num: /(\d+)/, tab: [{ sel: ".nl2-flwh-badge" }] },
+            { key: "wormhole-runs", menu: "Fleet", label: "Wormhole runs waiting", re: /^Wormhole:/, num: /(\d+)/ },
             { key: "wormholes-explore", menu: "Fleet", label: "Wormholes to explore (tab only)", tab: [{ sel: ".nl2-fav-badge", tabRe: /^\s*wormhole/i }] },
             { key: "contracts", menu: "Fleet", label: "Contracts to claim", re: /^Contracts:/, num: /(\d+)/, tab: [{ sel: ".nl2-fct-badge" }] },
             { key: "pirates-tab-camps", menu: "Fleet", label: "Pirate camps to attack (tab only)", tab: [{ sel: ".nl2-fav-badge", tabRe: /^\s*pirate/i }] },
@@ -9889,7 +9888,7 @@ nxtSnap | 92_gl_task_data | retired
                 await bgSleep(100);
             }
         }
-        const BG_TAB_SRC = [[".nl2-flwh-badge", "wormhole"], [".nl2-fct-badge", "contracts"], [".nl2-fstn-badge", "pveStations"], [".nl2-ftr-badge", "transfer"]];
+        const BG_TAB_SRC = [[".nl2-fct-badge", "contracts"], [".nl2-fstn-badge", "pveStations"], [".nl2-ftr-badge", "transfer"]];
         function bgSyncTabs() {
             if (!NL.badges.on("/fleet"))
                 return;
@@ -10344,7 +10343,6 @@ nxtSnap | 92_gl_task_data | retired
         });
     }
     {
-        NL.msgQuietGenAll = true;
         NL.msgQuietIs = function (m) {
             if (!m || (m.messageType && m.messageType !== "system"))
                 return false;
@@ -10355,7 +10353,7 @@ nxtSnap | 92_gl_task_data | retired
                 || /^\s*flagship reward/i.test(s) || /^\s*xeno survey complete/i.test(s) || /^\s*dig complete/i.test(s) || /^\s*new helper rank/i.test(s)
                 || /^\s*newcomers are looking for mentors/i.test(s) || /^\s*artifact expired/i.test(s)
                 || /^\s*artifact identified/i.test(s) || /livery code has been recovered/i.test(b) || /^\s*skin (discovered|recovered|unlocked)/i.test(s)
-                || (NL.msgQuietGenAll && /^\s*genesis\b/i.test(s))
+                || /^\s*genesis\b/i.test(s)
                 || /^\s*our stations?\b.*\b(under capture|captures? (have )?ended)/i.test(s);
         };
         (function mqEarly() {
