@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.266 · Dec 21, 2026
+
+**🔬 Research**
+- Table mode search finds Effects text too, the same as Card mode, so "colony slot" finds Colonization Technology (RE-091)
+
+**🌐 Global**
+- More game-button clicks name exactly which button they press, on the Fleet and Transfer pages (GL-632)
+
 ## v0.5.265 · Dec 20, 2026
 
 **🔔 Badges**
@@ -267,12 +275,3 @@ A clean-up release. Nothing changes on screen.
 
 **🌐 Everywhere**
 - The galaxy map is now read once a day and saved once, and shared by the Galaxy, Outposts, PVE, spy launch and Stations pages instead of each keeping its own copy. Nothing changes on screen (GL-468)
-
-## v0.5.246 · Dec 16, 2026
-
-**🚀 Fleet**
-- Dig sites now have a fleet template per entrance type. The game's own Send dig button opens our dig dialog with the matching template, switching the entrance swaps the template, and the old Send dig button above the Ruins table is gone (FL-770)
-- Phalanx searches on Moons, Stations and PVP now share one helper. Nothing changes on screen (GL-524)
-
-**🔬 Research**
-- Delivering an artifact reads your ships and refreshes the artifact list through the shared data layer, so it makes fewer requests. Nothing changes on screen (RE-077)

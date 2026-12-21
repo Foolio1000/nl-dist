@@ -1,5 +1,14 @@
 # Release notes archive
 
+## v0.5.246 · Dec 16, 2026
+
+**🚀 Fleet**
+- Dig sites now have a fleet template per entrance type. The game's own Send dig button opens our dig dialog with the matching template, switching the entrance swaps the template, and the old Send dig button above the Ruins table is gone (FL-770)
+- Phalanx searches on Moons, Stations and PVP now share one helper. Nothing changes on screen (GL-524)
+
+**🔬 Research**
+- Delivering an artifact reads your ships and refreshes the artifact list through the shared data layer, so it makes fewer requests. Nothing changes on screen (RE-077)
+
 ## v0.5.245 · Dec 16, 2026
 
 **🤝 Alliance**

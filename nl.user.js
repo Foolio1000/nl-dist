@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.265
+// @version      0.5.266
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.265", features: [] };
+    const NL = window.__nl2 = { version: "0.5.266", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -19416,6 +19416,21 @@ nxtSnap | 92_gl_task_data | retired
                     return r;
                 }
                 const toggleOn = (re) => { const l = [...document.querySelectorAll(".research-page .research-filter-toggles label")].find((x) => re.test(x.textContent || "")); const i = l && l.querySelector("input"); return !!(i && i.checked); };
+                const norm = (s) => String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/ø/g, "o").replace(/ß/g, "ss").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+                const reMatch = (it, q) => {
+                    const n = norm(q);
+                    if (!n)
+                        return true;
+                    const a = [it.name, it.key, it.branch, it.category, "era " + it.era, it.description];
+                    for (const e of parse(it.effects)) {
+                        if (!e || typeof e !== "object")
+                            continue;
+                        a.push(fxText(e, 1));
+                        for (const k of Object.keys(e))
+                            a.push(k, e[k]);
+                    }
+                    return a.some((x) => norm(x).includes(n));
+                };
                 const searchText = () => { const i = document.querySelector(".research-page .filter-row input[type=\"text\"], .research-page .filter-row input[type=\"search\"], .research-page .filter-row input:not([type])"); return i ? i.value.trim().toLowerCase() : ""; };
                 let wrap = null, sig = "", count = { shown: 0, total: 0 }, tick = 0, held = false;
                 let plWait = 0, plTries = 0;
@@ -19629,7 +19644,7 @@ nxtSnap | 92_gl_task_data | retired
                         const r = rowOf(it, byKey, ps, lab, have);
                         if (onlyLv && r.act !== "lvl")
                             return;
-                        if (q && !r.name.toLowerCase().includes(q))
+                        if (q && !reMatch(it, q))
                             return;
                         total++;
                         const L = +it.requiredLabLevel || 0;
