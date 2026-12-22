@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.250 · Dec 17, 2026
+
+**🏗️ Buildings**
+- The lowest RSS per energy highlight now marks the cheapest energy building you can start on this planet. Dyson Sphere is left out of the comparison (BU-075)
+
 ## v0.5.249 · Dec 16, 2026
 
 **🚀 Fleet**

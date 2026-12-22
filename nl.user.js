@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.269
+// @version      0.5.270
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.269", features: [] };
+    const NL = window.__nl2 = { version: "0.5.270", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -17859,6 +17859,13 @@ nxtSnap | 92_gl_task_data | retired
                     const r = opGet(), k = Object.keys(r).find((x) => r[x] && r[x].name === name);
                     return k && +r[k].pid !== +here ? r[k].planet || "another planet" : null;
                 }
+                const zoneKey = (z) => String(z || "").toLowerCase().replace(/[\s_-]*(space|zone)$/, "").trim();
+                const zoneBlocked = (name) => {
+                    const l = NL.herePlanetCopy ? NL.herePlanetCopy() : null, d = l && l.data, z = zoneKey(d && d.systemInfo && d.systemInfo.securityZone);
+                    const b = z && NL.buildingByName ? NL.buildingByName(name, d) : null;
+                    const rqs = b && ((b.definition && b.definition.requirements) || b.requirements);
+                    return Array.isArray(rqs) && rqs.some((r) => r && r.type === "zone" && Array.isArray(r.zones) && r.zones.length > 0 && !r.zones.map(zoneKey).includes(z));
+                };
                 const pill = (t, cls, tip) => { const p = NL.h("span", { class: "nl2-t-pill" + (cls ? " " + cls : "") }, t); if (tip && NL.tip)
                     NL.tip(p, tip); return p; };
                 function statusOf(card) {
@@ -17884,7 +17891,8 @@ nxtSnap | 92_gl_task_data | retired
                     const rq = card.querySelector(".building-action-area > .building-requirements");
                     if (rq) {
                         const items = [...rq.querySelectorAll(".req-item")].map(txt).filter(Boolean);
-                        return { t: "Requires " + items.join(" \u00B7 "), cls: "nl2-t-pill-amber", tip: "Requirements:\n" + items.join("\n"), place: items.some((x) => /leader or deputy role required/i.test(x)) ? "una" : undefined };
+                        const una = items.some((x) => /leader or deputy role required/i.test(x)) || zoneBlocked(txt(card.querySelector("h4.building-name")));
+                        return { t: "Requires " + items.join(" \u00B7 "), cls: "nl2-t-pill-amber", tip: "Requirements:\n" + items.join("\n"), place: una ? "una" : undefined };
                     }
                     return null;
                 }
@@ -44258,6 +44266,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.digTake = true;
         NL.fl793 = true;
         NL.fl773 = true;
+        NL.fl816 = true;
         NL.gl593 = true;
         NL.fl796 = true;
         NL.fl422 = true;
@@ -47547,7 +47556,8 @@ nxtSnap | 92_gl_task_data | retired
                 const coreBattle = (path, data) => { const id = (path.match(/\/api\/fleet\/reports\/(\d+)/) || [])[1]; if (id && coreIds.has(id))
                     coreKeep(id, data); };
                 if (NL.onData) {
-                    NL.onData(/^\/api\/genesis-core(\?|$)/, (path, data) => coreRuns(data));
+                    NL.onData(/^\/api\/genesis-core(\?|$)/, (path, data) => { if (NL.fl816 && NL.fl422 && data && typeof data === "object" && "hasResearch" in data)
+                        S.genesis = data; coreRuns(data); });
                     NL.onData(/^\/api\/fleet\/reports\/\d+(\?|$)/, coreBattle);
                     if (NL.cache && NL.cache.latest) {
                         const c = NL.cache.latest(/^\/api\/genesis-core(\?|$)/);

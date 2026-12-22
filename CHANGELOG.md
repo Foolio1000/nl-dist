@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.270 · Dec 22, 2026
+
+**🚀 Fleet**
+- Genesis Core Attack no longer refuses with "already under way" after a run has ended (FL-816)
+
+**🏗️ Buildings**
+- Buildings that need a zone your planet isn't in, like Quantum Synthesizer on Sentinel Space planets, now show as Unavailable (BU-090)
+
 ## v0.5.269 · Dec 22, 2026
 
 **🔔 Badges**
@@ -274,8 +282,3 @@ A clean-up release. Nothing changes on screen.
 
 **🔬 Research**
 - Transcended artifacts now show "Transcended" in a teal pill in the Rarity column, and sort above Legendary (RE-085)
-
-## v0.5.250 · Dec 17, 2026
-
-**🏗️ Buildings**
-- The lowest RSS per energy highlight now marks the cheapest energy building you can start on this planet. Dyson Sphere is left out of the comparison (BU-075)
