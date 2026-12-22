@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.269 · Dec 22, 2026
+
+**🔔 Badges**
+- The Storage full badge now uses fresh data, and NL refreshes stale game data when you come back to the tab and every 10 minutes while it is open (GL-631)
+- NL reads the Genesis Core when your decision window opens, so the "your decision" prompt shows on time (GL-643)
+- The badge log records the Genesis decision prompt and keeps about 24 hours of history (GL-644)
+
+**🌐 Global**
+- New release check: dialog settings that can lose a run are tested for what they open on and the warning beside them (GL-642)
+- Release tooling: a failed multi-patch landing now restores every file, and trying several patches at once tests them all (GL-645, GL-646)
+
 ## v0.5.268 · Dec 22, 2026
 
 **🚀 Fleet**
@@ -268,8 +279,3 @@ A clean-up release. Nothing changes on screen.
 
 **🏗️ Buildings**
 - The lowest RSS per energy highlight now marks the cheapest energy building you can start on this planet. Dyson Sphere is left out of the comparison (BU-075)
-
-## v0.5.249 · Dec 16, 2026
-
-**🚀 Fleet**
-- The Templates tab now lists its groups, and its feature filter, from A to Z (FL-794)

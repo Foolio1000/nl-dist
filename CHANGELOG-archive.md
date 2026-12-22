@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.249 · Dec 16, 2026
+
+**🚀 Fleet**
+- The Templates tab now lists its groups, and its feature filter, from A to Z (FL-794)
+
 ## v0.5.248 · Dec 16, 2026
 
 **🌐 Everywhere**

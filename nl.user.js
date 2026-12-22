@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.268
+// @version      0.5.269
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.268", features: [] };
+    const NL = window.__nl2 = { version: "0.5.269", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -454,7 +454,7 @@ nl2.gl-dst.done | 17_gl_dst | own
 nl2.gl-rank7d.* | 19_gl_rank7d | own
 nl2.gl-leader.keep | 19_gl_leader | own
 nl2.gl-crew-one.keep | 19_gl_crew | own
-nl2.badge-log.log | 15_gl_badge_log | own | clear cap=90000
+nl2.badge-log.log | 15_gl_badge_log | own | clear cap=140000
 nl2.gl-defense2.map | 18_gl_defense2 | retired
 nl2.gl-offense2.map | 18_gl_offense2 | retired
 nl2:moondock | 10_global | own
@@ -6438,6 +6438,20 @@ nxtSnap | 92_gl_task_data | retired
                         else if (NL.badgeLog)
                             NL.badgeLog.note("picker", { r: why });
                     }, 120000);
+                    let glVisT = 0;
+                    document.addEventListener("visibilitychange", () => {
+                        clearTimeout(glVisT);
+                        if (document.visibilityState !== "visible")
+                            return;
+                        glVisT = setTimeout(() => {
+                            const a = document.activeElement;
+                            if (document.visibilityState !== "visible" || pickerDd() || pickerBusy || Date.now() - lastRefresh <= 60000 || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))
+                                return;
+                            if (NL.badgeLog)
+                                NL.badgeLog.note("picker", { r: "return" });
+                            refreshIdle();
+                        }, 1500);
+                    });
                 });
                 NL.watch(".sidebar-nav", menuTick);
                 NL.watch(".game-content", ensureReminderBtns);
@@ -9267,22 +9281,43 @@ nxtSnap | 92_gl_task_data | retired
             id: "badge-log",
             set: "Global",
             name: "Badge log (GL-631)",
-            desc: "GL-631: for 3 days, keeps a small record of menu badge changes and the data refreshes behind them, so stuck badges can be traced. Nothing changes on screen.",
+            desc: "GL-631, GL-644: until 29 Dec, keeps a small record of menu badge changes and the data refreshes behind them, so stuck badges can be traced. Nothing changes on screen.",
             init(ctx) {
-                const MAX = 600, DAYS = 3, SAVE_MS = 30000, READ_MS = 300000, PICK_SAME_MS = 1800000;
+                const MAX = 3200, KEEP_MS = 26 * 3600000, CHARS = 140000, STOP = Date.parse("2026-12-29T00:00:00Z"), SAVE_MS = 60000, PICK_SAME_MS = 1800000;
                 const SRC = /^\/api\/(planets|research|artifacts|leadership|xeno|genesis-core|rogue-bases|outposts|command-center|fleet|messages\/system|trader|stations?|moons)(\/|\?|$)/;
                 const norm = (p) => String(p || "").split("?")[0].replace(/\/\d+(?=\/|$)/g, "/#").slice(0, 80);
                 let log = ctx.store.get("log", null);
                 if (!log || typeof log !== "object" || !Array.isArray(log.e) || !log.src)
                     log = { since: Date.now(), e: [], src: {} };
-                const t0 = Date.now(), lastRead = {}, sig = {};
+                log.e = log.e.filter((e) => e && e.k !== "read");
+                if (!(+log.wn >= 0))
+                    log.wn = 0;
+                const t0 = Date.now(), sig = {};
+                let rdSince = {};
                 let dirty = false, lastSave = 0, lastPick = null;
-                const live = () => Date.now() - log.since < DAYS * 86400000;
+                const live = () => Date.now() < STOP;
+                const trim = () => {
+                    const old = Date.now() - KEEP_MS;
+                    let i = 0;
+                    while (i < log.e.length && log.e[i].t < old)
+                        i++;
+                    if (log.e.length - i > MAX)
+                        i = log.e.length - MAX;
+                    if (i)
+                        log.e.splice(0, i);
+                    let str = JSON.stringify(log);
+                    while (str.length > CHARS && log.e.length) {
+                        log.e.splice(0, Math.max(1, Math.ceil(log.e.length / 20)));
+                        str = JSON.stringify(log);
+                    }
+                    return str;
+                };
                 const save = () => {
                     if (!dirty)
                         return;
                     dirty = false;
                     lastSave = Date.now();
+                    trim();
                     ctx.store.set("log", log);
                 };
                 const add = (k, x) => {
@@ -9295,6 +9330,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (Date.now() - lastSave >= SAVE_MS)
                         save();
                 };
+                const lineType = (p, l) => { const k = NL.badgeLineKey ? NL.badgeLineKey(p, l) : "?"; return k === "genesis-core" ? k + (/decision/i.test(l) ? ":decision" : ":signal") : k; };
                 const menu = () => {
                     for (const a of document.querySelectorAll(".sidebar-nav .nl2-mirror")) {
                         const p = a.dataset && a.dataset.nl2Path;
@@ -9303,7 +9339,7 @@ nxtSnap | 92_gl_task_data | retired
                         const b = a.querySelector(":scope > .nl2-idlebadge");
                         const n = b ? String(b.textContent || "").slice(0, 8) : "";
                         const tip = b ? b.getAttribute("data-nl2-tip") || "" : "";
-                        const ty = tip ? tip.split("\n").filter(Boolean).map((l) => (NL.badgeLineKey ? NL.badgeLineKey(p, l) : "?")).join(",") : "";
+                        const ty = tip ? tip.split("\n").filter(Boolean).map((l) => lineType(p, l)).join(",") : "";
                         const s = n + "|" + ty;
                         if (sig[p] === s)
                             continue;
@@ -9311,7 +9347,8 @@ nxtSnap | 92_gl_task_data | retired
                         sig[p] = s;
                         if (was === undefined && !n)
                             continue;
-                        add("badge", { p, n, was: was === undefined ? null : was.split("|")[0], ty });
+                        add("badge", { p, n, was: was === undefined ? null : was.split("|")[0], ty, rd: rdSince });
+                        rdSince = {};
                     }
                 };
                 const note = (k, x) => {
@@ -9328,8 +9365,9 @@ nxtSnap | 92_gl_task_data | retired
                     const inside = (a, z) => {
                         const es = log.e.filter((e) => e.t > a && e.t <= z), rd = {}, pk = {};
                         for (const e of es) {
-                            if (e.k === "read")
-                                rd[e.p] = (rd[e.p] || 0) + 1;
+                            if (e.rd)
+                                for (const [p, n] of Object.entries(e.rd))
+                                    rd[p] = (rd[p] || 0) + n;
                             if (e.k === "picker")
                                 pk[e.r + (e.act === 0 ? "-noact" : "")] = (pk[e.r + (e.act === 0 ? "-noact" : "")] || 0) + 1;
                         }
@@ -9360,14 +9398,12 @@ nxtSnap | 92_gl_task_data | retired
                     const q = norm(p), s = log.src[q] || (log.src[q] = { n: 0, at: 0 });
                     s.n++;
                     s.at = at;
-                    if (!lastRead[q] || at - lastRead[q] >= READ_MS) {
-                        lastRead[q] = at;
-                        add("read", { p: q });
-                    }
-                    else
-                        dirty = true;
+                    rdSince[q] = (rdSince[q] || 0) + 1;
                 });
-                NL.onWrite(/^\/api\//, (p, m) => add("write", { p: norm(p), m: String(m || "").slice(0, 6) }));
+                NL.onWrite(/^\/api\//, (p, m) => { if (SRC.test(p))
+                    add("write", { p: norm(p), m: String(m || "").slice(0, 6) });
+                else
+                    log.wn++; });
                 document.addEventListener("visibilitychange", () => { add("vis", {}); if (document.visibilityState === "hidden")
                     save(); });
                 window.addEventListener("pagehide", save);
@@ -9449,7 +9485,7 @@ nxtSnap | 92_gl_task_data | retired
                     { re: /^\/api\/outposts\/\d+\/(?!relocate$).+$/, reads: () => ["/api/outposts"] },
                     { re: /^\/api\/fleet\/explore$/, reads: () => ["/api/fleet/wormhole-runs"] },
                     { re: /^\/api\/logistics\/routes\/\d+$/, methods: /^(PATCH|PUT)$/, reads: () => ["/api/logistics/routes"] },
-                    { re: /^\/api\/fleet\/dispatch$/, when: () => storageLine(), reads: () => ["/api/command-center/empire-resources"] },
+                    { re: /^\/api\/fleet\/dispatch$/, when: () => storageLine(), fresh: true, reads: () => ["/api/command-center/empire-resources"] },
                 ];
                 const storageLine = () => { const b = NL.navBadges && NL.navBadges["/overview"]; return !!(b && b.storage && +b.storage.n > 0); };
                 const due = {};
@@ -16764,15 +16800,32 @@ nxtSnap | 92_gl_task_data | retired
             catch (e) {
                 console.warn("[NL] buStorage onChange", e);
             } }); };
-            const setSnap = (planets, at) => { snap = { planets, at: at || Date.now() }; store.set("snap", snap); fire(); };
+            const sTime = (v) => { const t = v ? Date.parse(v) : NaN; return t > 0 ? t : 0; };
+            const KEEP = ["_at", "_st", "rareResourceStorage"].concat(...Object.keys(BASIC).concat(Object.keys(RARE)).map((k) => [k, k + "Storage"]));
+            const setSnap = (planets, at, st) => {
+                const old = snap && Array.isArray(snap.planets) ? snap.planets : [];
+                if (st)
+                    for (const pl of planets) {
+                        const o = pl && old.find((x) => String(x.id) === String(pl.id));
+                        if (o && o._st > st)
+                            KEEP.forEach((k) => { if (o[k] !== undefined)
+                                pl[k] = o[k]; });
+                    }
+                snap = { planets, at: at || Date.now(), st: st || 0 };
+                store.set("snap", snap);
+                fire();
+            };
             NL.onData(/^\/api\/command-center\/empire-resources/, (p, d, at) => { if (d && Array.isArray(d.planets))
-                setSnap(d.planets, at); });
-            NL.onData(/^\/api\/planets\/\d+$/, (path, d, at) => {
+                setSnap(d.planets, at, sTime(d.serverNow)); });
+            NL.onData(/^\/api\/planets\/\d+(\/fleet)?$/, (path, d, at) => {
                 const rs = d && d.resourceSnapshot, res = rs && rs.resources;
                 if (!snap || !res)
                     return;
-                const id = path.split("/").pop(), pl = snap.planets.find((x) => String(x.id) === id);
+                const id = path.split("/")[3], pl = snap.planets.find((x) => String(x.id) === id);
                 if (!pl)
+                    return;
+                const sn = sTime(rs.serverNow), ru = sTime(rs.resourcesUpdatedAt), lag = sn && ru ? Math.max(0, sn - ru) : 0;
+                if (sn && ((pl._st && sn <= pl._st) || (!pl._st && snap.st && sn < snap.st)))
                     return;
                 const st = rs.storage && typeof rs.storage === "object" ? rs.storage : {}, n = (v) => (v == null || !isFinite(+v) ? null : +v);
                 Object.keys(BASIC).forEach((k) => {
@@ -16788,7 +16841,8 @@ nxtSnap | 92_gl_task_data | retired
                 const rc = n(st.rare) != null ? n(st.rare) : n(st.rareStorage);
                 if (rc != null)
                     pl.rareResourceStorage = rc;
-                pl._at = at || Date.now();
+                pl._at = (at || Date.now()) - lag;
+                pl._st = sn || 0;
                 store.set("snap", snap);
                 fire();
             });
@@ -16827,7 +16881,7 @@ nxtSnap | 92_gl_task_data | retired
                 const d = await NL.getJson("/api/command-center/empire-resources", { id: "bu-storage", log() { } });
                 busy = false;
                 if (d && Array.isArray(d.planets))
-                    setSnap(d.planets, Date.now());
+                    setSnap(d.planets, Date.now(), sTime(d.serverNow));
                 else
                     holdUntil = Date.now() + 1800000;
             }
@@ -31268,7 +31322,7 @@ nxtSnap | 92_gl_task_data | retired
             desc: "FL-450: the game's Genesis (bases held) and Xenoarchaeology (unread dig reports) tab badges are added to the Fleet menu badge, with a hover line each; a click opens that tab.",
             init(ctx) {
                 const st = ctx.store, STALE = 15 * 60000;
-                let core = st.get("core", null), coreSent = 0, coreActed = 0;
+                let core = st.get("core", null), coreSent = 0, coreActed = 0, nudgeT = 0;
                 let gen = st.get("gen", null), pend = {}, xeno = st.get("xeno", null), timer = 0, last = "";
                 const inSummary = () => { const c = NL.cache && NL.cache.latest(/^\/api\/fleet\/report-unread-summary(\?|$)/), k = (c && c.data && c.data.counts) || {}; return Object.keys(k).some((x) => /^xeno/i.test(x) && +k[x] > 0); };
                 function paint() {
@@ -31387,14 +31441,43 @@ nxtSnap | 92_gl_task_data | retired
                     const last = live ? coreTs(sg.latestArrivalAt) || (exp ? exp - 70 * 60000 : 0) : 0;
                     const run = d.hasResearch !== false && d.run && typeof d.run === "object" ? d.run : null;
                     const win = run && !coreTs(run.strikeAt) ? coreTs(run.windowEndsAt) : 0;
-                    core = { id: live ? sg.id : null, last, run: !!run, win, at: at || Date.now() };
+                    const old = core || {}, rid = run && run.id != null ? String(run.id) : null, same = rid != null && old.rid === rid;
+                    core = { id: live ? sg.id : null, last, run: !!run, win, at: at || Date.now(), rid, ra: run ? coreTs(run.arrivesAt) : 0, rg: run ? coreTs(run.guardAt) : 0, done: same ? old.done || [] : [], reads: same ? old.reads || 0 : 0 };
                     if (!live || core.run)
                         coreSent = 0;
                     if (!win)
                         coreActed = 0;
                     st.set("core", core);
                     paint();
+                    nudge();
                 });
+                function nudge() {
+                    clearTimeout(nudgeT);
+                    nudgeT = 0;
+                    if (!NL.flGenCore || !core || !core.run || core.win || (core.reads || 0) >= 4)
+                        return;
+                    const now = Date.now(), done = core.done || [];
+                    const e = [core.ra, core.rg].filter((t) => t > 0 && !done.includes(t) && now - t < 3600000).sort((a, b) => a - b)[0];
+                    if (e)
+                        nudgeT = setTimeout(() => nudgeRead(e, false), Math.max(0, e + 20000 - now));
+                }
+                function nudgeRead(e, retry) {
+                    nudgeT = 0;
+                    if (!core || !core.run || core.win || (core.reads || 0) >= 4)
+                        return;
+                    core.reads = (core.reads || 0) + 1;
+                    if (!retry)
+                        core.done = (core.done || []).concat(e);
+                    st.set("core", core);
+                    Promise.resolve(NL.data && NL.data.need ? NL.data.need("genesisCore", { after: e }) : null).then((r) => {
+                        if (r && r.fresh === false && !retry && core && core.run && !core.win && core.reads < 4)
+                            nudgeT = setTimeout(() => nudgeRead(e, true), 60000);
+                        else if (!nudgeT)
+                            nudge();
+                    }, () => { if (!nudgeT)
+                        nudge(); });
+                }
+                nudge();
                 NL.onWrite(/^\/api\/genesis-core\/runs\/\d+\/[^/]+$/, (path, method) => { if (method && method !== "POST")
                     return; coreActed = Date.now(); paint(); setTimeout(paint, 3500); });
                 NL.onWrite(/^\/api\/genesis-core\/signals\/\d+\/dispatch$/, (path, method) => { if (method && method !== "POST")
@@ -53399,6 +53482,20 @@ nxtSnap | 92_gl_task_data | retired
                         NL.onOpt(key, () => { readTaskOpts(); paint(); paintBadge(); });
                     loadAll({ reads: false });
                     setTimeout(() => loadAll({ startup: true }), 4000);
+                    const tdCatch = { last: Date.now() };
+                    const tdAuto = (minAge) => {
+                        if (document.visibilityState !== "visible" || S.loading || S.modal || (S.limited && Date.now() - S.limited < 90000) || (NL.data && NL.data.paused && NL.data.paused()))
+                            return false;
+                        if (Date.now() - tdCatch.last < minAge)
+                            return false;
+                        tdCatch.last = Date.now();
+                        loadAll();
+                        return true;
+                    };
+                    let tdVisT = 0;
+                    document.addEventListener("visibilitychange", () => { clearTimeout(tdVisT); if (document.visibilityState === "visible")
+                        tdVisT = setTimeout(() => tdAuto(300000), 1500); });
+                    setInterval(() => tdAuto(570000), 600000);
                     const style = document.createElement("style");
                     style.textContent = `
     .nxd-page{max-width:1900px;margin:4px auto}
