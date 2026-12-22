@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.270
+// @version      0.5.271
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.270", features: [] };
+    const NL = window.__nl2 = { version: "0.5.271", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1314,6 +1314,68 @@ nxtSnap | 92_gl_task_data | retired
             x.setAttribute("data-nl2-tip", o.tip);
         return x;
     };
+    NL.gsField = (btn) => { const s = btn && btn.nextElementSibling; return s && s.tagName === "SELECT" && s.classList.contains("game-select-field") ? s : null; };
+    const gsTag = (host, after, txt) => {
+        let t = host.querySelector(":scope > .nl2-gs-tag");
+        if (!txt) {
+            if (t)
+                t.remove();
+            return;
+        }
+        if (!t)
+            t = NL.h("span", { class: "nl2-gs-tag nxs-dim" });
+        if (t.previousElementSibling !== after)
+            after.insertAdjacentElement("afterend", t);
+        if (t.textContent !== txt)
+            t.textContent = txt;
+    };
+    const gsExtra = (o, base) => { const t = o.textContent; return base && t !== base && t.startsWith(base) ? t.slice(base.length) : ""; };
+    function gsButton(btn) {
+        const sel = NL.gsField(btn), lab = btn.querySelector(":scope > .game-select-label");
+        if (!sel || !lab)
+            return;
+        const o = sel.options[sel.selectedIndex];
+        gsTag(btn, lab, o ? gsExtra(o, (lab.firstChild && lab.firstChild.nodeType === 3 ? lab.firstChild.nodeValue : lab.textContent).trim()) : "");
+    }
+    function gsList(lb) {
+        const btn = lb.id && document.querySelector("button.game-select[aria-controls=\"" + CSS.escape(lb.id) + "\"]"), sel = NL.gsField(btn);
+        if (!sel)
+            return;
+        const items = [...lb.querySelectorAll(":scope > .game-select-item:not(.nl2-gs-extra)")], opts = [...sel.options];
+        items.forEach((it, i) => {
+            const lab = [...it.children].find((c) => c.tagName === "SPAN" && !c.className), o = opts[i];
+            if (lab)
+                gsTag(it, lab, o ? gsExtra(o, lab.textContent.trim()) : "");
+            const want = o ? [...o.classList].filter((c) => /^nl2-/.test(c)) : [], had = (it.dataset.nl2GsCls || "").split(" ").filter(Boolean);
+            if (want.join(" ") !== had.join(" ")) {
+                it.classList.remove(...had);
+                it.classList.add(...want);
+                it.dataset.nl2GsCls = want.join(" ");
+            }
+        });
+        const extra = opts.slice(items.length).filter((o) => /^nl2/.test(o.value)), have = [...lb.querySelectorAll(":scope > .nl2-gs-extra")];
+        const key = extra.map((o) => o.value + "\u0001" + o.textContent).join("\u0002");
+        if (lb.dataset.nl2Gs === key && have.length === extra.length)
+            return;
+        for (const x of have)
+            x.remove();
+        for (const o of extra) {
+            const it = NL.h("div", { class: "game-select-item nl2-gs-extra", role: "option" }, [NL.h("span", {}, o.textContent)]);
+            it.addEventListener("mousedown", (e) => e.preventDefault());
+            it.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                sel.value = o.value;
+                sel.dispatchEvent(new Event("change", { bubbles: true }));
+                if (document.body.contains(btn) && btn.getAttribute("aria-expanded") === "true")
+                    btn.click();
+            });
+            lb.appendChild(it);
+        }
+        lb.dataset.nl2Gs = key;
+    }
+    NL.watch(".game-select-options[role=\"listbox\"]", gsList);
+    NL.watch("button.game-select", gsButton);
     const cfg = NL.store("");
     NL.feature = function (def) { if (def && def.id && typeof def.init === "function")
         NL.features.push(def); };
@@ -9944,6 +10006,7 @@ nxtSnap | 92_gl_task_data | retired
         let bgSyncT = 0;
         NL.watch(".fleet-page .fleet-command-navigation", () => { if (!bgSyncT)
             bgSyncT = setTimeout(() => { bgSyncT = 0; bgSyncTabs(); }, 0); });
+        NL.css("gl652-badge-shadow", ".fleet-page .fleet-tab .unread-badge[class*=\"nl2-\"]{text-shadow:none}");
         NL.badges.skip = (path, key) => path === "/alliance" && key === "defense2" && NL.badges.on("/alliance")
             && !!document.querySelector(".sidebar-nav .nl2-mirror[data-nl2-path=\"/alliance/station-operations\"]");
         NL.badges.underAttack = () => {
@@ -11395,10 +11458,17 @@ nxtSnap | 92_gl_task_data | retired
                     if (!o || it(s) > it(o))
                         newest.set(id, s);
                 }
+                const cur = new Map(), st0 = (x) => { const a = tms((x.window || {}).start); return a && a <= now ? a : 0; };
+                for (const s of d.stations) {
+                    const id = n0(s && s.id), o = cur.get(id);
+                    if (s.ownerAllianceId != null && (!o || st0(s) > st0(o)))
+                        cur.set(id, s);
+                }
+                const own = (s) => { const c = cur.get(n0(s.id)); return !c || n0(c.ownerAllianceId) === n0(s.ownerAllianceId) ? s : { ...s, ownerAllianceId: c.ownerAllianceId, ownerTag: c.ownerTag }; };
                 return { ...d, stations: [...by.values()].map((s) => {
                         const n = newest.get(n0(s.id));
-                        return n === s || it(n) <= it(s) ? s
-                            : { ...s, latestAt: n.latestAt, stationIntelAt: n.stationIntelAt, latestFleets: n.latestFleets, stationReadings: n.stationReadings, observations: n.observations, observationExpiries: n.observationExpiries };
+                        return own(n === s || it(n) <= it(s) ? s
+                            : { ...s, latestAt: n.latestAt, stationIntelAt: n.stationIntelAt, latestFleets: n.latestFleets, stationReadings: n.stationReadings, observations: n.observations, observationExpiries: n.observationExpiries });
                     }) };
             }
             NL.onData(/^\/api\/station-operations$/, (p, d, at) => { if (d && Array.isArray(d.stations)) {
@@ -11807,7 +11877,8 @@ nxtSnap | 92_gl_task_data | retired
                 const newestAt = Math.max(newest ? Date.parse(newest.observedAt) : 0, loc);
                 const cap = s.capture || {}, capEnd = Date.parse(cap.end || (s.window && s.window.end) || "") || 0, capStart = Date.parse(cap.start || (s.window && s.window.start) || "") || 0;
                 if (!forced && (cat === "landed" || cat === "air") && ((battle && now >= battle) || (!alarm && prev && prev.alarm) || (!alarm && cap.attemptUsed)
-                    || (!alarm && capEnd && now >= capEnd) || (!alarm && cat === "landed" && capStart > now) || (!battle && !alarm && (!newestAt || now - newestAt > IDLE_MS))))
+                    || (!alarm && capEnd && now >= capEnd) || (!alarm && cat === "landed" && capStart > now) || (!battle && !alarm && (!newestAt || now - newestAt > IDLE_MS))
+                    || (!OFF && !alarm && allyId && n0(s.ownerAllianceId) !== allyId)))
                     cat = "resolved";
                 for (const f of fleets)
                     f.late = !!(battle && f.state === "air" && f.at > battle);
@@ -56052,6 +56123,12 @@ ${FOC}{outline:none;border-color:#60a5fa}
 ${OURS} input::placeholder{color:#7890a5}
 ${OURS} :where(input,select,textarea):disabled{opacity:.5;cursor:not-allowed}
 ${OURS} input:where([type="checkbox"],[type="radio"]){accent-color:var(--nl2-info,#38bdf8)}`);
+                const CB1 = "html " + OURS + " input:is([type=\"checkbox\"],[type=\"radio\"])", CB2 = "html input:is([type=\"checkbox\"],[type=\"radio\"]):where([class*=\"nl2-\"],[class*=\"nxs-\"],[class*=\"nxt-\"])";
+                const cbs = (suf) => CB1 + suf + "," + CB2 + suf, CB = cbs("");
+                const UNDO = "box-sizing:revert;vertical-align:revert;flex:revert;width:revert;height:revert;padding:revert;background:revert;border:revert;border-radius:revert;opacity:revert;outline:revert;outline-offset:revert";
+                NL.css("gl-cb-native", `${CB}{-webkit-appearance:auto;-moz-appearance:auto;appearance:auto;${UNDO}}
+${cbs(":checked")},${cbs(":hover")},${cbs(":disabled")},${cbs(":focus-visible")},${cbs(":indeterminate")}{-webkit-appearance:auto;appearance:auto;${UNDO}}
+${cbs(":checked::before")}{content:none;display:none}`);
                 {
                     const ART = "img.artifact-image,img[src*=\"/api/images/artifacts/\"]";
                     NL.css("gl-art-hide", `${ART}{display:none!important}:where(.artifact-card-body,[class*="artifact"]) > :where(div,span,figure):has(> :is(${ART}):only-child){display:none!important}`);

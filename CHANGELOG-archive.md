@@ -1,5 +1,17 @@
 # Release notes archive
 
+## v0.5.251 · Dec 17, 2026
+
+**🌐 Global**
+- The game's chat button and chat panel in the bottom right are hidden again after the game's latest update (GL-615)
+
+**🚀 Fleet**
+- The Expeditions tab badge no longer shows "1 open" after you launch two expeditions close together (GL-614)
+- The Send dig dialog now shows hull capacity, enforces the tunnel's mass limit, lists only the zone's Excavators, and shows carrier hangars like the other fleet dialogs (FL-793)
+
+**🔬 Research**
+- Transcended artifacts now show "Transcended" in a teal pill in the Rarity column, and sort above Legendary (RE-085)
+
 ## v0.5.250 · Dec 17, 2026
 
 **🏗️ Buildings**

@@ -2,6 +2,21 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.271 · Dec 22, 2026
+
+**🛰️ Stations**
+- A station that was captured no longer stays in At risk; it now shows as Lost (GL-651)
+
+**🎨 Look**
+- After the game's 22 Dec update, our checkboxes (including the Leader box in fleet dialogs) show again (GL-653)
+- Our checkboxes keep their own look next to the game's new style (GL-654)
+
+**🔔 Badges**
+- Fleet tab badges no longer pick up the game's new text shadow (GL-652)
+
+**🌐 Global**
+- Bring missing resources shows distance, "all" / "short" and Market hubs again in the game's new Supply from list (GL-655)
+
 ## v0.5.270 · Dec 22, 2026
 
 **🚀 Fleet**
@@ -270,15 +285,3 @@ A clean-up release. Nothing changes on screen.
 
 **🚀 Fleet**
 - The game's Send dig button opens the dig dialog again instead of showing "No planet to launch from" (FL-793)
-
-## v0.5.251 · Dec 17, 2026
-
-**🌐 Global**
-- The game's chat button and chat panel in the bottom right are hidden again after the game's latest update (GL-615)
-
-**🚀 Fleet**
-- The Expeditions tab badge no longer shows "1 open" after you launch two expeditions close together (GL-614)
-- The Send dig dialog now shows hull capacity, enforces the tunnel's mass limit, lists only the zone's Excavators, and shows carrier hangars like the other fleet dialogs (FL-793)
-
-**🔬 Research**
-- Transcended artifacts now show "Transcended" in a teal pill in the Rarity column, and sort above Legendary (RE-085)
