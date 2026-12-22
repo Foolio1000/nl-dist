@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.267
+// @version      0.5.268
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.267", features: [] };
+    const NL = window.__nl2 = { version: "0.5.268", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -509,6 +509,7 @@ nl2.genGone.* | 69_fl_genesis | own
 nl2.genSeen.* | 69_fl_genesis | own
 nl2.genRetreat | 90_pve | own
 nl2.genScoutShips | 90_pve | own
+nl2.coreScanOrder | 69_fl_genesis | own
 nl2.genesisLog.* | 90_pve | own
 nl2.genCoreLog.* | 90_pve | own
 nl2.genBattles.* | 90_pve | copy | clear cap=40000
@@ -34021,7 +34022,7 @@ nxtSnap | 92_gl_task_data | retired
             const { S, num, fmt, esc, toast, cap1, lastSrc, fleetDialog2, FALLBACK_CAP, tsOf, missAfter, lsSet, lsGet, logLaunch, getJson, U, shipNm, planetShips, nearestPlanet, keyNm, hcHead } = K;
             const GEN_TIERS = { outpost: { massLimit: 40000, sizes: ["small"], mean: 10000 }, ambush: { massLimit: 100000, sizes: ["small"], mean: 30000 }, forge: { massLimit: 250000, sizes: ["small", "medium", "large"], mean: 75000 } };
             const GEN_HAUL = ["bulk_carrier", "transport_shuttle"], GEN_MARGIN = 1.2, GEN_CP_SHARE = 0.1;
-            const GEN_RT_KEY = "nl2.genRetreat", GEN_SCOUT_KEY = "nl2.genScoutShips", GEN_EST_NET = { id: "pve-gen-est", _net: { until: 0, backoff: 0 } };
+            const GEN_RT_KEY = "nl2.genRetreat", CORE_ORDER_KEY = "nl2.coreScanOrder", GEN_SCOUT_KEY = "nl2.genScoutShips", GEN_EST_NET = { id: "pve-gen-est", _net: { until: 0, backoff: 0 } };
             const genType = (tier, variant) => cap1(tier) + (variant != null && variant !== "" ? " " + variant : "");
             NL.genType = genType;
             const GEN_PROBLEM = { mass_exceeded: "The fleet is heavier than the base allows.", ship_size: "Some ships do not fit the tunnels.", too_late: "The fleet would arrive after the base fades.", busy: "An attack on this base is already on its way.", no_ships: "Select ships." };
@@ -34254,13 +34255,14 @@ nxtSnap | 92_gl_task_data | retired
                     return null;
                 }
                 const ml = num(gc.massLimit) || 400000, sec = sg.sectorName || sg.sectorId != null ? NL.sectorShort(sg.sectorName, sg.sectorId) : "";
-                let dst = null, path = "hack", order = "wait", lastEst = null;
+                let dst = null, path = "hack", order = ["wait", "attack_now"].includes(lsGet(CORE_ORDER_KEY, "wait")) ? lsGet(CORE_ORDER_KEY, "wait") : "wait", lastEst = null;
+                const ORDER_HINT = { wait: "After the scan you have 60 minutes to attack or withdraw. Without an order the fleet withdraws.", attack_now: "The fleet strikes 5 minutes after the scan." };
                 const hackers = () => (dst ? num(dst.act.hacker_ship) : 0);
                 const hackLbl = (e) => {
                     const c = e && e.forecast && e.forecast.hackChance != null ? Math.round(num(e.forecast.hackChance) * 100) + "%" : null, n = hackers();
                     return "Hack" + (n || c ? " \u00B7 " + (n ? fmt(n) + " hacker" + (n === 1 ? "" : "s") : "no hackers") + (c ? ", " + c : "") : "");
                 };
-                const sel = (k, opts) => "<select class=\"nxs-sel\" data-" + k + ">" + opts.map(([v, l]) => "<option value=\"" + v + "\">" + esc(l) + "</option>").join("") + "</select>";
+                const sel = (k, opts, cur) => "<select class=\"nxs-sel\" data-" + k + ">" + opts.map(([v, l]) => "<option value=\"" + v + "\"" + (v === cur ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select>";
                 const fc = document.createElement("i");
                 fc.textContent = "\u2014";
                 const coreShipNm = (k) => ((dst && dst.ships.find((x) => x.key === k)) || {}).name || keyNm(k);
@@ -34289,7 +34291,8 @@ nxtSnap | 92_gl_task_data | retired
                 const hackPaint = () => { const o = cOv && cOv.querySelector("[data-cpath] option[value=\"hack\"]"); if (o)
                     o.textContent = hackLbl(lastEst); };
                 const info = "<span class=\"nxs-dim\">Perimeter</span><span>" + sel("cpath", [["hack", "Hack"], ["force", "Force"]]) + "</span>"
-                    + "<span class=\"nxs-dim\">After the scan</span><span>" + sel("corder", [["wait", "Wait for my decision"], ["attack_now", "Attack now"]]) + "</span>"
+                    + "<span class=\"nxs-dim\">After the scan</span><span>" + sel("corder", [["wait", "Wait for my decision"], ["attack_now", "Attack now"]], order) + "</span>"
+                    + "<span></span><span class=\"nxs-dim\" data-chint>" + esc(ORDER_HINT[order]) + "</span>"
                     + "<span class=\"nxs-dim\">Target</span><span>Genesis Core" + (sec ? " <span class=\"nxs-dim\">\u00B7 Rift \u00B7 " + esc(sec) + "</span>" : "") + "</span>"
                     + "<span class=\"nxs-dim\">Passage</span><span>Any hull size \u00B7 mass up to " + fmt(ml) + "</span>"
                     + "<span class=\"nxs-dim\">Guard</span><span>" + CORE_GUARD + "</span>"
@@ -34313,8 +34316,13 @@ nxtSnap | 92_gl_task_data | retired
                             if (cfg.rerender)
                                 cfg.rerender();
                         }
-                        else if (t.hasAttribute("data-corder"))
-                            order = t.value; });
+                        else if (t.hasAttribute("data-corder")) {
+                            order = t.value;
+                            lsSet(CORE_ORDER_KEY, order);
+                            const hn = ov.querySelector("[data-chint]");
+                            if (hn)
+                                hn.textContent = ORDER_HINT[order] || "";
+                        } });
                     },
                     allowed: S.planets.slice(),
                     distTo: null,

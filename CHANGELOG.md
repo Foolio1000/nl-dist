@@ -2,6 +2,11 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.268 · Dec 22, 2026
+
+**🚀 Fleet**
+- The Genesis Core dialog now opens "After the scan" on your last choice and shows the game's warning about what happens without an order (FL-813)
+
 ## v0.5.267 · Dec 21, 2026
 
 **🌐 Global**
@@ -268,9 +273,3 @@ A clean-up release. Nothing changes on screen.
 
 **🚀 Fleet**
 - The Templates tab now lists its groups, and its feature filter, from A to Z (FL-794)
-
-## v0.5.248 · Dec 16, 2026
-
-**🌐 Everywhere**
-- The shared galaxy map now loads once on its own after the page opens, so the old separate copies are cleared and the storage saving from the last release actually arrives. Nothing changes on screen (GL-468)
-- The player rankings are now read once and saved once, and shared by Targets, spy launch and the 7-day rank change instead of each keeping its own copy. Nothing changes on screen (GL-607)

@@ -1,5 +1,11 @@
 # Release notes archive
 
+## v0.5.248 · Dec 16, 2026
+
+**🌐 Everywhere**
+- The shared galaxy map now loads once on its own after the page opens, so the old separate copies are cleared and the storage saving from the last release actually arrives. Nothing changes on screen (GL-468)
+- The player rankings are now read once and saved once, and shared by Targets, spy launch and the 7-day rank change instead of each keeping its own copy. Nothing changes on screen (GL-607)
+
 ## v0.5.247 · Dec 16, 2026
 
 **🚀 Shipyard**
