@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.273 · Dec 22, 2026
+
+**🌐 Global**
+- Supply from: the selected value now looks like the other rows. The details follow the name instead of sitting at the far right, they stay normal weight, and only hubs show a blue name (GL-666)
+
+**🚀 Fleet**
+- Transfer lists hubs like Supply from does: no "Hub: " label, and the hub name in light blue (FL-824)
+
 ## v0.5.272 · Dec 22, 2026
 
 **🌐 Global**
@@ -270,35 +278,3 @@ A clean-up release. Nothing changes on screen.
 - Badge actions are no longer counted twice (GL-377)
 - One shared time limit for game calls (GL-346)
 - Build checks: badge entries (GL-547), feature storage rules (GL-566) and a Data model sign-off check on every patch (GL-567)
-
-## v0.5.253 · Dec 18, 2026
-
-**🚀 Fleet**
-- Send Resources has a Gateway row for planet-to-planet sends, the same as the other fleet dialogs (FL-795)
-- The Genesis badge updates when the 2-minute launch hold ends (FL-507)
-- Fleet badges redraw less often (FL-506)
-- Genesis Reports read each battle report directly, so a row no longer shows up empty (FL-773)
-- Genesis and Xenoarchaeology gains fill in without a reload when a read was missing (FL-780)
-- Table View reads only the newest 50 battle reports on first load, so a long list doesn't hit the game's rate limit (FL-781)
-- Lost shows "—" when the battle doesn't say which side you were on (FL-782)
-- The Recall message no longer says the game refused when nothing was sent because of a pause (FL-784)
-- Clear Pirates no longer offers probes, and the new Courier Shuttle is handled like the game handles it (FL-796, GL-593)
-- The Surveys tab does less work on every redraw (FL-578)
-- The old Pre-position Salvage dialog is gone; Salvage always opens the shared fleet dialog (FL-667)
-- Unused route-table code was removed from Transfer (FL-734)
-
-**🏗️ Buildings**
-- Trade Hub goes to Unavailable when the game says it needs the Leader or deputy role (BU-085)
-
-**🔬 Research**
-- Deliver turns green for a collection artifact with the same kind of effect as a Transcended artifact you own (RE-086)
-
-**🌐 Global**
-- The unread chip counts colonization reports (GL-616)
-- Leader Modules tries again when its read of the marks fails (GL-617)
-- The saved galaxy map takes less browser storage (GL-609)
-- Marking reports read no longer makes the script re-read everything (GL-612)
-- Badges read less when the page loads (GL-613)
-- Ordinary game refusals no longer show up as script errors (GL-404)
-- A shared way to read game data with a clear answer, used by badges and Genesis (GL-442)
-- Badge tests wait on conditions instead of fixed delays (GL-549, FL-609)

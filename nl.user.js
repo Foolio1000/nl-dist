@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.272
+// @version      0.5.273
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.272", features: [] };
+    const NL = window.__nl2 = { version: "0.5.273", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1331,7 +1331,11 @@ nxtSnap | 92_gl_task_data | retired
             gsFill(t, txt);
     };
     NL.css("gl-gs", ".nl2-gs-tag .nl2-gs-ly{font-weight:700;color:#e2e8f0}"
-        + ".nl2-gs-extra.nl2-gs-hub > span:first-child{color:#7dd3fc}");
+        + ".nl2-gs-extra.nl2-gs-hub > span:first-child{color:#7dd3fc}"
+        + "button.game-select > .game-select-label:has(+ .nl2-gs-tag){flex:0 1 auto}"
+        + "button.game-select > .nl2-gs-tag{flex:1 1 0%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+        + ".game-select-item[aria-selected=true] > .nl2-gs-tag{font-weight:500}"
+        + ".game-select-options:has(.nl2-gs-tag) > .game-select-item[aria-selected=true]:not(.nl2-gs-hub) > span:first-child{color:#dbeafe}");
     const gsExtra = (o, base) => { const t = o.textContent; return base && t !== base && t.startsWith(base) ? t.slice(base.length) : ""; };
     function gsButton(btn) {
         const sel = NL.gsField(btn), lab = btn.querySelector(":scope > .game-select-label");
@@ -2820,7 +2824,7 @@ nxtSnap | 92_gl_task_data | retired
                             body.append(infoRow(r));
                     }
                     if (fields.has("target") && targets) {
-                        const tsel = NL.h("select", null, targets.map((t, i) => NL.h("option", { value: i, selected: t === st.target }, t.label || String(t.id))));
+                        const tsel = NL.h("select", null, targets.map((t, i) => NL.h("option", { value: i, selected: t === st.target, class: t.cls || null }, t.label || String(t.id))));
                         tsel.addEventListener("change", async () => {
                             const t = st.target = targets[+tsel.value];
                             if (typeof o.holdShips === "function") {
@@ -30105,25 +30109,39 @@ nxtSnap | 92_gl_task_data | retired
                         const m = list.find((x) => String(x.id) === id) || {}, name = trClean(m.name || m.hubName || nm0 || "Hub " + id);
                         const b = Number.isFinite(+m.systemX) && m.systemX != null ? { x: +m.systemX, y: +m.systemY } : m.systemId != null ? xy(m.systemId) : null;
                         const d = a && b ? Math.round(Math.hypot(a.x - b.x, a.y - b.y)) : null;
-                        return { id: "hub:" + id, hubId: id, kind: "hub", name, d, label: "Hub: " + name + (d != null ? " \u00B7 " + d.toLocaleString("en-US") + " ly" : "") };
+                        return { id: "hub:" + id, hubId: id, kind: "hub", name, d, label: name + (d != null ? " \u00B7 " + d.toLocaleString("en-US") + " ly" : "") };
                     });
                 }
-                function hubLabel() {
+                function hubLabel(targets) {
+                    const ts = targets;
+                    if (!ts || !ts.some((t) => t.kind === "hub"))
+                        return;
+                    const same = (sel) => sel.options.length === ts.length && [...sel.options].every((o, i) => o.textContent === (ts[i].label || String(ts[i].id)));
+                    const tag = (d) => {
+                        const sel = [...d.querySelectorAll("select")].find(same);
+                        if (!sel || sel.dataset.nl2FtrHub)
+                            return;
+                        sel.dataset.nl2FtrHub = "1";
+                        [...sel.options].forEach((o, i) => o.classList.toggle("nl2-ftr-hubopt", ts[i].kind === "hub"));
+                        const go = () => { const b = d.querySelector(".nl2-fleet-foot .nl2-fleet-btn:not(.nl2-sec)"), t = ts[+sel.value]; if (b)
+                            b.textContent = t && t.kind === "hub" ? "Prepare delivery \u2192" : "Launch"; };
+                        sel.addEventListener("change", go);
+                        go();
+                    };
                     let n = 0;
                     const tick = () => {
-                        const d = document.querySelector(".nl2-fleet"), sel = d && [...d.querySelectorAll("select")].find((x) => [...x.options].some((o) => /^Hub: /.test(o.textContent)));
+                        const d = document.querySelector(".nl2-fleet");
                         if (!d) {
                             if (++n < 60)
                                 setTimeout(tick, 150);
                             return;
                         }
-                        if (!sel || sel.dataset.nl2FtrHub)
-                            return;
-                        sel.dataset.nl2FtrHub = "1";
-                        const go = () => { const b = d.querySelector(".nl2-fleet-foot .nl2-fleet-btn:not(.nl2-sec)"), hub = /^Hub: /.test((sel.selectedOptions[0] || {}).textContent || ""); if (b)
-                            b.textContent = hub ? "Prepare delivery \u2192" : "Launch"; };
-                        sel.addEventListener("change", go);
-                        go();
+                        tag(d);
+                        const mo = new MutationObserver(() => { if (!d.isConnected)
+                            mo.disconnect();
+                        else
+                            tag(d); });
+                        mo.observe(d, { childList: true, subtree: true });
                     };
                     setTimeout(tick, 0);
                 }
@@ -30242,7 +30260,7 @@ nxtSnap | 92_gl_task_data | retired
                         return tg.kind === "moon" ? { est: ["POST /moons/:id/send-estimate", tg.id], go: "/api/moons/" + tg.id + "/send", body: { ...base, sourcePlanetId: Number(s.sourceId) } }
                             : { est: ["POST /fleet/fuel-estimate", null], go: "/api/fleet/dispatch", body: { ...base, sourcePlanetId: Number(s.sourceId), targetPlanetId: Number(tg.id) } };
                     };
-                    hubLabel();
+                    hubLabel(targets);
                     await NL.fleet.open({
                         kind: "fl-transfer-move",
                         hwChoice: true,
@@ -30407,6 +30425,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 }
                 NL.css("fl-transfer", `
+      .nl2-fleet select option.nl2-ftr-hubopt{color:rgb(125,211,252)}
       .fleet-page[data-nl2-ftr] > .fleet-tab-content > :not(.nl2-ftr){display:none!important}
       .fleet-page:not([data-nl2-ftr]) .nl2-ftr:not(.nl2-ftr-x){display:none!important}   
       .nl2-ftr{font:15px Rajdhani,"Exo 2",sans-serif;color:var(--nl2-text)}
