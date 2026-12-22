@@ -1,5 +1,10 @@
 # Release notes archive
 
+## v0.5.252 · Dec 17, 2026
+
+**🚀 Fleet**
+- The game's Send dig button opens the dig dialog again instead of showing "No planet to launch from" (FL-793)
+
 ## v0.5.251 · Dec 17, 2026
 
 **🌐 Global**

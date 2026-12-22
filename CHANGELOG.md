@@ -2,6 +2,28 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.272 · Dec 22, 2026
+
+**🌐 Global**
+- Supply from lists: the distance is bold on every row, and Market hubs drop the "Hub: " label, show their name in light blue and say "short" once (GL-664)
+- Tables no longer redraw each time you hover a game tooltip (GL-661)
+
+**🎨 Look**
+- Game dropdown lists use our page font again instead of the game's new one (GL-663)
+- New automatic check that our buttons fit the game's real layout (GL-650)
+
+**🔔 Badges**
+- The ship maintenance badge clears as soon as maintenance is done (GL-662)
+
+**🚀 Fleet**
+- Bio colours show again in the game's new Supply from list (FL-823)
+
+**🏛️ Command Center**
+- The Fleet Refresh mirror no longer re-syncs on every hover (EM-065)
+
+**🛠️ Shipyard**
+- The top bar figures are read correctly after the game's 22 Dec update (SH-113)
+
 ## v0.5.271 · Dec 22, 2026
 
 **🛰️ Stations**
@@ -280,8 +302,3 @@ A clean-up release. Nothing changes on screen.
 - Ordinary game refusals no longer show up as script errors (GL-404)
 - A shared way to read game data with a clear answer, used by badges and Genesis (GL-442)
 - Badge tests wait on conditions instead of fixed delays (GL-549, FL-609)
-
-## v0.5.252 · Dec 17, 2026
-
-**🚀 Fleet**
-- The game's Send dig button opens the dig dialog again instead of showing "No planet to launch from" (FL-793)

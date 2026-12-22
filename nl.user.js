@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.271
+// @version      0.5.272
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.271", features: [] };
+    const NL = window.__nl2 = { version: "0.5.272", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1315,6 +1315,7 @@ nxtSnap | 92_gl_task_data | retired
         return x;
     };
     NL.gsField = (btn) => { const s = btn && btn.nextElementSibling; return s && s.tagName === "SELECT" && s.classList.contains("game-select-field") ? s : null; };
+    const gsFill = (t, txt) => { t.replaceChildren(...txt.split(/(\d[\d,]* ly)/).filter(Boolean).map((x) => (/^\d[\d,]* ly$/.test(x) ? NL.h("span", { class: "nl2-gs-ly" }, x) : x))); };
     const gsTag = (host, after, txt) => {
         let t = host.querySelector(":scope > .nl2-gs-tag");
         if (!txt) {
@@ -1327,8 +1328,10 @@ nxtSnap | 92_gl_task_data | retired
         if (t.previousElementSibling !== after)
             after.insertAdjacentElement("afterend", t);
         if (t.textContent !== txt)
-            t.textContent = txt;
+            gsFill(t, txt);
     };
+    NL.css("gl-gs", ".nl2-gs-tag .nl2-gs-ly{font-weight:700;color:#e2e8f0}"
+        + ".nl2-gs-extra.nl2-gs-hub > span:first-child{color:#7dd3fc}");
     const gsExtra = (o, base) => { const t = o.textContent; return base && t !== base && t.startsWith(base) ? t.slice(base.length) : ""; };
     function gsButton(btn) {
         const sel = NL.gsField(btn), lab = btn.querySelector(":scope > .game-select-label");
@@ -1360,7 +1363,11 @@ nxtSnap | 92_gl_task_data | retired
         for (const x of have)
             x.remove();
         for (const o of extra) {
-            const it = NL.h("div", { class: "game-select-item nl2-gs-extra", role: "option" }, [NL.h("span", {}, o.textContent)]);
+            const t = o.textContent, cut = t.indexOf(" \u00B7 ");
+            const tag = cut > 0 ? NL.h("span", { class: "nl2-gs-tag nxs-dim" }) : null;
+            if (tag)
+                gsFill(tag, t.slice(cut));
+            const it = NL.h("div", { class: "game-select-item nl2-gs-extra" + (/^nl2hub:/.test(o.value) ? " nl2-gs-hub" : ""), role: "option" }, [NL.h("span", {}, cut > 0 ? t.slice(0, cut) : t), tag]);
             it.addEventListener("mousedown", (e) => e.preventDefault());
             it.addEventListener("click", (e) => {
                 e.preventDefault();
@@ -8281,7 +8288,7 @@ nxtSnap | 92_gl_task_data | retired
                 const meta = hubList.find((x) => String(x.id) === id) || {}, name = meta.name || meta.hubName || h.name || "Hub " + id, ly = hubLy(meta);
                 const short = Object.keys(miss).map((k) => [k, miss[k] - Math.floor(+h.res[k] || 0)]).filter(([, d]) => d > 0);
                 const tail = NL.gl201 !== false ? (short.length ? "short " + short.map(([k, d]) => IN_NAME[k] + " " + inShort(d)).join(", ") : "all") : has.map((k) => IN_NAME[k] + " " + inShort(h.res[k])).join(", ");
-                want.push({ value: "nl2hub:" + id, text: "Hub: " + name + (ly != null ? " \u00B7 " + ly.toLocaleString("en-US") + " ly" : "") + " \u00B7 " + tail });
+                want.push({ value: "nl2hub:" + id, text: name + (ly != null ? " \u00B7 " + ly.toLocaleString("en-US") + " ly" : "") + " \u00B7 " + tail });
             }
             const mine = [...sel.options].filter((o) => o.value.startsWith("nl2hub:"));
             const same = mine.map((o) => o.value + o.textContent).join("|") === want.map((w) => w.value + w.text).join("|") && (!mine.length || sel.options[sel.options.length - 1] === mine[mine.length - 1]);
@@ -9524,8 +9531,11 @@ nxtSnap | 92_gl_task_data | retired
             name: "Badges clear at once",
             desc: "SH-014, MO-018, OU-009, FL-077: after Maintain, a ship repair, a moon Collect, an outpost Relocate or a new logistics route, the menu badges update right away.",
             init(ctx) {
-                const seen = {};
-                NL.onData(/^\/api\//, (p, d, at) => { seen[p.split("?")[0]] = at || Date.now(); });
+                const reOf = {};
+                const seenAfter = (p, t) => {
+                    const re = reOf[p] || (reOf[p] = new RegExp("^" + p.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") + "(\\?|$)"));
+                    return NL.cache.all(re).some((v) => v.sent >= t);
+                };
                 const FO = "/api/command-center/fleet-overview";
                 const fleetOf = (pid) => { const c = NL.cache.latest(/^\/api\/command-center\/fleet-overview$/); return c && Date.now() - c.at < 30 * 60000 ? FO : "/api/planets/" + pid + "/fleet"; };
                 const RULES = [
@@ -9567,9 +9577,9 @@ nxtSnap | 92_gl_task_data | retired
                                 const last = dueAt[p];
                                 delete due[p];
                                 delete dueAt[p];
-                                if (seen[p] > last)
+                                if (seenAfter(p, last))
                                     return;
-                                NL.getJson(p, ctx, r.fresh ? { fresh: true } : undefined);
+                                NL.getJson(p, ctx, { fresh: true });
                             }, r.wait != null ? r.wait : 1200);
                         }
                     });
@@ -9624,7 +9634,7 @@ nxtSnap | 92_gl_task_data | retired
                     delete timers[k];
                     save();
                     if (p)
-                        NL.getJson(fleetOf(p.pid), ctx);
+                        NL.getJson(fleetOf(p.pid), ctx, { fresh: true });
                 }
                 function arm(k) {
                     if (timers[k])
@@ -10403,8 +10413,8 @@ nxtSnap | 92_gl_task_data | retired
                     paint();
                     const at = Date.now();
                     clearTimeout(ucT);
-                    ucT = setTimeout(() => { const c = NL.cache.latest(mbRx.uc); if (!c || c.at < at)
-                        NL.getJson("/api/messages/unread-count", ctx); }, 2000);
+                    ucT = setTimeout(() => { const c = NL.cache.latest(mbRx.uc); if (!c || !(c.sent >= at))
+                        NL.getJson("/api/messages/unread-count", ctx, { fresh: true }); }, 2000);
                 });
                 const openConv = (line) => {
                     const name = String(line || "").replace(/^Player message:\s*/, "").replace(/\s+\d+$/, "");
@@ -10491,7 +10501,7 @@ nxtSnap | 92_gl_task_data | retired
                     return;
                 const mq = NL._mq, waiting = [];
                 let busy = false, ucT = 0;
-                const recount = () => { clearTimeout(ucT); ucT = setTimeout(() => NL.getJson("/api/messages/unread-count", ctx), 300); };
+                const recount = () => { clearTimeout(ucT); ucT = setTimeout(() => NL.getJson("/api/messages/unread-count", ctx, { fresh: true }), 300); };
                 const pump = async () => {
                     if (busy)
                         return;
@@ -21494,12 +21504,16 @@ nxtSnap | 92_gl_task_data | retired
                 };
                 const haveResources = () => {
                     const have = {}, snap = snapStock();
-                    document.querySelectorAll(".resource-item").forEach((e) => {
-                        const m = /^([^:]+):\s*([\d,.]+[KMB]?)/i.exec((e.getAttribute("title") || "").split("\n")[0]);
-                        if (!m)
+                    document.querySelectorAll(".resource-item:not(.resource-energy-item)").forEach((e) => {
+                        const icon = e.querySelector("img.resource-icon"), tl = (e.getAttribute("title") || "").split("\n")[0];
+                        const tm = /^([^:]+):\s*([\d,.]+[KMB]?)?/i.exec(tl);
+                        const name = (icon && icon.getAttribute("alt")) || (tm && tm[1]) || "";
+                        if (!name.trim())
                             return;
-                        const k = normName(m[1]), title = parseAmt(m[2]);
-                        const sv = /^\s*([\d,.]+)\s*([KMB])?/i.exec((e.innerText || "").split("\n")[0]);
+                        const k = normName(name), title = tm && tm[2] ? parseAmt(tm[2]) : NaN;
+                        const ve = e.querySelector(".resource-value");
+                        const shown = ve ? (ve.firstChild && ve.firstChild.nodeType === 3 ? ve.firstChild.nodeValue : ve.textContent) : (e.innerText || "").split("\n")[0];
+                        const sv = /^\s*([\d,.]+)\s*([KMB])?/i.exec(shown || "");
                         let lo = NaN, hi = NaN;
                         if (sv) {
                             const half = sv[2] ? 0.5 * Math.pow(10, -(sv[1].split(".")[1] || "").length) * ({ K: 1000, M: 1000000, B: 1000000000 }[sv[2].toUpperCase()]) : 0, v = parseAmt(sv[0]);
@@ -21508,8 +21522,10 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         if (snap[k] != null)
                             have[k] = isFinite(hi) ? Math.min(snap[k], hi) : snap[k];
-                        else
-                            have[k] = isFinite(lo) ? Math.max(lo, title || 0) : title;
+                        else if (isFinite(lo))
+                            have[k] = isFinite(title) && title >= lo && title <= hi ? title : lo;
+                        else if (isFinite(title))
+                            have[k] = title;
                     });
                     for (const k of Object.keys(snap))
                         if (have[k] == null)
@@ -25986,8 +26002,8 @@ nxtSnap | 92_gl_task_data | retired
                     }
                 }
                 NL.fl525 = true;
-                NL.css("fl-525", `.fleet-supply-source select option.nl2-bio-ok{background:rgba(74,222,128,.28);color:var(--nl2-text,rgb(217,230,247))}`
-                    + `.fleet-supply-source select option.nl2-bio-bad{background:rgba(248,113,113,.3);color:var(--nl2-text,rgb(217,230,247))}`);
+                NL.css("fl-525", `.fleet-supply-source select option.nl2-bio-ok,.game-select-item.nl2-bio-ok{background:rgba(74,222,128,.28);color:var(--nl2-text,rgb(217,230,247))}`
+                    + `.fleet-supply-source select option.nl2-bio-bad,.game-select-item.nl2-bio-bad{background:rgba(248,113,113,.3);color:var(--nl2-text,rgb(217,230,247))}`);
                 const bioIn = (t) => { const m = /\(([\d,.]+)\s*Bio\)/i.exec(String(t || "")); return m ? Number(m[1].replace(/,/g, "")) : null; };
                 NL.watch(".fleet-supply-source select", (sel) => {
                     if (!NL.fl525)
@@ -31993,7 +32009,7 @@ nxtSnap | 92_gl_task_data | retired
                     busy = false;
                     if (n) {
                         NL.flTrimAt = Date.now();
-                        NL.getJson("/api/fleet/report-unread-summary", ctx);
+                        NL.getJson("/api/fleet/report-unread-summary", ctx, { fresh: true });
                     }
                 }
                 function handle(L, d) {
@@ -32093,7 +32109,7 @@ nxtSnap | 92_gl_task_data | retired
                 if (!cap || Date.now() - (cap.at || 0) > 6 * 3600000)
                     setTimeout(() => { if (!cap || Date.now() - (cap.at || 0) > 6 * 3600000)
                         NL.getJson("/api/fleet/patrol/capacity", ctx); }, 4000);
-                NL.onWrite(/^\/api\/fleet\/patrol$/, () => setTimeout(() => NL.getJson("/api/fleet/patrol/capacity", ctx), 1200));
+                NL.onWrite(/^\/api\/fleet\/patrol$/, () => setTimeout(() => NL.getJson("/api/fleet/patrol/capacity", ctx, { fresh: true }), 1200));
                 const live = (type) => (missions || []).filter((m) => m && m.missionType === type && !FT_DONE.has(m.status)).length;
                 function launchPend(count, onSw) {
                     const ts = [];
@@ -38667,7 +38683,9 @@ nxtSnap | 92_gl_task_data | retired
                         if (mo)
                             mo.disconnect();
                         watched = tb;
-                        mo = new MutationObserver(() => { const bx = document.querySelector(".cc-hero > .nl2-emf"); if (bx && tb.isConnected)
+                        const HINT = ["title", "aria-describedby"];
+                        mo = new MutationObserver((ms) => { if (ms.every((m) => m.type === "attributes" && HINT.includes(m.attributeName)))
+                            return; const bx = document.querySelector(".cc-hero > .nl2-emf"); if (bx && tb.isConnected)
                             sync(bx, tb); });
                         mo.observe(tb, { subtree: true, childList: true, characterData: true, attributes: true });
                     }
@@ -54654,7 +54672,8 @@ nxtSnap | 92_gl_task_data | retired
                     let s = m[g.k];
                     if (!s) {
                         s = m[g.k] = { dirty: true, sig: "", boxes: [] };
-                        s.mo = new MutationObserver((rs) => { if (!s.dirty && rs.some((r) => !(r.type === "attributes" && /^data-nl2-tstd/.test(r.attributeName))))
+                        const MO_SKIP = /^(?:data-nl2-tstd.*|title|aria-describedby)$/;
+                        s.mo = new MutationObserver((rs) => { if (!s.dirty && rs.some((r) => !(r.type === "attributes" && MO_SKIP.test(r.attributeName))))
                             s.dirty = true; });
                     }
                     const all = [...pg.querySelectorAll(g.box)];
@@ -56129,6 +56148,7 @@ ${OURS} input:where([type="checkbox"],[type="radio"]){accent-color:var(--nl2-inf
                 NL.css("gl-cb-native", `${CB}{-webkit-appearance:auto;-moz-appearance:auto;appearance:auto;${UNDO}}
 ${cbs(":checked")},${cbs(":hover")},${cbs(":disabled")},${cbs(":focus-visible")},${cbs(":indeterminate")}{-webkit-appearance:auto;appearance:auto;${UNDO}}
 ${cbs(":checked::before")}{content:none;display:none}`);
+                NL.css("gl-list-font", "html .game-select-menu,html .game-select-sheet-head{font-family:Rajdhani,\"Exo 2\",sans-serif}");
                 {
                     const ART = "img.artifact-image,img[src*=\"/api/images/artifacts/\"]";
                     NL.css("gl-art-hide", `${ART}{display:none!important}:where(.artifact-card-body,[class*="artifact"]) > :where(div,span,figure):has(> :is(${ART}):only-child){display:none!important}`);
