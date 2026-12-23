@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.277 · Dec 23, 2026
+
+**🚀 Fleet**
+- Transfer: Make route fills the game's rebuilt Logistics form again, with the right resource, Trigger and Amount (FL-831)
+
+**🌐 Global**
+- Menu: the game's new War Games link shows under Other with an icon like the others (GL-679)
+
 ## v0.5.276 · Dec 23, 2026
 
 **🔬 Research**
@@ -222,27 +230,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - Long tables scroll with less work per frame (GL-427, GL-600)
 - The map uses the game's own map reply as the one saved copy (GL-611)
 - Crew colours use a shared colour name (GL-577)
-
-## v0.5.257 · Dec 18, 2026
-
-Mostly clean-up. The one visible change is in Research's Artifacts.
-
-**🔬 Research**
-- Artifacts buttons use the shared table button colours, so disabled buttons show the standard grey (RE-081)
-- Research notes updated (RE-083)
-
-**🚀 Fleet**
-- Mining and PVE ship names come from the shared ship-name source (FL-792)
-- The old Fleet tables switches were retired (GL-622)
-- The unused amber Wormholes badge and its watcher were removed (FL-577)
-- Send paths in Fleet and Transfer use clearer names and plain statements (FL-736, FL-737)
-- Stations tab shares one node lookup (FL-790)
-- Comments and module notes brought up to date (FL-441, FL-579, FL-735, FL-779, FL-785, FL-791)
-
-**🏗️ Buildings and Moons**
-- Build-time code tidied and notes updated (BU-077, BU-079, BU-081)
-- The moon card countdown hover moved into the moon table module, unchanged (MO-085)
-
-**🎖️ Command Center and Global**
-- One shared way to read a game element's list key, used by Crew, Leader and page routing (GL-572, GL-576, GL-578)
-- Station Defense window times use the shared clock, same output (GL-599)
