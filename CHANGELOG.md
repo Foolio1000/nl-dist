@@ -2,6 +2,30 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.275 · Dec 23, 2026
+
+**🌐 Global**
+- Market: on the Order Book, a long amount and its Value stay on one line; the Open Orders Value hover names the fee (GL-670)
+- Tables: no stray "…" after boxes in a table cell, and the Moon Thresholds boxes fit their columns (GL-675)
+- Tables: a column that can't be sorted no longer keeps an old sort arrow (GL-677)
+
+**🛰️ Stations**
+- The headline no longer says "lost lost", and the column headers fit (full names on hover) (GL-671)
+
+**🏛️ Command Center**
+- Matrix View: the Total column is no longer cut off with many planets (EM-067)
+- Research: Ends at uses one date format, with the full date on hover (EM-068)
+
+**🔬 Research**
+- The Research and Artifacts tables use the full page width (RE-092, RE-093)
+
+**🏗️ Buildings**
+- The Shield Generator's effect pill is no longer cut at the cell edge (BU-093)
+
+**🚀 Fleet**
+- Ruins: the blank column can't be sorted any more (FL-829)
+- Reports: Genesis rows show their full Location (FL-828)
+
 ## v0.5.274 · Dec 23, 2026
 
 **🌐 Global**
@@ -233,32 +257,3 @@ A clean-up release. Nothing changes on screen.
 - System links live in their own module, and the old table, gap and toast switches are gone (GL-559, GL-431)
 - Four style switches were retired (GL-622)
 - Task data no longer checks a retired switch (GL-444)
-
-## v0.5.255 · Dec 18, 2026
-
-**🔬 Research**
-- An artifact on its way shows "Delivering" with the time left, and the hover gives where it's going and when it arrives, instead of "Inactive" (RE-087)
-
-**🚀 Fleet**
-- The Deliver dialog opens with the chosen ship at the top and the rest folded below (FL-799)
-- Genesis Core results name every reason the game gives for how a run ended (FL-581)
-- Fleet > Active Refresh uses the shared game store (FL-733)
-- Wormholes and mining times read PVE's saved data through one shared path (FL-798)
-- Old report-reading paths and stale time comments were removed (FL-797, FL-732)
-- Market page checks were added to the live contract probe (FL-738)
-
-**🛡️ Stations and Shipyard**
-- Station Defense's old table path was removed, and its notes were brought up to date (GL-532, GL-530, GL-606)
-- Gather Fleets uses the shared speed list (SH-053)
-
-**🎖️ Command Center**
-- The Command Core badge re-reads after your latest perk or leader change, so a spent perk no longer lingers (GL-618)
-- The old crew layouts and their switches were removed (GL-573)
-- Crew marks tell our own reads apart by the reply itself, not a one-second window (GL-575)
-
-**🌐 Global**
-- Map positions start the shared map read when there is no saved copy yet (GL-443)
-- The last data on/off switches were retired (GL-568)
-- Three Genesis quiet switches became one, with the same behaviour (GL-450)
-- One shared text-escape helper replaces eleven copies (GL-560)
-- Build checks: more badge count tests (GL-528, GL-548), and landing now refuses a patch that would drop another test (GL-621)
