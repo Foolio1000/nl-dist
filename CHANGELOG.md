@@ -2,6 +2,21 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.278 · Dec 23, 2026
+
+**🚀 Fleet**
+- Transfer: editing a route that keeps its target and resource updates it in place, keeping its history; Make route fills one cargo row for each full resource with no route yet, fullest first, up to your free route slots (FL-830)
+- Transfer: moon and outpost Supply rows get Make route too (FL-842)
+- Transfers, Prepare delivery and moon Collect: if full storage would lose cargo, the dialog lists the loss and the button becomes Launch anyway; every other send launches at once (FL-844)
+- Attack: with Combined Assault ticked, the Retreat row says it fights to the end, and no retreat setting is sent (FL-843)
+- Mining and PvE: finished Merchant Contracts show the time left to collect before Claim (FL-845)
+
+**🌐 Global**
+- Contracts to claim badge: a finished contract stays until its new claim deadline (GL-684)
+
+**⚙️ Other**
+- Behind the scenes: the game-update layout check no longer flags our own Research table picker (GL-682)
+
 ## v0.5.277 · Dec 23, 2026
 
 **🚀 Fleet**
@@ -216,17 +231,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 - One shared button and chip style for our own controls; toggles light up blue when on (GL-564, EM-003)
 - The old hand-built tables in Market, Moons, Moon Scans, Station Defense, Stations, Mining and PVE, Research, the launch dialog ship list and Active fleet details were removed; every table is now the shared one (GL-433)
 - One shared way to read the game's page data behind an element (GL-426)
-
-## v0.5.258 · Dec 18, 2026
-
-**🚀 Fleet**
-- Fleet > Reports has a Cards | Table switch in place of the Table View checkbox, and your choice is remembered (FL-760)
-- Home by's learned work times update again from your missions (FL-801)
-- Genesis Attack and Genesis Core dialogs place Mass right under Ships through the shared dialog option (FL-730)
-- The old PVE page, its switch and its Mine bar popup were removed; the Fleet tabs are unchanged (FL-800)
-- Fleet and Transfer colours use the shared colour names, with the same look (FL-604)
-
-**🌐 Global**
-- Long tables scroll with less work per frame (GL-427, GL-600)
-- The map uses the game's own map reply as the one saved copy (GL-611)
-- Crew colours use a shared colour name (GL-577)

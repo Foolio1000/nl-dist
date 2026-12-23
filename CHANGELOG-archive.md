@@ -1,5 +1,19 @@
 # Release notes archive
 
+## v0.5.258 · Dec 18, 2026
+
+**🚀 Fleet**
+- Fleet > Reports has a Cards | Table switch in place of the Table View checkbox, and your choice is remembered (FL-760)
+- Home by's learned work times update again from your missions (FL-801)
+- Genesis Attack and Genesis Core dialogs place Mass right under Ships through the shared dialog option (FL-730)
+- The old PVE page, its switch and its Mine bar popup were removed; the Fleet tabs are unchanged (FL-800)
+- Fleet and Transfer colours use the shared colour names, with the same look (FL-604)
+
+**🌐 Global**
+- Long tables scroll with less work per frame (GL-427, GL-600)
+- The map uses the game's own map reply as the one saved copy (GL-611)
+- Crew colours use a shared colour name (GL-577)
+
 ## v0.5.257 · Dec 18, 2026
 
 Mostly clean-up. The one visible change is in Research's Artifacts.

@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.277
+// @version      0.5.278
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.277", features: [] };
+    const NL = window.__nl2 = { version: "0.5.278", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -8595,7 +8595,7 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         return e && e.fuelCost != null ? { fuel: dlvN(e.fuelCost), travelSec: dlvN(e.travelTime), hydrogenAvailable: e.hydrogenAvailable != null ? dlvN(e.hydrogenAvailable) : undefined } : null;
                     },
-                    send: async (s) => {
+                    send: async (s, ctl) => {
                         const rt = dlvRoute(s), cargo = {};
                         for (const [k, v] of Object.entries(s.resources || {})) {
                             const a = dlvN(v && typeof v === "object" ? v.amount : v);
@@ -8603,8 +8603,14 @@ nxtSnap | 92_gl_task_data | retired
                                 cargo[k] = a;
                         }
                         try {
-                            const res = await NL.rawFetch(rt.go, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: new Blob([JSON.stringify({ ...rt.body, cargo, confirmStorageOverflow: true })], { type: "application/json" }) });
-                            const j = await res.json().catch(() => null);
+                            const post = async (extra) => {
+                                const res = await NL.rawFetch(rt.go, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: new Blob([JSON.stringify({ ...rt.body, cargo, ...extra })], { type: "application/json" }) });
+                                return { res, j: await res.json().catch(() => null) };
+                            };
+                            const x = NL.flLossSend ? await NL.flLossSend(ctl, post, s.target && s.target.label) : await post({ confirmStorageOverflow: true });
+                            if (x.notSent)
+                                return { ok: false, message: "Not sent." };
+                            const { res, j } = x;
                             if (!res.ok)
                                 return { ok: false, message: (j && (j.error || j.message)) || ("The game refused the delivery (HTTP " + res.status + ").") };
                             try {
@@ -29439,6 +29445,20 @@ nxtSnap | 92_gl_task_data | retired
         const trSnake = (k) => { const s = String(k || "").replace(/[A-Z]/g, (c) => "_" + c.toLowerCase()).replace(/-/g, "_"); return TR_RES.some((r) => r[0] === s) ? s : null; };
         const trName = (k) => (TR_RES.find((r) => r[0] === k) || [k, k, k])[2];
         const trFmt = (n) => Math.round(trN(n)).toLocaleString("en-US");
+        NL.flLossText = (j, where) => {
+            const l = Object.entries((j && j.lost) || {}).map(([k, v]) => [String(k).replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase(), trN(v)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+            if (!l.length)
+                return (j && (j.error || j.message)) || "The cargo would overflow the target's storage.";
+            return "Full storage at " + (where || "the target") + ": would lose " + l.slice(0, 3).map(([k, v]) => trName(k) + " " + trFmt(v)).join(" \u00B7 ") + (l.length > 3 ? " +" + (l.length - 3) + " more" : "") + ".";
+        };
+        NL.flLossSend = async (ctl, post, where) => {
+            const x = await post({});
+            if (!(x && x.res && x.res.status === 409 && x.j && x.j.code === "STORAGE_OVERFLOW_CONFIRMATION_REQUIRED"))
+                return x;
+            if (ctl && ctl.ask && !(await ctl.ask({ text: NL.flLossText(x.j, where), go: "Launch anyway" })))
+                return { notSent: true };
+            return post({ confirmStorageOverflow: true });
+        };
         const trTs = (v) => { if (v == null)
             return null; const t = typeof v === "number" ? v : Date.parse(v); return Number.isFinite(t) ? t : null; };
         const trDur = (sec) => (NL.cdShared ? NL.countdown(Math.max(0, Math.ceil(sec)) * 1000) : trDur0(sec));
@@ -29789,13 +29809,14 @@ nxtSnap | 92_gl_task_data | retired
                     for (const m of moonsAll()) {
                         if (!m.res)
                             continue;
-                        const miss = {}, why = [], dl = moonDelivered(m.id, m.at);
+                        const miss = {}, why = [], dl = moonDelivered(m.id, m.at), sup = {};
                         if (trThr())
                             for (const x of moonThrRows(m, dl)) {
                                 if (!(x.t.maintain > 0) || !(x.now < x.t.maintain))
                                     continue;
                                 const goal = Math.max(x.t.maintain, Math.min(x.t.supply, x.cap > 0 ? x.cap : Infinity));
                                 miss[x.k] = Math.ceil(goal - x.now);
+                                sup[x.k] = { keep: x.t.maintain, goal };
                                 why.push(trName(x.k) + " " + trFmt(x.now) + " / " + trFmt(x.t.maintain) + (goal > x.t.maintain ? " \u00B7 fill to " + trFmt(goal) : ""));
                             }
                         else
@@ -29810,6 +29831,7 @@ nxtSnap | 92_gl_task_data | retired
                                 const goal = Math.max(keep, Math.min(NL.moonSupplyTo ? NL.moonSupplyTo(k) : 0, cap > 0 ? cap : Infinity));
                                 if (have < keep) {
                                     miss[k] = Math.ceil(goal - have);
+                                    sup[k] = { keep, goal };
                                     why.push(trName(k) + " " + trFmt(have) + " / " + trFmt(keep) + (goal > keep ? " \u00B7 fill to " + trFmt(goal) : ""));
                                 }
                             }
@@ -29819,7 +29841,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (!from)
                             continue;
                         const to = { t: "moon", id: m.id, name: m.name };
-                        out.push({ key: "s" + m.id, kind: "supply", task: "Supply", from, to: { ...to, list: [to] }, res: miss, due: 0, at: m.at, why: (trThr() ? "Below Maintain: " : "Below keep: ") + why.join(" \u00B7 "), whyLines: [trThr() ? "Below Maintain:" : "Below keep:", ...why], ships: shipsFor("p" + from.id, Object.values(miss).reduce((a, b) => a + b, 0)), go: (mi) => +mi.targetMoonId === m.id && ["transfer", "deliver"].includes(mi.missionType) && mi.status === "outbound" && trCarries(mi, miss) });
+                        out.push({ key: "s" + m.id, kind: "supply", task: "Supply", from, to: { ...to, list: [to] }, res: miss, sup, due: 0, at: m.at, why: (trThr() ? "Below Maintain: " : "Below keep: ") + why.join(" \u00B7 "), whyLines: [trThr() ? "Below Maintain:" : "Below keep:", ...why], ships: shipsFor("p" + from.id, Object.values(miss).reduce((a, b) => a + b, 0)), go: (mi) => +mi.targetMoonId === m.id && ["transfer", "deliver"].includes(mi.missionType) && mi.status === "outbound" && trCarries(mi, miss) });
                     }
                     const mov514 = new Set();
                     {
@@ -29941,19 +29963,61 @@ nxtSnap | 92_gl_task_data | retired
                     return w ? { t: "planet", id: w.p.id, name: w.p.name } : null;
                 }
                 function routePlan(t) {
-                    if (t.kind === "bring" || t.kind === "moon" || !t.rows || !t.rows.length)
+                    if (t.kind === "bring" || t.kind === "moon")
                         return null;
-                    const x = t.rows[0], free = freeHubs();
+                    if (t.kind === "supply" || t.kind === "h2")
+                        return supPlan(t);
+                    if (!t.rows || !t.rows.length)
+                        return null;
+                    const free = freeHubs(), cov = new Set((t.covered || []).map(rk)), left = t.rows.filter((x) => !cov.has(x.k));
+                    if (!left.length)
+                        return null;
+                    const pick = (n, planet) => {
+                        const ks = left.slice(0, Math.max(0, n)).map((x) => ({ k: x.k, ...trRouteAmt(planet, x.cap) }));
+                        return ks.length ? { ks, k: ks[0].k, trig: ks[0].trig, amt: ks[0].amt, skip: left.length - ks.length, slots: n } : null;
+                    };
                     if (t.kind === "move") {
                         const hub = free.find((h) => +h.planetId === t.from.id);
                         if (!hub)
                             return null;
-                        const me = planetById(t.from.id), to = planets().filter((p) => p.id !== t.from.id).sort(byNear(me))[0];
-                        return to ? { mode: "Planet \u2192 Planet", from: t.from, to: { id: to.id, name: to.name }, k: x.k, ...trRouteAmt(true, x.cap) } : null;
+                        const me = planetById(t.from.id), to = planets().filter((p) => p.id !== t.from.id).sort(byNear(me))[0], p = pick(trN(hub.hubLevel) - trN(hub.routeCount), true);
+                        return to && p ? { mode: "Planet \u2192 Planet", from: t.from, to: { id: to.id, name: to.name }, ...p } : null;
                     }
-                    const base = t.kind === "moon" ? planetById(t.to && t.to.id) : null;
-                    const hp = free.map((h) => planetById(h.planetId) || { id: +h.planetId, name: trClean(h.planetName) }).sort(base ? byNear(base) : (a, b) => trN(a.sortOrder) - trN(b.sortOrder));
-                    return hp[0] ? { mode: t.kind === "moon" ? "Collect Moon" : "Collect Outpost", from: t.from, to: { id: hp[0].id, name: hp[0].name }, k: x.k, ...trRouteAmt(false, x.cap) } : null;
+                    const hp = free.map((h) => planetById(h.planetId) || { id: +h.planetId, name: trClean(h.planetName) }).sort((a, b) => trN(a.sortOrder) - trN(b.sortOrder));
+                    const p = hp[0] && pick(rtFree(hp[0].id), false);
+                    return p ? { mode: "Collect Outpost", from: t.from, to: { id: hp[0].id, name: hp[0].name }, ...p } : null;
+                }
+                function supPlan(t) {
+                    if (!t.from || t.from.t !== "planet" || !t.to || (t.to.t !== "moon" && t.to.t !== "outpost"))
+                        return null;
+                    const cov = new Set((t.covered || []).map(rk)), keepOf = (k) => (k === "hydrogen" ? srcH2Keep() : null);
+                    let want;
+                    if (t.kind === "h2")
+                        want = cov.has("hydrogen") || !(trN(t.h2 && t.h2.send) > 0) || !(trN(t.h2.low) > 0) ? [] : [{ k: "hydrogen", amt: Math.round(trN(t.h2.send)), lim: Math.round(trN(t.h2.low)) }];
+                    else
+                        want = Object.keys(t.res).filter((k) => !cov.has(k) && t.sup && t.sup[k]).sort((a, b) => trN(t.res[b]) - trN(t.res[a])).map((k) => {
+                            const { keep, goal } = t.sup[k], gap = Math.round(goal - keep);
+                            return gap > 0 ? { k, amt: gap, lim: Math.round(keep) } : { k, amt: Math.round(goal), lim: Math.round(goal), over: true };
+                        }).filter((x) => x.amt > 0 && x.lim > 0);
+                    if (!want.length)
+                        return null;
+                    const n = rtFree(t.from.id), h = hubs().find((x) => +x.planetId === +t.from.id);
+                    const base = { mode: t.to.t === "moon" ? "Supply Moon" : "Supply Outpost", from: t.from, to: { id: t.to.id, name: t.to.name } };
+                    if (!(n > 0))
+                        return { ...base, none: "No free route slot at " + t.from.name + (h ? " (" + trN(h.routeCount) + "/" + trN(h.hubLevel) + " routes)" : "") };
+                    const ks = want.slice(0, n).map((x) => { const kp = keepOf(x.k); return { ...x, trig: x.amt + (kp != null ? Math.round(kp) : x.amt) }; });
+                    return { ...base, ks, k: ks[0].k, trig: ks[0].trig, amt: ks[0].amt, skip: want.length - ks.length, slots: n };
+                }
+                function planTip(p) {
+                    if (p.none)
+                        return p.none;
+                    const ks = p.ks || [{ k: p.k, trig: p.trig, amt: p.amt }], one = (f) => ks.every((x) => x[f] === ks[0][f]), each = ks.length > 1 ? " each" : "";
+                    const num = (f, e) => (one(f) ? trFmt(ks[0][f]) + (e ? each : "") : ks.map((x) => trFmt(x[f])).join(" / "));
+                    const sup = /^Supply/.test(p.mode);
+                    return p.mode + ": " + ks.map((x) => trName(x.k)).join(", ") + " from " + p.from.name + " to " + p.to.name
+                        + (p.skip ? " (" + ks.length + " of " + (ks.length + p.skip) + ": " + p.slots + " free route slot" + (p.slots === 1 ? "" : "s") + ")" : "")
+                        + (sup ? ", send " + num("amt", 1) + ", limit " + num("lim") + (ks.some((x) => x.over) ? " (one send may go over)" : "") + ", when " + p.from.name + " has \u2265 " + num("trig")
+                            : ", when \u2265 " + num("trig") + ", send " + num("amt", 1));
                 }
                 const isHid = (k) => { const h = st.get("hide", {})[k]; return h != null && (h < 0 || h > Date.now()); };
                 const hidden = (t) => isHid(t.key);
@@ -30393,7 +30457,7 @@ nxtSnap | 92_gl_task_data | retired
                             }
                             return e && e.fuelCost != null ? { fuel: trN(e.fuelCost), travelSec: trN(e.travelTime), hydrogenAvailable: e.hydrogenAvailable != null ? trN(e.hydrogenAvailable) : undefined } : null;
                         },
-                        send: async (s) => {
+                        send: async (s, ctl) => {
                             if (s.target && s.target.kind === "hub") {
                                 const cargo0 = {};
                                 for (const [k, v] of Object.entries(s.resources || {})) {
@@ -30411,8 +30475,13 @@ nxtSnap | 92_gl_task_data | retired
                                     cargo[k] = a;
                             }
                             try {
-                                const res = await NL.rawFetch(rt.go, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: new Blob([JSON.stringify({ ...rt.body, cargo, confirmStorageOverflow: true })], { type: "application/json" }) });
-                                const j = await res.json().catch(() => null);
+                                const x = await NL.flLossSend(ctl, async (extra) => {
+                                    const res = await NL.rawFetch(rt.go, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: new Blob([JSON.stringify({ ...rt.body, cargo, ...extra })], { type: "application/json" }) });
+                                    return { res, j: await res.json().catch(() => null) };
+                                }, s.target && s.target.label);
+                                if (x.notSent)
+                                    return { ok: false, message: "Not sent." };
+                                const { res, j } = x;
                                 if (!res.ok)
                                     return { ok: false, message: (j && (j.error || j.message)) || ("The game refused the transfer (HTTP " + res.status + ").") };
                                 const fc = !!NL.fleetChanged;
@@ -30455,7 +30524,7 @@ nxtSnap | 92_gl_task_data | retired
                 }
                 async function makeRoute(t, btn) {
                     const plan = routePlan(t);
-                    if (!plan)
+                    if (!plan || plan.none)
                         return;
                     btn.setAttribute("data-nl2-busy", "1");
                     try {
@@ -30479,26 +30548,33 @@ nxtSnap | 92_gl_task_data | retired
                             else
                                 await pickIn(pk[0], (os) => os.find((o) => txt(o) === plan.from.name || txt(o).startsWith(plan.from.name + " (")));
                         }
-                        const rk = (t) => String(t || "").toLowerCase().replace(/[^a-z]/g, ""), want = rk(trName(plan.k));
+                        const rk = (t) => String(t || "").toLowerCase().replace(/[^a-z]/g, ""), ks = plan.ks || [{ k: plan.k, trig: plan.trig, amt: plan.amt }];
+                        const want = new Set(ks.map((x) => rk(trName(x.k))));
                         const chips = () => [...sec.querySelectorAll(".logi-res-chips > .logi-res-chip")];
                         const on = (c) => c.getAttribute("aria-pressed") === "true" || c.classList.contains("active");
-                        const mine = chips().find((c) => rk(c.textContent) === want);
-                        if (mine && !on(mine)) {
-                            mine.click();
-                            await trSleep(200);
-                        }
-                        if (mine)
+                        const mine = chips().filter((c) => want.has(rk(c.textContent)));
+                        for (const c of mine)
+                            if (!on(c)) {
+                                c.click();
+                                await trSleep(200);
+                            }
+                        if (mine.length)
                             for (const c of chips())
-                                if (c !== mine && rk(c.textContent) !== want && on(c)) {
+                                if (!want.has(rk(c.textContent)) && on(c)) {
                                     c.click();
                                     await trSleep(150);
                                 }
-                        const item = [...sec.querySelectorAll(".logi-cargo-list > .logi-cargo-item")].find((it) => rk((it.querySelector(".logi-cargo-name") || {}).textContent) === want);
-                        const nums = item ? [...item.querySelectorAll(":scope > .logi-cargo-row input[type=number]")] : [];
-                        if (nums[0])
-                            NL.setInput(nums[0], plan.trig);
-                        if (nums[1])
-                            NL.setInput(nums[1], plan.amt);
+                        const items = [...sec.querySelectorAll(".logi-cargo-list > .logi-cargo-item")];
+                        for (const x of ks) {
+                            const nm = rk(trName(x.k)), item = items.find((it) => rk((it.querySelector(".logi-cargo-name") || {}).textContent) === nm);
+                            const nums = item ? [...item.querySelectorAll(":scope > .logi-cargo-row input[type=number]")] : [];
+                            if (nums[0])
+                                NL.setInput(nums[0], x.trig);
+                            if (nums[1])
+                                NL.setInput(nums[1], x.amt);
+                            if (nums[2] && x.lim > 0)
+                                NL.setInput(nums[2], x.lim);
+                        }
                         const pk2 = [...sec.querySelectorAll(".location-select-button")];
                         if (pk2[1])
                             await pickIn(pk2[1], (os) => os.find((o) => txt(o) === plan.to.name || txt(o).startsWith(plan.to.name + " (")));
@@ -30798,6 +30874,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return "";
                 }
+                function rtInPlace(r, ed) { const cur = rtEnds(r).to; return !!(ed && ed.k === rk(r) && cur && ed.to && ed.to.key === cur.t + ":" + cur.id); }
                 async function rtSave(r) {
                     const ed = rtEdit;
                     if (!ed || ed.busy || rtCheck(r, ed))
@@ -30831,6 +30908,21 @@ nxtSnap | 92_gl_task_data | retired
                         return lost.length ? " The new route could not be " + (newId == null ? "found to " + (lost.length > 1 ? "pause and hide" : lost[0] === "paused" ? "pause" : "hide") : "paused") + " it: check it on Logistics." : "";
                     };
                     const finish = (lost) => lost ? done("Saved: " + rtDesc({ ...r, ...body }) + "." + lost, true, false) : done("Route saved: " + rtDesc({ ...r, ...body }) + ".", false, false);
+                    if (rtInPlace(r, ed)) {
+                        const p = { threshold: body.threshold, amount: body.amount };
+                        if (!/^collect_/.test(r.routeMode))
+                            p.destinationLimit = r.destinationLimit != null ? r.destinationLimit : null;
+                        if (r.routeMode === "supply") {
+                            p.returnResourceType = r.returnResourceType || null;
+                            p.returnAmount = r.returnAmount != null ? r.returnAmount : null;
+                            p.returnThreshold = r.returnThreshold != null ? r.returnThreshold : null;
+                        }
+                        const u = await rtCall("/api/logistics/routes/" + r.id, "PATCH", p);
+                        if (!u.ok)
+                            return done("Not saved: " + u.err + ". The original route is unchanged.", true, true);
+                        await rtReread();
+                        return done("Route saved: " + rtDesc({ ...r, ...body }) + ".", false, false);
+                    }
                     const c = await rtCall("/api/logistics/routes", "POST", body);
                     if (c.ok) {
                         await trSleep(1000);
@@ -31026,8 +31118,8 @@ nxtSnap | 92_gl_task_data | retired
                 const TASK_SORT = { task: 0, from: 1, to: 2, res: 3, ships: 4, trip: 5, why: 6, status: 7 };
                 const mHubOf = (t) => (t.kind === "moon" && noRoute([t]).length ? routeHubs(t)[0] || null : undefined);
                 const TASK_ACTS = [
-                    { k: "route", show: (row) => row.mHub !== undefined || !!row.plan, enabled: (row) => row.mHub !== undefined ? !!row.mHub : true, cls: "nl2-t-b-info", label: "Make route", tip: (row) => (row.mHub !== undefined ? (row.mHub ? "Collect Moon route from " + row.t.from.name + " to " + row.mHub.name + " (" + row.mHub.used + "/" + row.mHub.max + " routes)" : "No hub planet with a free route slot")
-                            : row.plan ? row.plan.mode + ": " + trName(row.plan.k) + " from " + row.plan.from.name + " to " + row.plan.to.name + ", when \u2265 " + trFmt(row.plan.trig) + ", send " + trFmt(row.plan.amt) : ""), run: (row, b) => { if (row.mHub !== undefined)
+                    { k: "route", show: (row) => row.mHub !== undefined || !!row.plan, enabled: (row) => row.mHub !== undefined ? !!row.mHub : !(row.plan && row.plan.none), cls: "nl2-t-b-info", label: "Make route", tip: (row) => (row.mHub !== undefined ? (row.mHub ? "Collect Moon route from " + row.t.from.name + " to " + row.mHub.name + " (" + row.mHub.used + "/" + row.mHub.max + " routes)" : "No hub planet with a free route slot")
+                            : row.plan ? planTip(row.plan) : ""), run: (row, b) => { if (row.mHub !== undefined)
                             routeDialog(row.t);
                         else
                             makeRoute(row.t, b); } },
@@ -31151,7 +31243,8 @@ nxtSnap | 92_gl_task_data | retired
                         hubEl.textContent = h ? trClean(h.planetName) + " (" + trN(h.routeCount) + "/" + trN(h.hubLevel) + ")" : "\u2014";
                         const why = ed.busy ? "" : rtCheck(r, ed), full = pid != null && rtFree(pid) <= 0;
                         const text = ed.msg && !ed.busy && ed.bad ? ed.msg : ed.busy ? ed.msg : why && why !== "No changes yet." ? why
-                            : "Save makes a new route and deletes this one (the game can't edit a route)" + (full ? "; " + (h ? trClean(h.planetName) : "the hub") + " has no free slot, so if needed this one goes first and is put back if the new one fails" : "") + ". Last run starts over.";
+                            : rtInPlace(r, ed) ? "Save changes this route's numbers in place (FL-830)."
+                                : "A new To or Resource: Save makes a new route and deletes this one (the game edits only a route's numbers)" + (full ? "; " + (h ? trClean(h.planetName) : "the hub") + " has no free slot, so if needed this one goes first and is put back if the new one fails" : "") + ". Last run starts over.";
                         msgEl.textContent = text;
                         msgEl.className = "nl2-ftr-rtm" + ((ed.bad && !ed.busy && text === ed.msg) || (why && why !== "No changes yet.") ? " nl2-t-bad" : "");
                         save.disabled = ed.busy || !!why;
@@ -32681,6 +32774,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.atkAlcRes = true;
         NL.atkNoSpeed = true;
         NL.atkCvQuiet = true;
+        NL.atkCaNoRet = true;
         NL.atkPvp2 = true;
         NL.salvTransport = true;
         NL.atkBarNoGuess = true;
@@ -32723,7 +32817,7 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-atk-row > label{font-family:Rajdhani,sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted,#c0cce0);font-size:12px}
       .nl2-atk select,.nl2-atk input[type=number],.nl2-atk input[inputmode=numeric]{background:rgba(5,10,20,.96);border:1px solid rgba(120,200,255,.25);border-radius:6px;color:var(--text-primary,#f1f6ff);padding:4px 8px;font:500 14px Rajdhani,"Exo 2",sans-serif;max-width:100%}
       .nl2-atk-v{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
-      .nl2-atk-note{color:#94a3b8;font-size:13px}.nl2-atk-bad{color:#fca5a5}.nl2-atk-ok{color:#86efac}
+      .nl2-atk-note{color:#94a3b8;font-size:13px}.nl2-atk-ca{color:#94a3b8;font-size:14px;align-items:center;white-space:nowrap}.nl2-atk-bad{color:#fca5a5}.nl2-atk-ok{color:#86efac}
       .nl2-atk-zone{display:inline-block;padding:0 7px;border-radius:4px;font-size:12px;font-weight:700;border:1px solid rgba(148,163,184,.5);color:#cbd5e1}
       .nl2-atk-zone.nl2-z-sentinel{border-color:#22c55e;color:#86efac}.nl2-atk-zone.nl2-z-dead{border-color:#ef4444;color:#fca5a5}.nl2-atk-zone.nl2-z-open{border-color:#f59e0b;color:#fcd34d}
       .nl2-atk-ships{margin-top:8px;border-top:1px solid rgba(120,200,255,.12);padding-top:8px}
@@ -32818,7 +32912,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (moon)
                             return { useHighway: hwOf(snap), sourcePlanetId: snap.sourceId, missionType: "attack_moon", ships, cargo: {}, ...(snap.leader ? { attachLeader: true } : {}), ...(spd ? { speedFactor: spd } : {}), ...(extra || {}) };
                         const raid = snap.mission === "raid" ? { priorityResources: A.raidPri.slice(), ...(n0(A.raidTime) > 0 ? { timeLimit: n0(A.raidTime) } : {}) } : undefined;
-                        return { useHighway: hwOf(snap), sourcePlanetId: snap.sourceId, targetPlanetId: r.id, missionType: snap.mission, ships, cargo: {}, ...(raid ? { raidParams: raid } : {}), ...(A.alc ? { alcubierre: true } : {}), ...(spd ? { speedFactor: spd } : {}), ...(A.combined ? { isCombinedAssault: true } : {}), ...(hang ? { hangarAssignments: hang } : {}), ...(A.retreat !== "fight" ? { retreatThreshold: +A.retreat } : {}), ...(A.scoutPri && cntK(snap, "scout") > 0 ? { scoutPriorityTarget: A.scoutPri } : {}), ...(snap.leader ? { attachLeader: true } : {}), ...(extra || {}) };
+                        return { useHighway: hwOf(snap), sourcePlanetId: snap.sourceId, targetPlanetId: r.id, missionType: snap.mission, ships, cargo: {}, ...(raid ? { raidParams: raid } : {}), ...(A.alc ? { alcubierre: true } : {}), ...(spd ? { speedFactor: spd } : {}), ...(A.combined ? { isCombinedAssault: true } : {}), ...(hang ? { hangarAssignments: hang } : {}), ...(A.retreat !== "fight" && !(NL.atkCaNoRet && A.combined) ? { retreatThreshold: +A.retreat } : {}), ...(A.scoutPri && cntK(snap, "scout") > 0 ? { scoutPriorityTarget: A.scoutPri } : {}), ...(snap.leader ? { attachLeader: true } : {}), ...(extra || {}) };
                     }
                     const amText = () => (A.est && A.est.antimatterCost != null ? "Antimatter: " + fmt(A.est.antimatterCost) + " (have " + fmt(A.est.antimatterAvailable) + ")" : "2\u00D7 fleet speed \u00B7 ship types and counts hidden");
                     const cvText = () => (!A.combined ? (NL.atkCvQuiet ? "" : "Alliance members can join \u00B7 convoy arrives at the slowest fleet speed") : A.convoy === null ? "Checking convoys\u2026"
@@ -33000,10 +33094,24 @@ nxtSnap | 92_gl_task_data | retired
                                 const rn = P2 ? null : note("Fleet will fight until destroyed, no retreat.", true);
                                 if (rn)
                                     rn.style.display = A.retreat === "fight" ? "" : "none";
-                                rows.push(["Retreat", box(sel([["fight", "Fight to death"], ["0.3", "Retreat at 30% HP loss"], ["0.4", "Retreat at 40% HP loss"], ["0.5", "Retreat at 50% HP loss"], ["0.6", "Retreat at 60% HP loss"], ["0.7", "Retreat at 70% HP loss"]], A.retreat, (v) => { A.retreat = v; if (rn)
-                                        rn.style.display = v === "fight" ? "" : "none"; }), rn)]);
+                                const rs = sel([["fight", "Fight to death"], ["0.3", "Retreat at 30% HP loss"], ["0.4", "Retreat at 40% HP loss"], ["0.5", "Retreat at 50% HP loss"], ["0.6", "Retreat at 60% HP loss"], ["0.7", "Retreat at 70% HP loss"]], A.retreat, (v) => { A.retreat = v; if (rn)
+                                    rn.style.display = v === "fight" ? "" : "none"; });
+                                const ca = NL.atkCaNoRet ? NL.h("span", { class: "nl2-atk-ca", "data-nl2-tip": "A combined assault fights to the end. Its fleets do not retreat." }, "Fights to the end \u00B7 no retreat") : null;
+                                const caShow = () => {
+                                    if (!ca)
+                                        return;
+                                    const on = !!A.combined;
+                                    if (on && rs.offsetHeight)
+                                        ca.style.height = rs.offsetHeight + "px";
+                                    ca.style.display = on ? "inline-flex" : "none";
+                                    rs.style.display = on ? "none" : "";
+                                    if (rn)
+                                        rn.style.display = !on && A.retreat === "fight" ? "" : "none";
+                                };
+                                caShow();
+                                rows.push(["Retreat", box(rs, rn, ca)]);
                                 A.cvEl = note(cvText());
-                                rows.push(["Combined Assault", box(cb(A.combined, (v) => { A.combined = v; live(); }), A.cvEl)]);
+                                rows.push(["Combined Assault", box(cb(A.combined, (v) => { A.combined = v; caShow(); live(); }), A.cvEl)]);
                                 if (cntK(snap, "scout") > 0) {
                                     const sn = note(""), put = () => { const t = SCOUT_PRI.find((x) => x[0] === A.scoutPri); sn.textContent = A.scoutPri ? fmt(cntK(A.snap || snap, "scout")) + " scouts will fire first at " + (t ? t[1] : A.scoutPri) : ""; };
                                     put();
@@ -34890,6 +34998,7 @@ nxtSnap | 92_gl_task_data | retired
         NL.fl239 = NL.flPirates;
         NL.fl240 = NL.flPirates;
         NL.fl259 = NL.flPirates;
+        NL.fl845 = true;
         NL.pirTier = (s) => (NL.fl240 && /^dread[\s_-]*fleet$/i.test(String(s || "").trim()) ? "Dread" : s);
         NL.pirCamp = (() => {
             const KEY = "nl2.fl-pirates3.hiddenCamps", DAY = 86400000;
@@ -35015,6 +35124,9 @@ nxtSnap | 92_gl_task_data | retired
       .nl2-pcon .nl2-pcon-ref b{color:#38bdf8;font-weight:700;font-variant-numeric:tabular-nums}
       .nl2-pcon .nl2-pcon-ref + .nl2-pcon-ref{margin-left:16px;padding-left:0}
       
+      .nl2-pcon.nl2-pcon-fit .nl2-pcon-c,.nl2-pcon.nl2-pcon-fit .nl2-pcon-t{flex:none}
+      .nl2-pcon.nl2-pcon-n1 .nl2-pcon-lb,.nl2-pcon.nl2-pcon-n2 .nl2-pcon-rw{display:none}
+      
       .pirates-tab > [data-nl2-p205]{display:none!important}
       .nl2-pbr{margin:14px 0 12px}
       .nl2-pbr .nl2-fpl-bar{display:flex;align-items:center;gap:10px;min-height:30px;margin:0 0 6px;font:600 14px Rajdhani,"Exo 2",sans-serif;color:#8fb3d9;white-space:nowrap}
@@ -35042,6 +35154,11 @@ nxtSnap | 92_gl_task_data | retired
                         if (b.textContent !== s)
                             b.textContent = s;
                     }
+                    for (const c of document.querySelectorAll(".nl2-pcon [data-nl2-cltip]")) {
+                        const t = Number(c.getAttribute("data-nl2-cltip")), tip = "Time left to collect: " + (NL.countdown ? NL.countdown(t - Date.now()) : "") + (NL.clock ? " \u00B7 " + NL.clock(t) : "");
+                        if (c.getAttribute(TIP) !== tip)
+                            c.setAttribute(TIP, tip);
+                    }
                 };
                 const startCd = () => { if (cdTimer)
                     return; cdTimer = setInterval(() => { if (!document.querySelector(".nl2-pcon")) {
@@ -35055,9 +35172,11 @@ nxtSnap | 92_gl_task_data | retired
                         const isp = info ? [...info.querySelectorAll(":scope > span")] : [];
                         const type = txt(hs[0]), reward = isp.map(txt).find((s) => /^reward/i.test(s)) || "";
                         const claimed = isp.some((s) => /^claimed$/i.test(txt(s)));
+                        const cl = NL.fl845 ? isp.find((s) => /^time left to collect/i.test(txt(s))) : null, ct = cl && cl.querySelector("time[datetime]");
+                        const until = ct ? Date.parse(ct.getAttribute("datetime")) : NaN;
                         const claim = info && info.querySelector(":scope > button.btn-success");
                         const reroll = c.querySelector(":scope > .expedition-mission-header > button");
-                        return { type, title: txt(hs[1]), prog: txt(isp[0]), reward, claimed, claim, reroll };
+                        return { type, title: txt(hs[1]), prog: txt(isp[0]), reward, claimed, claim, reroll, until: Number.isFinite(until) ? until : null };
                     });
                     const resets = [...board.querySelectorAll(".pirate-bounty-reset")].map((r) => {
                         const t = r.querySelector("time[datetime]"), end = t ? Date.parse(t.getAttribute("datetime")) : NaN;
@@ -35069,9 +35188,12 @@ nxtSnap | 92_gl_task_data | retired
                     if (box.nextElementSibling !== board)
                         tab.insertBefore(box, board);
                     board.setAttribute("data-nl2-p206", "");
-                    const sig = JSON.stringify([cards.map((c) => [c.type, c.title, c.prog, c.reward, c.claimed, !!c.claim, c.claim && c.claim.disabled, c.claim && txt(c.claim), !!c.reroll, c.reroll && c.reroll.disabled, c.reroll && txt(c.reroll)]), resets]);
-                    if (box.dataset.sig === sig)
+                    const sig = JSON.stringify([cards.map((c) => [c.type, c.title, c.prog, c.reward, c.claimed, !!c.claim, c.claim && c.claim.disabled, c.claim && txt(c.claim), !!c.reroll, c.reroll && c.reroll.disabled, c.reroll && txt(c.reroll), c.until]), resets]);
+                    if (box.dataset.sig === sig) {
+                        if (NL.fl845)
+                            fit845(box);
                         return;
+                    }
                     box.dataset.sig = sig;
                     const kids = [NL.h("span", { class: "nl2-pcon-lab" }, "Merchant Contracts")];
                     cards.forEach((c, i) => {
@@ -35079,16 +35201,46 @@ nxtSnap | 92_gl_task_data | retired
                             kids.push(NL.h("span", { class: "nl2-pcon-sep" }));
                         const weekly = /weekly/i.test(c.type);
                         const tip = c.reward ? c.reward.replace(/^reward:?\s*/i, "Reward: ") : null;
-                        kids.push(NL.h("span", { class: "nl2-pcon-c" + (NL.fl223 && c.claimed ? " nl2-pcon-done" : ""), [TIP]: tip }, NL.h("span", { class: "nl2-pcon-k " + (weekly ? "nl2-pcon-w" : "nl2-pcon-d") }, (c.type || "").toUpperCase()), NL.h("span", { class: "nl2-pcon-t" }, c.title || "\u2014"), c.prog ? NL.h("span", { class: "nl2-pcon-p" }, c.prog) : null, c.claimed ? NL.h("span", { class: "nl2-pcon-ok" }, "Claimed") : null, c.claim ? NL.h("button", { type: "button", class: NL.fl223 ? "nl2-btn nl2-t-b-ok nl2-pcon-go" : "nl2-c-green", disabled: !!c.claim.disabled, onclick: (e) => { e.stopPropagation(); c.claim.click(); NL._kick(); } }, txt(c.claim) || "Claim") : null, c.reroll ? NL.h("button", { type: "button", class: "nl2-c-blue", disabled: !!c.reroll.disabled, [TIP]: c.reroll.getAttribute("title") || null, onclick: (e) => { e.stopPropagation(); c.reroll.click(); NL._kick(); } }, txt(c.reroll) || "Reroll") : null));
+                        kids.push(NL.h("span", { class: "nl2-pcon-c" + (NL.fl223 && c.claimed ? " nl2-pcon-done" : ""), [TIP]: tip }, NL.h("span", { class: "nl2-pcon-k " + (weekly ? "nl2-pcon-w" : "nl2-pcon-d") }, (c.type || "").toUpperCase()), NL.h("span", { class: "nl2-pcon-t" }, c.title || "\u2014"), c.prog ? NL.h("span", { class: "nl2-pcon-p" }, c.prog) : null, c.until != null ? NL.h("span", { class: "nl2-pcon-p nl2-pcon-cl", "data-nl2-cltip": String(c.until) }, NL.h("span", { "data-nl2-end": String(c.until) }, ""), NL.h("span", { class: "nl2-pcon-lb" }, " to collect")) : null, c.claimed ? NL.h("span", { class: "nl2-pcon-ok" }, "Claimed") : null, c.claim ? NL.h("button", { type: "button", class: NL.fl223 ? "nl2-btn nl2-t-b-ok nl2-pcon-go" : "nl2-c-green", disabled: !!c.claim.disabled, onclick: (e) => { e.stopPropagation(); c.claim.click(); NL._kick(); } }, txt(c.claim) || "Claim") : null, c.reroll ? NL.h("button", { type: "button", class: "nl2-c-blue", disabled: !!c.reroll.disabled, [TIP]: c.reroll.getAttribute("title") || null, onclick: (e) => { e.stopPropagation(); c.reroll.click(); NL._kick(); } }, txt(c.reroll) || "Reroll") : null));
                     });
                     if (!cards.length)
                         kids.push(NL.h("span", { class: "nl2-pcon-p" }, "No contracts today"));
-                    for (const r of resets)
-                        kids.push(NL.h("span", { class: "nl2-pcon-ref", [TIP]: NL.clock ? NL.clock(r.end) : null }, (r.weekly ? "Weekly" : "Daily") + " refresh ", NL.h("b", { "data-nl2-end": String(r.end) }, "")));
+                    for (const r of resets) {
+                        const lab = r.weekly ? "Weekly" : "Daily", clk = NL.clock ? NL.clock(r.end) : null;
+                        kids.push(NL.fl845 ? NL.h("span", { class: "nl2-pcon-ref", [TIP]: lab + " refresh" + (clk ? " \u00B7 " + clk : "") }, lab, NL.h("span", { class: "nl2-pcon-rw" }, " refresh"), " ", NL.h("b", { "data-nl2-end": String(r.end) }, ""))
+                            : NL.h("span", { class: "nl2-pcon-ref", [TIP]: clk }, lab + " refresh ", NL.h("b", { "data-nl2-end": String(r.end) }, "")));
+                    }
                     box.replaceChildren(...kids);
                     cdText();
-                    if (resets.length)
+                    if (resets.length || cards.some((c) => c.until != null))
                         startCd();
+                    if (NL.fl845)
+                        fit845(box);
+                }
+                const T_MIN = 90;
+                function fit845(box) {
+                    if (!box.isConnected || !box.clientWidth)
+                        return;
+                    const ts = [...box.querySelectorAll(".nl2-pcon-t")];
+                    box.classList.add("nl2-pcon-fit");
+                    box.classList.remove("nl2-pcon-n1", "nl2-pcon-n2");
+                    ts.forEach((t) => { t.style.maxWidth = ""; });
+                    const over = () => box.scrollWidth - box.clientWidth;
+                    if (over() > 0)
+                        box.classList.add("nl2-pcon-n1");
+                    if (over() > 0)
+                        box.classList.add("nl2-pcon-n2");
+                    for (let i = 0; i < 4 && over() > 0; i++) {
+                        const o = over(), ws = ts.map((t) => t.getBoundingClientRect().width), room = ws.map((w) => Math.max(0, w - T_MIN)), tot = room.reduce((a, b) => a + b, 0);
+                        if (!tot)
+                            break;
+                        ts.forEach((t, j) => { if (room[j])
+                            t.style.maxWidth = Math.max(T_MIN, Math.floor(ws[j] - Math.ceil(o * room[j] / tot))) + "px"; });
+                    }
+                }
+                if (NL.fl845) {
+                    let rz = 0;
+                    window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => document.querySelectorAll(".nl2-pcon").forEach(fit845), 150); });
                 }
                 const RES = [["ore", "Ore"], ["silicates", "Silicates"], ["hydrogen", "Hydrogen"], ["alloys", "Alloys"]];
                 const RARE = { cryo_ice: "Cryo-Ice", plasma_core: "Plasma Core", bio_extract: "Bio-Extract", quantum_dust: "Quantum Dust", dark_matter: "Dark Matter", antimatter: "Antimatter" };
@@ -41080,7 +41232,7 @@ nxtSnap | 92_gl_task_data | retired
                             return null;
                         return { fuel: moN(e.fuelCost), travelSec: moN(e.travelTime), hydrogenAvailable: e.hydrogenAvailable != null ? moN(e.hydrogenAvailable) : undefined };
                     },
-                    send: async (state) => {
+                    send: async (state, ctl) => {
                         const cargo = {};
                         for (const [k, v] of Object.entries(state.resources || {})) {
                             const a = Math.floor(moN(v && typeof v === "object" ? v.amount : v));
@@ -41088,8 +41240,14 @@ nxtSnap | 92_gl_task_data | retired
                                 cargo[k] = a;
                         }
                         try {
-                            const res = await NL.rawFetch("/api/moons/" + id + "/dispatch", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: new Blob([JSON.stringify({ ...body(state), cargo, confirmStorageOverflow: true })], { type: "application/json" }) });
-                            const j = await res.json().catch(() => null);
+                            const post = async (extra) => {
+                                const res = await NL.rawFetch("/api/moons/" + id + "/dispatch", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: new Blob([JSON.stringify({ ...body(state), cargo, ...extra })], { type: "application/json" }) });
+                                return { res, j: await res.json().catch(() => null) };
+                            };
+                            const x = o.kind === "mo-evacuate" || !NL.flLossSend ? await post({ confirmStorageOverflow: true }) : await NL.flLossSend(ctl, post, state.target && state.target.label);
+                            if (x.notSent)
+                                return { ok: false, message: "Not sent." };
+                            const { res, j } = x;
                             if (!res.ok)
                                 return { ok: false, message: (j && (j.error || j.message)) || ("The game refused the transfer (HTTP " + res.status + ").") };
                             setTimeout(async () => {
@@ -53542,8 +53700,10 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     function contractRows() {
                         const now = Date.now();
-                        return S.d.bounties.filter((b) => !b.claimedAt && num(b.targetCount) > 0 && num(b.completedCount) >= num(b.targetCount)
-                            && (!b.expiresAt || new Date(b.expiresAt).getTime() > now))
+                        return S.d.bounties.filter((b) => {
+                            const end = b.claimUntil || b.expiresAt;
+                            return !b.claimedAt && num(b.targetCount) > 0 && num(b.completedCount) >= num(b.targetCount) && (!end || new Date(end).getTime() > now);
+                        })
                             .map((b) => ({ b, act: true }));
                     }
                     function computeAll() {
