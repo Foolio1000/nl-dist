@@ -2,6 +2,18 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.276 · Dec 23, 2026
+
+**🔬 Research**
+- On a narrower window the Research table scrolls sideways instead of squeezing the Effects column (RE-094)
+- Artifacts: the planet filter now changes the game's own planet list (RE-095)
+
+**🏗️ Buildings**
+- Overview: the Energy and Workforce Management rows hide the game's pictures so names have room (BU-092)
+
+**⚙️ Other**
+- Behind the scenes: checks that warn us when a game update changes the lists and controls the script relies on (GL-676, GL-668)
+
 ## v0.5.275 · Dec 23, 2026
 
 **🌐 Global**
@@ -14,7 +26,7 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🏛️ Command Center**
 - Matrix View: the Total column is no longer cut off with many planets (EM-067)
-- Research: Ends at uses one date format, with the full date on hover (EM-068)
+- Research: hovering an Ends at time shows the full date (e.g. 30-December-2026 06:03) (EM-068)
 
 **🔬 Research**
 - The Research and Artifacts tables use the full page width (RE-092, RE-093)
@@ -234,26 +246,3 @@ Mostly clean-up. The one visible change is in Research's Artifacts.
 **🎖️ Command Center and Global**
 - One shared way to read a game element's list key, used by Crew, Leader and page routing (GL-572, GL-576, GL-578)
 - Station Defense window times use the shared clock, same output (GL-599)
-
-## v0.5.256 · Dec 18, 2026
-
-A clean-up release. Nothing changes on screen.
-
-**🚀 Fleet**
-- Ship names come from one shared source, the game's own name where known (FL-786, FL-787, FL-792)
-- Old fleet dialog, Mining, PVE and Fleet and Logistics on/off switches were retired, keeping today's behaviour (FL-731, FL-582, FL-740)
-
-**🏗️ Buildings and Shipyard**
-- Buildings pages share one way to find the current planet and a building by name; three unused switches were removed (BU-083, BU-084)
-- Six Shipyard switches and the unused Fleet on Planet layout were removed (SH-112, SH-054)
-
-**🔬 Research and Moons**
-- Research works out what is running on a planet in one place (RE-078), and its old switches were retired (RE-084)
-- Moons and Outposts read game data through the shared data layer and the shared clock (MO-084), and six moon table switches were retired (MO-082)
-
-**🌐 Global**
-- Leader Modules and Crew share one Keep helper (GL-571)
-- Menu tab badges share one helper (GL-580), and old badge and message switches were retired (GL-581, GL-451)
-- System links live in their own module, and the old table, gap and toast switches are gone (GL-559, GL-431)
-- Four style switches were retired (GL-622)
-- Task data no longer checks a retired switch (GL-444)

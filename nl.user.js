@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.275
+// @version      0.5.276
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.275", features: [] };
+    const NL = window.__nl2 = { version: "0.5.276", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -17194,6 +17194,7 @@ nxtSnap | 92_gl_task_data | retired
                         return;
                     w.style.setProperty("display", "none", "important");
                 });
+                NL.css("bu-pw-pics", ".pw-row>.entity-image-select{display:none!important}.pw-row>.pw-name{grid-column:1 / 3}");
                 NL.watch(".building-card .building-desc", (el) => { if (!el.classList.contains("nl2-counters"))
                     el.style.setProperty("display", "none", "important"); });
                 NL.css("bu-demolish", [
@@ -19309,7 +19310,7 @@ nxtSnap | 92_gl_task_data | retired
                     ".research-page .nl2-retabw .res-branch-tab.nl2-retab{border:0!important;background:none!important;padding-right:8px!important}",
                     ".nl2-relablow{color:var(--nl2-amber,#fbbf24)!important}",
                     ".research-page .res-branch-tab.nl2-retab.active{color:#e7f6ff!important}",
-                    ".nl2-retbw{max-width:100%;overflow:hidden}",
+                    ".nl2-retbw{max-width:100%;overflow-x:auto;overflow-y:hidden}.nl2-retbw>.nl2-t[data-nl2-t=\"re\"] table{min-width:1316px}",
                     ".nl2-t[data-nl2-t=\"re\"] tbody[data-sec=\"hid\"]>tr.nl2-t-sec>td{padding-top:38px}",
                     ".nl2-t[data-nl2-t=\"re\"] select.nl2-retb-fr{display:block;width:40px!important;height:22px!important;min-height:0!important;box-sizing:border-box;padding:0 2px!important;margin:0;font-size:14px!important;line-height:20px;cursor:pointer}",
                     ".nl2-t[data-nl2-t=\"re\"]{margin-top:10px}.nl2-retbw>.nl2-retb-empty{padding:8px}",
@@ -20443,8 +20444,18 @@ nxtSnap | 92_gl_task_data | retired
                 const on = () => NL.viewMode("re.artifacts") === "table";
                 const page = () => document.querySelector(".artifacts-page");
                 const txt = (el) => (el ? el.textContent || "" : "").replace(/\s+/g, " ").trim();
-                const planets = () => { const m = {}; document.querySelectorAll(".artifacts-page select.artifact-planet-filter option").forEach((o) => { if (o.value)
-                    m[o.value] = txt(o); }); return m; };
+                const planSel = () => {
+                    const b = document.querySelector(".artifacts-page .artifact-planet-filter");
+                    if (!b)
+                        return null;
+                    if (b.tagName === "SELECT")
+                        return b;
+                    const f = b.nextElementSibling;
+                    return f && f.matches("select.game-select-field") ? f : null;
+                };
+                const planets = () => { const m = {}, g = planSel(); if (g)
+                    [...g.options].forEach((o) => { if (o.value)
+                        m[o.value] = txt(o); }); return m; };
                 const TIERS = { common: "nl2-t-pill", rare: "nl2-t-pill nl2-t-pill-rare", epic: "nl2-t-pill nl2-t-pill-purple", legendary: "nl2-t-pill nl2-t-pill-legend" };
                 const RES = [["activationCostOre", "ore"], ["activationCostSilicates", "sil"], ["activationCostHydrogen", "H2"], ["activationCostAlloys", "alloys"], ["activationCostEnergy", "energy"]];
                 const costOf = (def) => RES.filter(([k]) => +def[k] > 0).map(([k, l]) => NL.fmt(+def[k], true) + " " + l).join(" \u00B7 ");
@@ -20615,7 +20626,7 @@ nxtSnap | 92_gl_task_data | retired
                 function buildUi() {
                     const search = H("input", { type: "search", placeholder: "Search by name or effect\u2026", oninput: () => { const g = gq(".artifact-search input"); if (g)
                             NL.setInput(g, search.value); } });
-                    const chips = H("span", { class: "nl2-arts-chips" }), plan = H("select", { onchange: () => { const g = gq("select.artifact-planet-filter"); if (g)
+                    const chips = H("span", { class: "nl2-arts-chips" }), plan = H("select", { onchange: () => { const g = planSel(); if (g)
                             NL.setInput(g, plan.value); } });
                     const n = H("span", { class: "nl2-arts-n" });
                     const xfer = BTN("", "Transfer multiple", () => { const g = gq(".artifact-bulk-transfer-open"); if (g)
@@ -20651,7 +20662,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (gs && document.activeElement !== ui.search && ui.search.value !== gs.value)
                         ui.search.value = gs.value;
                     mirrorChips(ui.chips, [...document.querySelectorAll(".artifacts-page .artifact-tier-filters button")], "f");
-                    const gp = gq("select.artifact-planet-filter");
+                    const gp = planSel();
                     if (gp) {
                         const ol = [...gp.options].map((o) => o.value + "=" + txt(o)).join("|");
                         if (ui.plan.dataset.l !== ol) {
