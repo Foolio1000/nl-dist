@@ -2,6 +2,17 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.274 · Dec 23, 2026
+
+**🌐 Global**
+- Market Value % on the Order Book and Open Orders now takes the market fee off first, so a trade no longer looks 1 to 5 points better than it is. The hover names the fee (GL-658)
+
+**🎨 Look**
+- Supply from lists keep every row on one line: names never break, the text is a little smaller, and the list widens to fit a long row instead of wrapping (GL-667)
+
+**🏗️ Buildings**
+- Overview's Energy and Workforce Management names show in full again; the building pictures stay in place (BU-091)
+
 ## v0.5.273 · Dec 22, 2026
 
 **🌐 Global**
@@ -251,30 +262,3 @@ A clean-up release. Nothing changes on screen.
 - Three Genesis quiet switches became one, with the same behaviour (GL-450)
 - One shared text-escape helper replaces eleven copies (GL-560)
 - Build checks: more badge count tests (GL-528, GL-548), and landing now refuses a patch that would drop another test (GL-621)
-
-## v0.5.254 · Dec 18, 2026
-
-**🏗️ Buildings**
-- Where each one-per-empire building is built is now remembered per server, so it goes to the right section no matter which planets were read this session (BU-087)
-- Diplomatic Embassy counts as one per empire and shows "Already built on <planet>" (BU-086)
-- The cheapest-energy pick now happens with the table layout, which removes a second pass (BU-082)
-- Unused rate code was removed from Buildings, Research, Wormholes and Moons (BU-080)
-
-**🔬 Research**
-- The Ask for help bar does less work on every repaint (RE-079)
-- A stray dot was removed from the Ask for help setting's description (RE-080)
-- The Deliver column works out each row's copies once instead of several times (RE-082)
-
-**🚀 Fleet**
-- Report lists and Debris read game data through the shared data layer (FL-744, FL-745)
-- Recall and phalanx show the leader's short name (FL-783)
-- Unused Stations tab code was removed (FL-789)
-- Fleet Slots recognises the leader's vessel the way the game reports it now (GL-517)
-
-**🌐 Global**
-- Nearest-planet picks in Supply, Transfer, the fleet dialog and task data work again with the single saved map (GL-620)
-- The old map and ranks switches and six unused saved keys are gone (GL-610)
-- A Defend or Reinforce send the game refuses now says clearly that nothing launched (GL-531)
-- Badge actions are no longer counted twice (GL-377)
-- One shared time limit for game calls (GL-346)
-- Build checks: badge entries (GL-547), feature storage rules (GL-566) and a Data model sign-off check on every patch (GL-567)

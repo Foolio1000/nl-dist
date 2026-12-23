@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.273
+// @version      0.5.274
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.273", features: [] };
+    const NL = window.__nl2 = { version: "0.5.274", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -1332,10 +1332,15 @@ nxtSnap | 92_gl_task_data | retired
     };
     NL.css("gl-gs", ".nl2-gs-tag .nl2-gs-ly{font-weight:700;color:#e2e8f0}"
         + ".nl2-gs-extra.nl2-gs-hub > span:first-child{color:#7dd3fc}"
-        + "button.game-select > .game-select-label:has(+ .nl2-gs-tag){flex:0 1 auto}"
+        + "button.game-select > .game-select-label:has(+ .nl2-gs-tag){flex:none}"
         + "button.game-select > .nl2-gs-tag{flex:1 1 0%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
         + ".game-select-item[aria-selected=true] > .nl2-gs-tag{font-weight:500}"
-        + ".game-select-options:has(.nl2-gs-tag) > .game-select-item[aria-selected=true]:not(.nl2-gs-hub) > span:first-child{color:#dbeafe}");
+        + ".game-select-options:has(.nl2-gs-tag) > .game-select-item[aria-selected=true]:not(.nl2-gs-hub) > span:first-child{color:#dbeafe}"
+        + ".game-select-menu:not(.game-select-menu--clock) .game-select-item{white-space:nowrap}"
+        + ".game-select-menu:not(.game-select-menu--clock) .game-select-item > span:first-child{flex:none}"
+        + ".game-select-item > .nl2-gs-tag{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}"
+        + ".game-select-menu:has(.nl2-gs-tag) .game-select-item,button.game-select:has(> .nl2-gs-tag){font-size:14px}"
+        + ".game-select-menu[data-nl2-gs-w]{min-width:var(--nl2-gs-w)!important;max-width:calc(100vw - 16px)!important;translate:var(--nl2-gs-dx,0)}");
     const gsExtra = (o, base) => { const t = o.textContent; return base && t !== base && t.startsWith(base) ? t.slice(base.length) : ""; };
     function gsButton(btn) {
         const sel = NL.gsField(btn), lab = btn.querySelector(":scope > .game-select-label");
@@ -1343,8 +1348,40 @@ nxtSnap | 92_gl_task_data | retired
             return;
         const o = sel.options[sel.selectedIndex];
         gsTag(btn, lab, o ? gsExtra(o, (lab.firstChild && lab.firstChild.nodeType === 3 ? lab.firstChild.nodeValue : lab.textContent).trim()) : "");
+        const t = btn.querySelector(":scope > .nl2-gs-tag");
+        if (t)
+            requestAnimationFrame(() => { const full = t.scrollWidth > t.clientWidth + 1 ? o.textContent : ""; if ((t.getAttribute("data-nl2-tip") || "") !== full) {
+                if (full)
+                    t.setAttribute("data-nl2-tip", full);
+                else
+                    t.removeAttribute("data-nl2-tip");
+            } });
+    }
+    function gsWiden(lb) {
+        const menu = lb.closest(".game-select-menu");
+        if (!menu || menu.classList.contains("game-select-menu--clock"))
+            return;
+        requestAnimationFrame(() => {
+            if (!menu.isConnected)
+                return;
+            let need = 0;
+            for (const t of lb.querySelectorAll(":scope > .game-select-item > .nl2-gs-tag, :scope > .game-select-item > span:first-child"))
+                need = Math.max(need, t.scrollWidth - t.clientWidth);
+            if (need <= 1)
+                return;
+            const r = menu.getBoundingClientRect(), w = Math.min(window.innerWidth - 16, Math.ceil(r.width + need + 2));
+            menu.style.setProperty("--nl2-gs-w", w + "px");
+            menu.dataset.nl2GsW = String(w);
+            const over = r.left + w - (window.innerWidth - 8);
+            if (over > 0)
+                menu.style.setProperty("--nl2-gs-dx", -Math.min(over, Math.max(0, r.left - 8)) + "px");
+        });
     }
     function gsList(lb) {
+        gsListFill(lb);
+        gsWiden(lb);
+    }
+    function gsListFill(lb) {
         const btn = lb.id && document.querySelector("button.game-select[aria-controls=\"" + CSS.escape(lb.id) + "\"]"), sel = NL.gsField(btn);
         if (!sel)
             return;
@@ -8996,9 +9033,33 @@ nxtSnap | 92_gl_task_data | retired
             NL.onRssWeights(() => { MV_W = mvTable(); });
         const mvW = (name) => { const k = String(name || "").toLowerCase().replace(/[^a-z]/g, "").replace(/s$/, ""); return MV_W[k] || MV_W[k.replace(/core$/, "")] || 0; };
         const mvNum = (s) => parseFloat(String(s).replace(/,/g, "")) || 0;
+        const mvLatest = (re) => { const c = NL.cache && NL.cache.latest ? NL.cache.latest(re) : null; return c || null; };
+        const mvMastery = () => {
+            const c = mvLatest(/^\/api\/research(\?|$)/), d = c && c.data, l = d && (d.research || d.researchList || d);
+            if (!l || typeof l !== "object")
+                return 0;
+            const x = (Array.isArray(l) ? l : Object.values(l)).find((q) => q && q.key === "trade_mastery");
+            return x ? Math.max(0, Number(x.level != null ? x.level : x.currentLevel) || 0) : 0;
+        };
+        NL.mvFee = (hub, lvl) => {
+            let r = hub ? Number(hub.commissionRate) : NaN;
+            r = !Number.isFinite(r) || r < 0 ? 0.05 : r > 1 ? r / 100 : r;
+            return Math.max(0.01, r - Math.max(0, lvl || 0) * 0.005);
+        };
+        NL.mvNet = (get, fee) => (get > 0 ? Math.max(0, get - Math.max(1, Math.floor(get * fee + 1e-9))) : 0);
+        const mvHub = (id, hubs) => {
+            if (id == null)
+                return null;
+            if (hubs && hubs[id])
+                return hubs[id];
+            const c = mvLatest(/^\/api\/market\/hubs$/);
+            return ((c && c.data && c.data.hubs) || []).find((h) => String(h.id) === String(id)) || null;
+        };
+        const mvBookFee = () => { const c = mvLatest(/^\/api\/market\/order-book\?/), m = c && /[?&]hubId=(\d+)/.exec(c.path); return NL.mvFee(mvHub(m && m[1]), mvMastery()); };
+        const mvPct = (f) => +(f * 100).toFixed(2) + "%";
         const mvAmt = (txt) => { const m = String(txt).trim().match(/^([\d,.]+)\s+(.+?)\s*$/); return m ? { n: mvNum(m[1]), w: mvW(m[2]) } : null; };
         const mvOwn = (el) => [...el.childNodes].filter((n) => !(n.nodeType === 1 && n.classList.contains("nl2-mv"))).map((n) => n.textContent).join("");
-        function mvMark(host, pay, get) {
+        function mvMark(host, pay, get, fee) {
             let em = host.querySelector(":scope > .nl2-mv");
             if (!(pay > 0) || !(get > 0)) {
                 if (em)
@@ -9006,7 +9067,7 @@ nxtSnap | 92_gl_task_data | retired
                 return;
             }
             const pct = Math.round(get / pay * 100), txt = " \u00B7 Value " + pct + "%", cls = "nl2-mv " + (pct >= 100 ? "nl2-mv-g" : "nl2-mv-r");
-            const tip = "You pay " + Math.round(pay).toLocaleString() + " RSS \u00B7 you get " + Math.round(get).toLocaleString() + " RSS";
+            const tip = "You pay " + Math.round(pay).toLocaleString() + " RSS \u00B7 you get " + Math.round(get).toLocaleString() + " RSS" + (fee ? " after the " + mvPct(fee) + " fee" : "");
             if (!em) {
                 em = document.createElement("em");
                 host.appendChild(em);
@@ -9022,8 +9083,8 @@ nxtSnap | 92_gl_task_data | retired
             const sp = [...row.children].filter((e) => e.tagName === "SPAN" && !e.classList.contains("market-book-price") && !e.classList.contains("market-book-level-action"));
             if (sp.length < 2)
                 return;
-            const a = mvAmt(mvOwn(sp[0])), b = mvAmt(mvOwn(sp[1]));
-            mvMark(sp[1], a && a.n * a.w, b && b.n * b.w);
+            const a = mvAmt(mvOwn(sp[0])), b = mvAmt(mvOwn(sp[1])), fee = mvBookFee();
+            mvMark(sp[1], a && a.n * a.w, b && NL.mvNet(b.n, fee) * b.w, fee);
         }
         function mvTicket(form) {
             const rows = [...form.querySelectorAll(".market-ticket-summary > span")], st = (re) => { const s = rows.find((r) => re.test(mvOwn(r))); return s && s.querySelector("strong"); };
@@ -9080,8 +9141,8 @@ nxtSnap | 92_gl_task_data | retired
             NL.ooRow = (o, hubs, me) => {
                 const offer = +o.offerAmount || 0, left = o.offerRemaining != null ? +o.offerRemaining : offer, ask = +o.requestAmount || 0;
                 const pay = offer > 0 ? ask * left / offer : 0, get = left;
-                const pw = pay * mvW(o.requestResource), gw = get * mvW(o.offerResource);
-                const hub = hubs[o.hubId] || {};
+                const hub = hubs[o.hubId] || {}, fee = NL.mvFee(mvHub(o.hubId, hubs), mvMastery());
+                const pw = pay * mvW(o.requestResource), gw = NL.mvNet(get, fee) * mvW(o.offerResource);
                 return { id: o.id, hubId: o.hubId, hub: String(hub.name || ("Hub " + o.hubId)).replace(/^Hub\s+/i, ""), player: o.username || "", mine: !!(me && o.username && o.username === me), payK: o.requestResource, pay, getK: o.offerResource, get, rate: pay > 0 ? get / pay : 0, val: pw > 0 && gw > 0 ? Math.round(gw / pw * 100) : null, pw, gw, expiresAt: o.expiresAt };
             };
             const ooMyName = async () => {
@@ -17123,7 +17184,10 @@ nxtSnap | 92_gl_task_data | retired
                     document.querySelectorAll("table").forEach((t) => { if (/\/buildings\/[a-z_]+/.test(NL.route() || ""))
                         decorateTable(t); });
                 }
+                const BU002_ROUTE = /^\/(buildings|moons\/\d+)(\/|$)/;
                 NL.watch("img[src*=\"/api/images/buildings/\"]", (img) => {
+                    if (!BU002_ROUTE.test(location.pathname))
+                        return;
                     const w = img.parentElement;
                     if (!w || /entity-image-(xs|sm)\b/.test(w.className))
                         return;
