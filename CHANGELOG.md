@@ -2,6 +2,22 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.279 · Dec 23, 2026
+
+Fixes for the game's 24 Dec "Player requests" update.
+
+**🏗️ Buildings**
+- Table View shows building and queued rows again, with their countdown and Cancel (BU-094)
+- Cancelling a running upgrade warns about the 10% loss again, on the card, in the queue panel and on moons (BU-095)
+
+**🌙 Moons**
+- The moon Buildings Table View works again (MO-095)
+- A moon that is building is no longer shown as idle now that moons have more than one build place (GL-688)
+
+**🚀 Fleet**
+- After an early patrol recall, its home time shows the game's 10 minutes (GL-689)
+- Editing a route's target or resource keeps its cargo ship choice (FL-848)
+
 ## v0.5.278 · Dec 23, 2026
 
 **🚀 Fleet**
@@ -218,16 +234,3 @@ Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
 **🌙 Moons**
 - The Moons Select All switch was retired; the button always shows, as before (MO-082)
-
-## v0.5.259 · Dec 19, 2026
-
-**🚀 Fleet**
-- The "Route(s) paused" badge opens Transfer with the Routes section open again (FL-802)
-- Transfer's action buttons stay inside their column (FL-803)
-- Spy and attack sims follow the game's sim rules, and Simulate notes the leader's bonuses (FL-775)
-- Large Fleet files were split into smaller ones, with no change on screen (FL-728, FL-739, FL-583, FL-729)
-
-**🌐 Global**
-- One shared button and chip style for our own controls; toggles light up blue when on (GL-564, EM-003)
-- The old hand-built tables in Market, Moons, Moon Scans, Station Defense, Stations, Mining and PVE, Research, the launch dialog ship list and Active fleet details were removed; every table is now the shared one (GL-433)
-- One shared way to read the game's page data behind an element (GL-426)

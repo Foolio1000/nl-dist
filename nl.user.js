@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.278
+// @version      0.5.279
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.278", features: [] };
+    const NL = window.__nl2 = { version: "0.5.279", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -5269,7 +5269,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (m && m.name && m.id != null)
                             ids[cleanName(m.name)] = m.id;
                         if (m && m.name && q)
-                            mq[cleanName(m.name)] = Number(q.used) < Number(q.max);
+                            mq[cleanName(m.name)] = !(Number(q.used) > 0);
                     }
                 moonQ = mq;
                 glSave("moonQ", mq);
@@ -7227,7 +7227,8 @@ nxtSnap | 92_gl_task_data | retired
             if (m && m.status !== "returning") {
                 const now = Date.now(), dep = slT(m.departsAt) || slT(m.createdAt), arr = slT(m.arrivesAt);
                 const out = m.status === "outbound" && dep ? Math.max(0, now - dep) : (arr && dep && arr > dep ? arr - dep : 0);
-                slList = slList.map((x) => (x === m ? { ...x, status: "returning", _nlHome: out ? now + out : 0 } : x));
+                const home = m.missionType === "patrol" ? now + 600000 : out ? now + out : 0;
+                slList = slList.map((x) => (x === m ? { ...x, status: "returning", _nlHome: home } : x));
                 slRender();
             }
             slCheck(300, slW(true));
@@ -17504,7 +17505,7 @@ nxtSnap | 92_gl_task_data | retired
             desc: "BU-022: cancelling the building upgrade that is in progress (planets and moons) always shows the game's own \"Cancel Upgrade? Only 90% refunded\" warning; queued items cancel without one.",
             init() {
                 const KEY = "cancel_warn_dismissed";
-                const ACTIVE = ".building-card.upgrading .building-upgrading .cancel-btn, .moon-queue-banner .queue-cancel-btn, .entity-bcard.upgrading .moon-bcard-upgrading button";
+                const ACTIVE = ".building-card.upgrading .building-progress .cancel-btn, .bld-queue-item.active .bld-queue-cancel, .entity-bcard.upgrading .moon-bcard-upgrading:not(.moon-bcard-waiting) button";
                 document.addEventListener("click", (e) => {
                     const t = e.target && e.target.closest && e.target.closest("button");
                     if (!t || !t.matches(ACTIVE))
@@ -17889,7 +17890,7 @@ nxtSnap | 92_gl_task_data | retired
                 };
                 const resKey = (alt) => String(alt || "").trim().toLowerCase().replace(/[\s-]+/g, "");
                 const costsOf = (card) => {
-                    const sps = [...card.querySelectorAll(".building-costs > span:not(.build-time), .building-repair-action .repair-building-costs > span")];
+                    const sps = [...card.querySelectorAll(":not(.building-next-order) > .building-costs > span:not(.build-time), .building-repair-action .repair-building-costs > span")];
                     return sps.map((sp) => {
                         const img = sp.querySelector("img.game-resource-icon"), alt = img ? img.getAttribute("alt") : "?";
                         return { k: resKey(alt), name: alt, src: img ? img.getAttribute("src") : null, v: Number(txt(sp).replace(/[^\d]/g, "")) || 0, short: sp.classList.contains("insufficient") };
@@ -17911,7 +17912,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (k === "bring")
                         return a.querySelector(":scope > .construction-supply-trigger");
                     if (k === "cancel")
-                        return card.querySelector(".building-upgrading .cancel-btn");
+                        return a.querySelector(":scope > .building-progress > .cancel-btn") || a.querySelector(":scope > .building-waiting-level > .cancel-btn");
                     if (k === "repair")
                         return a.querySelector(".building-repair-action .repair-building-btn");
                     if (k === "demolish")
@@ -17926,6 +17927,8 @@ nxtSnap | 92_gl_task_data | retired
                     if (k === "up")
                         b.click();
                     else if (k === "bring")
+                        b.click();
+                    else if (k === "cancel" && b.parentElement.classList.contains("building-progress"))
                         b.click();
                     else if (k === "cancel")
                         b.click();
@@ -18026,12 +18029,13 @@ nxtSnap | 92_gl_task_data | retired
                 const pill = (t, cls, tip) => { const p = NL.h("span", { class: "nl2-t-pill" + (cls ? " " + cls : "") }, t); if (tip && NL.tip)
                     NL.tip(p, tip); return p; };
                 function statusOf(card) {
-                    const ul = card.querySelector(".building-upgrading-line");
-                    if (ul) {
-                        const sp = [...ul.querySelectorAll(":scope > span:not(.building-upgrading-separator):not(.qol-completion)")].find((x) => !x.matches(".game-glyph, .ui-icon, [class*=\"glyph\"]") && txt(x));
-                        const t = sp ? txt(sp) : ul.querySelector(".qol-completion, .countdown, time") ? "Building" : "Queued";
-                        return { t, cls: /queued/i.test(t) ? "nl2-t-pill-indigo" : "nl2-t-pill-ok" };
+                    const pg = card.querySelector(".building-action-area > .building-progress");
+                    if (pg) {
+                        const w = txt(pg.querySelector(".building-progress-text > strong"));
+                        return { t: w && !/\d/.test(w) ? w : "Building", cls: "nl2-t-pill-ok" };
                     }
+                    if (card.querySelector(".building-action-area > .building-waiting-level"))
+                        return { t: "Queued", cls: "nl2-t-pill-indigo" };
                     if (card.querySelector(".building-action-area > .building-maxed"))
                         return { t: "Max Level", cls: "", place: "cmp" };
                     const sd = card.querySelector(".building-action-area > .building-sentinel-disabled");
@@ -18082,11 +18086,17 @@ nxtSnap | 92_gl_task_data | retired
                     const costs = costsOf(card), by = {};
                     costs.forEach((c) => { by[c.k] = c; });
                     const rare = costs.filter((c) => !RES.includes(c.k));
-                    const cd = card.querySelector(".qol-completion .countdown"), bt = card.querySelector(".building-costs > .build-time");
+                    const cd = card.querySelector(".qol-completion .countdown"), bt = card.querySelector(":not(.building-next-order) > .building-costs > .build-time");
                     const tstd = NL.buTimeStd !== false && NL.btGameText, cdP = tstd && cd && NL.btParse(txt(cd)), btP = tstd && bt && NL.btParse(txt(bt));
                     const cdS = cdP ? cdP.sec : null, btS = btP ? btP.sec : null;
                     const st = statusOf(card);
                     const vals = { level: lvEl ? (lvEl.getAttribute("data-nl2-bt-lv") || txt(lvEl).replace(/^lv\.?\s*/i, "")) : "\u2014", en: en ? en.getAttribute("data-nl2-en-adj") || txt(en) : "", roi: roi ? txt(roi).replace(/^ROI\s*/i, "") : "", time: cd ? (tstd && NL.btGameText(txt(cd))) || txt(cd) : bt ? (tstd && NL.btGameText(txt(bt))) || txt(bt) : st && /^queued$/i.test(st.t) ? (pbtOf(key) && NL.fmtDur ? NL.fmtDur(pbtOf(key)) : "Waiting") : "" };
+                    if (lvEl && st) {
+                        const pl = /(\d+)/.exec(txt(card.querySelector(".building-action-area > .building-progress > .building-progress-text > strong")) || txt(card.querySelector(".building-action-area > .building-waiting-level strong")));
+                        const cur = /^(\d+)/.exec(vals.level || "");
+                        if (pl && cur && +pl[1] > +cur[1])
+                            vals.level = cur[1] + " \u2192 " + pl[1];
+                    }
                     const tips = { name: [key, c2 ? txt(c2) : "", dmg ? txt(dmg) : ""].filter(Boolean).join("\n") }, cellCls = {}, sortVals = {}, sig = {};
                     let enBest = false;
                     if (en) {
@@ -18312,7 +18322,7 @@ nxtSnap | 92_gl_task_data | retired
                         if (!chip)
                             return;
                         chips.push(chip);
-                        if (!tv || !chip.hasAttribute("data-nl2-en-per") || card.classList.contains("nl2-hidden-card") || card.querySelector(".building-upgrading")
+                        if (!tv || !chip.hasAttribute("data-nl2-en-per") || card.classList.contains("nl2-hidden-card") || card.querySelector(".building-action-area > .building-progress, .building-action-area > .building-waiting-level")
                             || !card.querySelector(".building-costs") || NO_CHEAP.includes(txt(card.querySelector("h4.building-name"))))
                             return;
                         const st = statusOf(card);
@@ -22765,7 +22775,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return false;
                 };
-                const BU_ACTIVE = ".building-card.upgrading .building-upgrading .cancel-btn, .moon-queue-banner:not(.dockyard-queue) .queue-cancel-btn, .entity-bcard.upgrading .moon-bcard-upgrading button";
+                const BU_ACTIVE = ".building-card.upgrading .building-progress .cancel-btn, .bld-queue-item.active .bld-queue-cancel, .entity-bcard.upgrading .moon-bcard-upgrading:not(.moon-bcard-waiting) button";
                 NL.css("sh-cancel-warn", "body[data-nl2-cw] .confirm-overlay .confirm-dialog label.confirm-checkbox{display:none!important}");
                 document.addEventListener("click", (e) => {
                     const t = e.target && e.target.closest && e.target.closest("button");
@@ -30905,7 +30915,10 @@ nxtSnap | 92_gl_task_data | retired
                             lost.push("hidden");
                         if (wasHid)
                             setHide("rt" + r.id, false);
-                        return lost.length ? " The new route could not be " + (newId == null ? "found to " + (lost.length > 1 ? "pause and hide" : lost[0] === "paused" ? "pause" : "hide") : "paused") + " it: check it on Logistics." : "";
+                        const ships = Array.isArray(r.allowedShips) && r.allowedShips.length ? r.allowedShips.slice() : null;
+                        const shipsLost = !!ships && !(newId != null && (await rtCall("/api/logistics/routes/" + newId + "/ships", "PUT", { ships })).ok);
+                        const why = lost.length ? " The new route could not be " + (newId == null ? "found to " + (lost.length > 1 ? "pause and hide" : lost[0] === "paused" ? "pause" : "hide") : "paused") + " it: check it on Logistics." : "";
+                        return why + (shipsLost ? " Its ship choice could not be carried over: set it again on Logistics." : "");
                     };
                     const finish = (lost) => lost ? done("Saved: " + rtDesc({ ...r, ...body }) + "." + lost, true, false) : done("Route saved: " + rtDesc({ ...r, ...body }) + ".", false, false);
                     if (rtInPlace(r, ed)) {
@@ -40827,7 +40840,7 @@ nxtSnap | 92_gl_task_data | retired
             NL._kick();
         });
         const moId = () => (location.pathname.match(/^\/moons\/(\d+)/) || [])[1] || null;
-        const moCardName = (card) => ((card.querySelector(".entity-bcard-name") || {}).textContent || "").trim();
+        const moCardName = (card) => ((card.querySelector(".moon-bcard-title, .entity-bcard-name") || {}).textContent || "").trim();
         const moDef = (card) => {
             const d = moData[moId()], n = moCardName(card);
             if (!d || !n)
@@ -41931,8 +41944,9 @@ nxtSnap | 92_gl_task_data | retired
                     ".nl2-mtt-tv input{margin:0;cursor:pointer}",
                     ".nl2-mod-row:has(>.nl2-mtt-tv){gap:12px}",
                 ].join(""));
-                const cardsOf = (grid) => [...grid.querySelectorAll(":scope > .entity-bcard")].filter((c) => c.querySelector(".entity-bcard-name"));
-                const keyOf = (card) => txt(card.querySelector(".entity-bcard-name"));
+                const NAME = ".moon-bcard-title, .entity-bcard-name", UP = ".moon-bcard-footer > .moon-bcard-upgrading:not(.moon-bcard-waiting)", WAIT = ".moon-bcard-footer > .moon-bcard-waiting";
+                const cardsOf = (grid) => [...grid.querySelectorAll(":scope > .entity-bcard")].filter((c) => c.querySelector(NAME));
+                const keyOf = (card) => txt(card.querySelector(NAME));
                 const cardOf = (key) => [...document.querySelectorAll(".moon-view .entity-building-grid > .entity-bcard")].find((c) => keyOf(c) === key) || null;
                 const demOn = (card) => { const pg = card.closest(".moon-page"); return !!(pg && pg.hasAttribute("data-nl2-mod")); };
                 const btnOf = (card, k) => {
@@ -41941,7 +41955,7 @@ nxtSnap | 92_gl_task_data | retired
                     if (k === "bring")
                         return card.querySelector(".moon-bcard-upgrade > .construction-supply-trigger");
                     if (k === "cancel")
-                        return card.querySelector(".moon-bcard-upgrading > button");
+                        return card.querySelector(UP + " > button") || [...card.querySelectorAll(WAIT + " > button")].pop() || null;
                     if (k === "demolish")
                         return demOn(card) ? card.querySelector(".moon-bcard-footer > div > .entity-btn-demolish") : null;
                     return null;
@@ -41953,6 +41967,8 @@ nxtSnap | 92_gl_task_data | retired
                     if (k === "up")
                         b.click();
                     else if (k === "bring")
+                        b.click();
+                    else if (k === "cancel" && b.closest(".moon-bcard-waiting"))
                         b.click();
                     else if (k === "cancel")
                         b.click();
@@ -42031,13 +42047,36 @@ nxtSnap | 92_gl_task_data | retired
                     inp.addEventListener("click", (e) => e.stopPropagation());
                     return NL.h("span", { class: "nl2-mtt-pw" }, inp, "%");
                 }
+                const numOf = (s) => { const m = /([+\-−]?)\s*([\d.,]+)/.exec(s || ""); return m ? Number(m[2].replace(/,/g, "")) * (m[1] === "-" || m[1] === "\u2212" ? -1 : 1) : NaN; };
+                function levelsOf(card) {
+                    return [...card.querySelectorAll(".moon-levels .moon-levels-row")].map((r) => {
+                        const dt = r.querySelector("dt"), dd = r.querySelector("dd"), img = dt && dt.querySelector("img.game-resource-icon");
+                        const label = txt(dt && (dt.querySelector("span") || dt)), curT = txt(dd && dd.querySelector(":scope > span")), nextT = txt(dd && dd.querySelector(":scope > strong"));
+                        const src = img ? img.getAttribute("src") : null, en = /^energy$/i.test(label) || /\/energy\.\w+$/i.test(src || "");
+                        const cur = numOf(curT), next = nextT ? numOf(nextT) : null;
+                        return { label, src, alt: img ? img.getAttribute("alt") || label : label, en, curT, nextT, cur: isFinite(cur) ? cur : 0, next: next != null && isFinite(next) ? next : null, ph: /\/\s*\S+$/.test(curT || nextT) };
+                    }).filter((x) => x.curT || x.nextT);
+                }
+                function fxOfLevel(x) {
+                    const f1 = (n) => (n > 0 ? "+" : "") + n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "/h";
+                    let v = x.curT || x.nextT, tip = "";
+                    if (x.ph && x.next != null && NL.moProdGain !== false) {
+                        v = f1(x.next - x.cur);
+                        tip = "Next level: " + v + "\nTotal now " + (x.curT || "0") + ", next level " + x.nextT;
+                    }
+                    else if (!x.ph && x.next != null)
+                        v = (x.curT ? x.curT + " \u2192 " : "") + x.nextT;
+                    return { t: x.src ? v : x.label + " " + v, src: x.src, alt: x.alt, bad: /^[-−]\s*[\d.,]*[1-9]/.test(v), tip };
+                }
                 function rowOf(card) {
                     const key = keyOf(card), hid = card.classList.contains("nl2-hidden-card"), isNew = card.classList.contains("is-new");
                     const lvEl = card.querySelector(".entity-bcard-level"), lvN = Number((/(\d+)/.exec(txt(lvEl)) || [])[1]);
-                    const max = !!card.querySelector(".moon-bcard-footer > .entity-max-level"), up = card.querySelector(".moon-bcard-footer > .moon-bcard-upgrading");
-                    const vals = {}, tips = { name: txt(card.querySelector(".entity-bcard-desc")) ? key + "\n" + txt(card.querySelector(".entity-bcard-desc")) : "" }, cellCls = {}, sig = {};
-                    vals.level = isNew || !(lvN >= 0) || !lvEl ? (txt(lvEl) || "\u2014") : max ? String(lvN) : lvN + " \u2192 " + (lvN + 1);
-                    const enSt = [...card.querySelectorAll(".entity-bcard-stat")].find((s) => /^[+\-−]?\s*[\d.,]+\s*energy$/i.test(txt(s.querySelector(":scope > span") || s)));
+                    const max = !!card.querySelector(".moon-bcard-footer > .entity-max-level"), up = card.querySelector(UP), waits = [...card.querySelectorAll(WAIT)];
+                    const lastQ = waits.length ? Number((/(\d+)/.exec(txt(waits[waits.length - 1].querySelector(":scope > span"))) || [])[1]) : NaN;
+                    const row0 = {}, vals = {}, tips = { name: txt(card.querySelector(".entity-bcard-desc")) ? key + "\n" + txt(card.querySelector(".entity-bcard-desc")) : "" }, cellCls = {}, sig = {};
+                    vals.level = isNew || !(lvN >= 0) || !lvEl ? (txt(lvEl) || "\u2014") : max ? String(lvN) : lvN + " \u2192 " + (lastQ > lvN ? lastQ : lvN + 1);
+                    const lvls = levelsOf(card), lvEn = lvls.find((x) => x.en);
+                    const enSt = lvEn ? null : [...card.querySelectorAll(".entity-bcard-stat")].find((s) => /^[+\-−]?\s*[\d.,]+\s*energy$/i.test(txt(s.querySelector(":scope > span") || s)));
                     const enSp = enSt && enSt.querySelector(":scope > span");
                     vals.en = enSt ? (enSt.getAttribute("data-nl2-mt-en") || txt(enSp).replace(/\s*energy$/i, "")) : "";
                     const enN = Number(String(vals.en).replace(/[,+\s]/g, "").replace("\u2212", "-"));
@@ -42046,7 +42085,14 @@ nxtSnap | 92_gl_task_data | retired
                     const enBest = !!(enSp && enSp.hasAttribute("data-nl2-mt-best"));
                     if (enSt)
                         tips.en = enSt.getAttribute("data-nl2-tip") || "";
-                    const fxs = [...card.querySelectorAll(".entity-bcard-stat")].filter((s) => s !== enSt).map((s) => {
+                    if (lvEn) {
+                        const net = lvEn.next != null ? lvEn.next - lvEn.cur : lvN > 0 ? lvEn.cur / lvN : lvEn.cur;
+                        vals.en = (net > 0 ? "+" : "") + net.toFixed(1);
+                        cellCls.en = net > 0 ? "nl2-t-ok" : net < 0 ? "nl2-t-warn" : "";
+                        tips.en = lvEn.next != null ? vals.en + " energy for the next level (now " + lvEn.curT + ", next level " + lvEn.nextT + ")" : vals.en + " energy for the next level";
+                        row0.enNet = net;
+                    }
+                    const fxs = lvls.length ? lvls.filter((x) => !x.en).map(fxOfLevel) : [...card.querySelectorAll(".entity-bcard-stat")].filter((s) => s !== enSt).map((s) => {
                         const sp = s.querySelector(":scope > span"), img = s.querySelector("img.game-resource-icon"), t0 = txt(sp || s);
                         const t = (sp && sp.getAttribute("data-nl2-mt-pg")) || t0;
                         return { t, src: img ? img.getAttribute("src") : null, alt: img ? img.getAttribute("alt") : "", bad: /^[-−]\s*[\d.,]*[1-9]/.test(t), tip: (sp && sp.getAttribute("data-nl2-mt-pt")) || "" };
@@ -42082,7 +42128,7 @@ nxtSnap | 92_gl_task_data | retired
                     sig.rare = rare.map((c) => c.k + c.v + (c.short ? "!" : "")).join(",");
                     const cd = up && up.querySelector(".countdown"), bt = card.querySelector(".moon-bcard-upgrade .entity-bcard-time");
                     const cdT = cd ? txt(cd) : "", btT = bt ? txt(bt) : "", std = NL.moTimeStd !== false && NL.btGameText;
-                    vals.time = cd ? (std && NL.btGameText(cdT)) || cdT : bt ? (std && NL.btGameText(btT)) || btT : "";
+                    vals.time = cd ? (std && NL.btGameText(cdT)) || cdT : waits.length ? "Waiting" : bt ? (std && NL.btGameText(btT)) || btT : "";
                     const cdP = std && cd && NL.btParse(cdT);
                     if (cdP && cdP.sec > 0 && NL.clock)
                         tips.time = "Done " + NL.clock(Math.floor((Date.now() + cdP.sec * 1000) / 60000) * 60000);
@@ -42095,17 +42141,23 @@ nxtSnap | 92_gl_task_data | retired
                     sig.power = power ? power.v + "/" + power.max : "-";
                     const btn = {};
                     ["up", "bring", "cancel", "demolish"].forEach((k) => { btn[k] = btnOf(card, k); });
+                    if (up || waits.length) {
+                        btn.up = null;
+                        btn.bring = null;
+                    }
                     sig.btn = ["up", "bring", "cancel", "demolish"].map((k) => (btn[k] ? k + (btn[k].disabled ? "0" : "1") + txt(btn[k]) : "")).join("|");
-                    const row = { key, vals, tips, cellCls, sig, btn, by, rare, fxs, enBest, roiBest, power, hid };
+                    const row = Object.assign(row0, { key, vals, tips, cellCls, sig, btn, by, rare, fxs, enBest, roiBest, power, hid, busy: !!(up || waits.length) });
                     const blockEl = NL.moTblBlocked !== false && !up && !max && !card.querySelector(".moon-bcard-upgrade, .entity-bcard-costs")
                         ? [...card.querySelectorAll(".moon-bcard-footer > div")].find((d) => !d.className && !d.querySelector("button") && txt(d)) : null;
                     const blocked = blockEl ? txt(blockEl) : "";
-                    const st = up ? { t: "Building", cls: "nl2-t-pill-ok", tip: txt(up.querySelector(":scope > span")) || txt(up) } : max ? { t: "Max Level", cls: "" } : blocked ? { t: blocked, cls: "nl2-mtt-blk", tip: blocked } : null;
+                    const qTip = waits.map((w) => txt(w.querySelector(":scope > span")) + " queued").join("\n");
+                    const st = up ? { t: "Building" + (waits.length ? " \u00B7 " + waits.length + " queued" : ""), cls: "nl2-t-pill-ok", tip: [txt(up.querySelector(":scope > span")) || txt(up), qTip].filter(Boolean).join("\n") }
+                        : waits.length ? { t: "Queued", cls: "nl2-t-pill-ok", tip: qTip } : max ? { t: "Max Level", cls: "" } : blocked ? { t: blocked, cls: "nl2-mtt-blk", tip: blocked } : null;
                     if (st) {
                         row.span = { from: "ore", to: "rare", cell: () => pill(st.t, st.cls + " nl2-mtt-st", st.tip) };
                         sig._span = st.t;
                     }
-                    row.place = NL.moTblSecs === false || up ? null : max ? "cmp" : blocked ? "una" : null;
+                    row.place = NL.moTblSecs === false || up || waits.length ? null : max ? "cmp" : blocked ? "una" : null;
                     const det = detailOf(card, key);
                     if (det) {
                         row.detail = det;
@@ -42151,7 +42203,7 @@ nxtSnap | 92_gl_task_data | retired
                         ],
                         actions: { w: 96, empty: { label: "" }, list: [
                                 { k: "bring", label: "Bring", cls: "nl2-t-b-amber", show: (r) => !!r.btn.bring && !r.btn.demolish, tip: (r) => "Bring missing resources" + (r.btn.up && txt(r.btn.up) ? "\nUpgrade: " + txt(r.btn.up) : ""), run: (r) => press(r, "bring") },
-                                { k: "up", cls: "nl2-t-b-ok", show: (r) => !!r.btn.up && !r.btn.bring && !r.btn.demolish, label: (r) => { const s = txt(r.btn.up), m = /upgrade\s+to\s+(?:lv\.?|level)\s*(\d+)/i.exec(s); return m ? "\u2191 to lvl " + m[1] : /^build$/i.test(s) ? "\u2191 to lvl 1" : s || "Upgrade"; }, enabled: (r) => !r.btn.up.disabled, tip: (r) => (r.btn.up.disabled ? txt(r.btn.up) : ""), run: (r) => press(r, "up") },
+                                { k: "up", cls: "nl2-t-b-ok", show: (r) => !!r.btn.up && !r.btn.bring && !r.btn.demolish, label: (r) => { const s = txt(r.btn.up), m = /(?:upgrade\s+to\s+|^)(?:lv\.?|level)\s*(\d+)/i.exec(s); return m ? "\u2191 to lvl " + m[1] : /^build$/i.test(s) ? "\u2191 to lvl 1" : s || "Upgrade"; }, enabled: (r) => !r.btn.up.disabled, tip: (r) => (r.btn.up.disabled ? txt(r.btn.up) : ""), run: (r) => press(r, "up") },
                                 { k: "cancel", label: "Cancel", cls: "nl2-t-b-bad", show: (r) => !!r.btn.cancel && !r.btn.demolish, run: (r) => press(r, "cancel") },
                                 { k: "demolish", label: "Demolish", cls: "nl2-t-b-bad", show: (r) => !!r.btn.demolish && !r.open, enabled: (r) => !r.btn.demolish.disabled, tip: (r) => txt(r.btn.demolish), run: (r) => press(r, "demolish") },
                             ] },
@@ -42206,6 +42258,29 @@ nxtSnap | 92_gl_task_data | retired
                         }
                         else
                             rows.push(r);
+                    });
+                    const W = (k) => (NL.buRoi && NL.buRoi.weight ? NL.buRoi.weight(k) : null), rpeL = [];
+                    rows.forEach((r) => {
+                        if (!(r.enNet > 0) || r.busy || r.span)
+                            return;
+                        let cost = 0;
+                        for (const c of [...RES.map((k) => r.by[k]).filter(Boolean), ...r.rare]) {
+                            const wt = W(c.k);
+                            if (wt == null) {
+                                cost = NaN;
+                                break;
+                            }
+                            cost += c.v * wt;
+                        }
+                        if (isFinite(cost) && cost > 0)
+                            rpeL.push({ r, rpe: Math.round(cost / r.enNet) });
+                    });
+                    const bestE = rpeL.length >= 2 ? rpeL.reduce((a, b) => (b.rpe < a.rpe ? b : a)) : null;
+                    rpeL.forEach((x) => {
+                        x.r.tips.en += "\n" + x.rpe.toLocaleString("en-US") + " RSS per energy" + (x === bestE ? "\nCheapest energy on this moon" : "");
+                        if (x === bestE)
+                            x.r.enBest = true;
+                        x.r.sig.en = x.r.vals.en + "|" + (x.r.cellCls.en || "") + "|" + x.r.tips.en + (x.r.enBest ? "|best" : "");
                     });
                     if (!rows.length && hid.length && NL.moTblNone !== false)
                         rows.push({ key: "_none", none: true, btn: {}, open: false, hid: false, cls: "nl2-mtt-none-row", span: { from: "name", to: "time", cell: () => NL.h("span", { class: "nl2-mtt-none-t" }, "All " + hid.length + " buildings are hidden. Open Hidden below to show them again.") } });
@@ -54890,9 +54965,9 @@ nxtSnap | 92_gl_task_data | retired
                             {}
                         ] },
                     { k: "mo", page: ".moon-view[data-nl2-mt]", box: ".entity-building-grid", row: ".entity-bcard", cols: [
-                            { l: "Name", key: at(".entity-bcard-name") },
+                            { l: "Name", key: at(".moon-bcard-title, .entity-bcard-name") },
                             { l: "Level", key: at(".entity-bcard-level") },
-                            { l: "Effect", key: at(".entity-bcard-stats") },
+                            { l: "Effect", key: at(".moon-levels, .entity-bcard-stats") },
                             { l: "Power" },
                             { l: "ROI", key: at(".nl2-moroi") },
                             R("Ore", "[data-nl2-mt-c=\"1\"]"),
