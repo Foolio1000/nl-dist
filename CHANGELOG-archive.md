@@ -1,5 +1,15 @@
 # Release notes archive
 
+## v0.5.262 · Dec 19, 2026
+
+**🚀 Fleet**
+- Debris To collect rows show Phase time as the flight out only, matching Active and Fleets on the way (FL-809)
+- Fleet launches now log our time estimate against the game's real times for every mission type, so gaps can be found and fixed (FL-808)
+- A flaky Fleet check was made steady, with no change on screen (FL-807)
+
+**🌐 Global**
+- The Ask for help bar no longer makes an extra jobs read when a page opens with several build cards (GL-629)
+
 ## v0.5.261 · Dec 19, 2026
 
 **🌐 Global**

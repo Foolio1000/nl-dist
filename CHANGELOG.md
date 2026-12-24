@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.283 · Dec 24, 2026
+
+**🚀 Fleet**
+- Draw results show in yellow on Fleet > Reports and Pirates Battle Reports, since they're warnings (FL-853)
+
+**Behind the scenes**
+- Empire, Overview and Command Center code tidied, and three old switches retired, with nothing visible changing (EM-074, EM-075, EM-078, OV-030)
+- A stale test baseline line removed (GL-703)
+
 ## v0.5.282 · Dec 24, 2026
 
 **🏗️ Buildings**
@@ -251,13 +260,3 @@ Fixes for the game's 24 Dec "Player requests" update.
 **🌐 Global**
 - S0 has no Bio supply, so the Low Bio warning and Rare deliver's Bio checks are off there (GL-628)
 - Internal: every staged change now says how the project wiki changes, so the wiki stays current (GL-630)
-
-## v0.5.262 · Dec 19, 2026
-
-**🚀 Fleet**
-- Debris To collect rows show Phase time as the flight out only, matching Active and Fleets on the way (FL-809)
-- Fleet launches now log our time estimate against the game's real times for every mission type, so gaps can be found and fixed (FL-808)
-- A flaky Fleet check was made steady, with no change on screen (FL-807)
-
-**🌐 Global**
-- The Ask for help bar no longer makes an extra jobs read when a page opens with several build cards (GL-629)
