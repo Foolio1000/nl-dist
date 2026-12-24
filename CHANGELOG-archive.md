@@ -1,5 +1,13 @@
 # Release notes archive
 
+## v0.5.261 · Dec 19, 2026
+
+**🌐 Global**
+- Internal clean-up: an old page-detection switch was retired and every planet check now states what happens on a fresh tab, with no change on screen (GL-619)
+
+**🌙 Moons**
+- The last moon switches were retired and old unused moon code removed, with no change on screen (MO-082)
+
 ## v0.5.260 · Dec 19, 2026
 
 **🚀 Fleet**

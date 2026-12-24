@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.281
+// @version      0.5.282
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.281", features: [] };
+    const NL = window.__nl2 = { version: "0.5.282", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -17779,6 +17779,8 @@ nxtSnap | 92_gl_task_data | retired
                         return a.querySelector(".building-repair-action .repair-building-btn");
                     if (k === "demolish")
                         return a.querySelector(":scope > .demolish-btn");
+                    if (k === "nextbring")
+                        return a.querySelector(":scope > .building-next-order > .construction-supply-trigger");
                     if (k === "next")
                         return a.querySelector(":scope > .building-next-order > .upgrade-btn");
                     return null;
@@ -17801,6 +17803,8 @@ nxtSnap | 92_gl_task_data | retired
                     else if (k === "demolish")
                         b.click();
                     else if (k === "next")
+                        b.click();
+                    else if (k === "nextbring")
                         b.click();
                 };
                 const detCache = new Map();
@@ -18035,7 +18039,7 @@ nxtSnap | 92_gl_task_data | retired
                         } });
                         const nsig = { level: "n" + (nlv ? nlv[1] : ""), time: nbt ? txt(nbt) : "", rare: ncs.filter((c) => !RES.includes(c.k)).map((c) => c.k + c.v + (c.short ? "!" : "")).join(",") };
                         RES.forEach((k) => { const c = nby[k]; nsig[k] = c ? c.v + (c.short ? "!" + ntips[k] : "") : "-"; });
-                        row.after = [{ key: key + " \u203A next", of: key, sub: true, place: "sub", vals: { level: nlv ? "\u2192 " + nlv[1] : "", en: NL.h("span"), roi: NL.h("span"), time: nbt ? (tstd && NL.btGameText(txt(nbt))) || txt(nbt) : "" }, tips: ntips, cellCls: ncc, sortVals: {}, sig: nsig, by: nby, rare: ncs.filter((c) => !RES.includes(c.k)), fxs: [], fx: [], btn: { up: nb }, hid: false }];
+                        row.after = [{ key: key + " \u203A next", of: key, sub: true, place: "sub", vals: { level: nlv ? "\u2192 " + nlv[1] : "", en: NL.h("span"), roi: NL.h("span"), time: nbt ? (tstd && NL.btGameText(txt(nbt))) || txt(nbt) : "" }, tips: ntips, cellCls: ncc, sortVals: {}, sig: nsig, by: nby, rare: ncs.filter((c) => !RES.includes(c.k)), fxs: [], fx: [], btn: { up: nb, bring: no.querySelector(":scope > .construction-supply-trigger") }, hid: false }];
                     }
                     return { row, sec: secOf(card) };
                 }
@@ -18109,7 +18113,7 @@ nxtSnap | 92_gl_task_data | retired
                         ],
                         actions: { w: 90, empty: { label: "" }, list: [
                                 { k: "repair", label: "Repair", cls: "nl2-t-b-ok", show: (r) => !!r.btn.repair, enabled: (r) => !r.btn.repair.disabled, tip: (r) => txt(r.btn.repair), run: (r) => press(r, "repair") },
-                                { k: "bring", label: "Bring", cls: "nl2-t-b-amber", show: (r) => !!r.btn.bring && !demOn(), tip: (r) => "Bring missing resources" + (r.btn.up && txt(r.btn.up) ? "\nUpgrade: " + txt(r.btn.up) : ""), run: (r) => press(r, "bring") },
+                                { k: "bring", label: "Bring", cls: "nl2-t-b-amber", show: (r) => !!r.btn.bring && !demOn(), tip: (r) => "Bring missing resources" + (r.btn.up && txt(r.btn.up) ? "\nUpgrade: " + txt(r.btn.up) : ""), run: (r) => press(r, r.sub ? "nextbring" : "bring") },
                                 { k: "up", cls: "nl2-t-b-ok", show: (r) => !!r.btn.up && !r.btn.bring && !demOn(), label: (r) => { const m = /(?:upgrade\s+to\s+lv\.?|queue\s+level)\s*(\d+)/i.exec(txt(r.btn.up)); return m ? "\u2191 to lvl " + m[1] : txt(r.btn.up) || "Upgrade"; }, enabled: (r) => !r.btn.up.disabled, tip: (r) => (r.btn.up.disabled ? txt(r.btn.up) : ""), run: (r) => press(r, r.sub ? "next" : "up") },
                                 { k: "cancel", label: "Cancel", cls: "nl2-t-b-bad", show: (r) => !!r.btn.cancel, run: (r) => press(r, "cancel") },
                                 { k: "demolish", label: "Demolish", cls: "nl2-t-b-bad", show: (r) => demOn() && !r.btn.cancel && !r.open, enabled: (r) => !!r.btn.demolish && !r.btn.demolish.disabled, tip: (r) => (!r.btn.demolish ? "Nothing to demolish" : r.btn.demolish.disabled ? txt(r.btn.demolish) : ""), run: (r) => press(r, "demolish") },

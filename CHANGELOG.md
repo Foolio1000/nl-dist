@@ -2,6 +2,15 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.282 · Dec 24, 2026
+
+**🏗️ Buildings**
+- When you can't afford the next level, the line under a building or queued row shows the game's Bring button (BU-101)
+
+**Behind the scenes**
+- Tests can no longer point at a folder that only exists in the cloud (GL-698)
+- The feature list flags a check whose test was deleted (GL-697)
+
 ## v0.5.281 · Dec 24, 2026
 
 New controls for the game's 24 Dec update, plus tidy-ups.
@@ -252,11 +261,3 @@ Fixes for the game's 24 Dec "Player requests" update.
 
 **🌐 Global**
 - The Ask for help bar no longer makes an extra jobs read when a page opens with several build cards (GL-629)
-
-## v0.5.261 · Dec 19, 2026
-
-**🌐 Global**
-- Internal clean-up: an old page-detection switch was retired and every planet check now states what happens on a fresh tab, with no change on screen (GL-619)
-
-**🌙 Moons**
-- The last moon switches were retired and old unused moon code removed, with no change on screen (MO-082)
