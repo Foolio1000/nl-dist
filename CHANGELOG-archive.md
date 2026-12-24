@@ -1,5 +1,17 @@
 # Release notes archive
 
+## v0.5.260 · Dec 19, 2026
+
+**🚀 Fleet**
+- Cancel lines up with Launch again in fleet dialogs (FL-805)
+- The simulator's "/N Max" box sits under the ship name, so Max shows in full (FL-806)
+
+**🌐 Global**
+- A build started on the same page gets its Ask for help bar without a refresh (GL-627)
+
+**🌙 Moons**
+- The Moons Select All switch was retired; the button always shows, as before (MO-082)
+
 ## v0.5.259 · Dec 19, 2026
 
 **🚀 Fleet**

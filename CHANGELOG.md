@@ -2,6 +2,44 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.281 · Dec 24, 2026
+
+New controls for the game's 24 Dec update, plus tidy-ups.
+
+**🏗️ Buildings**
+- Table View shows the next level under a building or queued row, and you can queue it from there (BU-097)
+
+**🌙 Moons**
+- The moon Table View shows the next level under a building or queued row too, and its cost columns no longer cut off (MO-096)
+
+**🛠️ Shipyard**
+- Ready ships show as a bar under the running Shipyard card (SH-114)
+
+**🚀 Fleet**
+- Patrol Table View has a red Recall on each row that is still patrolling (FL-849)
+- Our launches to mining use the retreat setting from the game's own window (FL-850)
+- Transfer Routes show a "no ships" pill when the game won't run a route (FL-852)
+- Active fleet filters and the pirate camp Reroll button match our other buttons (FL-814, FL-815)
+- The attack dialog only shows Retreat when you have the AI Officer research, since the game ignores it otherwise (FL-846)
+- Yellow warnings in launch dialogs no longer start with a ⚠ icon; red ones keep their ✖ (FL-847)
+
+**👑 Command Center**
+- Leader Overview shows the game's command vessel loadouts under Active Bonuses (GL-690)
+
+**🔬 Research**
+- The Research Plan no longer skips a refresh that arrives while it is busy (RE-096)
+
+**🎨 Look**
+- A few font sizes line up with our shared text sizes (GL-647)
+
+**Behind the scenes**
+- Retired old switches and shared the disabled-button colours, with nothing visible changing (GL-648, GL-649, FL-820, FL-832, FL-834, FL-835, FL-837, FL-839, FL-840)
+- Fleet dialog notes brought up to date (FL-833)
+- Removed the old Buildings card layout, which Table View replaced long ago (BU-100)
+- Tests now fail if the script or a test still uses page parts the game has removed (GL-692), and Buildings tests are moved to the current markup (BU-099)
+- The pre-release scan lists every new request that changes something in the game (GL-693)
+- A Debris test built from the game's real markup (FL-819)
+
 ## v0.5.279 · Dec 23, 2026
 
 Fixes for the game's 24 Dec "Player requests" update.
@@ -222,15 +260,3 @@ Fixes for the game's 24 Dec "Player requests" update.
 
 **🌙 Moons**
 - The last moon switches were retired and old unused moon code removed, with no change on screen (MO-082)
-
-## v0.5.260 · Dec 19, 2026
-
-**🚀 Fleet**
-- Cancel lines up with Launch again in fleet dialogs (FL-805)
-- The simulator's "/N Max" box sits under the ship name, so Max shows in full (FL-806)
-
-**🌐 Global**
-- A build started on the same page gets its Ask for help bar without a refresh (GL-627)
-
-**🌙 Moons**
-- The Moons Select All switch was retired; the button always shows, as before (MO-082)
