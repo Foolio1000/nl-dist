@@ -2,6 +2,14 @@
 
 Older versions: [CHANGELOG-archive.md](CHANGELOG-archive.md)
 
+## v0.5.284 · Dec 25, 2026
+
+**👑 Command Center**
+- Empire tables size their columns to fit the window instead of using fixed widths, which had broken twice (EM-079)
+
+**🔬 Research**
+- The Artifacts table Qty updates right after a Deliver to the hub (RE-097)
+
 ## v0.5.283 · Dec 24, 2026
 
 **🚀 Fleet**
@@ -244,19 +252,3 @@ Fixes for the game's 24 Dec "Player requests" update.
 **🌐 Global**
 - A short-lived badge log records every badge change and data refresh, so the badge bug can be traced (GL-631)
 - Every click on a game button now names exactly which button it means, and the game contract check counts buttons, so a new game button can't be pressed by mistake (GL-632)
-
-## v0.5.263 · Dec 19, 2026
-
-**🚀 Fleet**
-- Debris Refresh refreshes again instead of opening the game's Hide all dialog (FL-812)
-- Debris Phase and Trip times use the nearest planet that has Bulk Carriers or Shuttles, and show "—" with the reason when none is in reach (FL-811)
-- Rare deliver and Hub Pickup no longer pick ships that can't carry the cargo, such as the Tanker (FL-810)
-
-**🔬 Research**
-- The Research table shows missing prerequisites and Era locked buttons (RE-088)
-- Rows whose lab is busy on the Arc, and the Ark row, show the right button (RE-089)
-- Research Plan cleanup no longer tries to delete plan entries that are already gone (RE-090)
-
-**🌐 Global**
-- S0 has no Bio supply, so the Low Bio warning and Rare deliver's Bio checks are off there (GL-628)
-- Internal: every staged change now says how the project wiki changes, so the wiki stays current (GL-630)

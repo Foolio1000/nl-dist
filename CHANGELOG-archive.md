@@ -1,5 +1,21 @@
 # Release notes archive
 
+## v0.5.263 · Dec 19, 2026
+
+**🚀 Fleet**
+- Debris Refresh refreshes again instead of opening the game's Hide all dialog (FL-812)
+- Debris Phase and Trip times use the nearest planet that has Bulk Carriers or Shuttles, and show "—" with the reason when none is in reach (FL-811)
+- Rare deliver and Hub Pickup no longer pick ships that can't carry the cargo, such as the Tanker (FL-810)
+
+**🔬 Research**
+- The Research table shows missing prerequisites and Era locked buttons (RE-088)
+- Rows whose lab is busy on the Arc, and the Ark row, show the right button (RE-089)
+- Research Plan cleanup no longer tries to delete plan entries that are already gone (RE-090)
+
+**🌐 Global**
+- S0 has no Bio supply, so the Low Bio warning and Rare deliver's Bio checks are off there (GL-628)
+- Internal: every staged change now says how the project wiki changes, so the wiki stays current (GL-630)
+
 ## v0.5.262 · Dec 19, 2026
 
 **🚀 Fleet**

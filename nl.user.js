@@ -2,7 +2,7 @@
 // @name         Nexus Legacy
 // @namespace    nexuslegacy-userscripts
 // @description  Unified script: extends the game's own pages (Global, Overview, Buildings, Research, Shipyard, Fleet, Command Center). Built from nl_src/ by build.js.
-// @version      0.5.283
+// @version      0.5.284
 // @match        https://*.nexuslegacy.space/*
 // @run-at       document-start
 // @noframes
@@ -14,7 +14,7 @@
     "use strict";
     if (window.__nl2)
         return;
-    const NL = window.__nl2 = { version: "0.5.283", features: [] };
+    const NL = window.__nl2 = { version: "0.5.284", features: [] };
     try {
         for (let i = 0; i < localStorage.length; i++)
             if (/^nl2\./.test(localStorage.key(i) || "")) {
@@ -20719,8 +20719,19 @@ nxtSnap | 92_gl_task_data | retired
                                     NL.launchSound();
                             }
                             catch (e) { }
-                            setTimeout(() => { if (NL.slots && NL.slots.refresh)
-                                NL.slots.refresh().catch(() => { }); NL.data.need("artifacts", { after: w }).catch(() => { }); }, 800);
+                            setTimeout(async () => {
+                                if (NL.slots && NL.slots.refresh)
+                                    NL.slots.refresh().catch(() => { });
+                                const st = await NL.gameStore(["fetchArtifacts", "deactivateArtifact", "startStudy"]).catch(() => null);
+                                if (st) {
+                                    try {
+                                        await st.getState().fetchArtifacts(true);
+                                    }
+                                    catch (e) { }
+                                }
+                                else
+                                    NL.data.need("artifacts", { after: w }).catch(() => { });
+                            }, 800);
                             sig = "";
                             NL._kick();
                             return { ok: true, message: c.name + " sent to " + t.label + "." };
@@ -38949,55 +38960,32 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return ws.map((w) => Math.max(56, Math.ceil(w)));
                 }
-                function fit(ds, ws, room) {
-                    const n = ws.length - 1, fl = Array(n).fill(56);
+                function floors(ds, n) {
+                    const fl = Array(n).fill(56);
                     for (const d of ds)
                         d.txts.forEach((ts, i) => { for (const t of ts)
                             fl[i] = Math.max(fl[i], Math.ceil(textW(t, FONT) + 19)); });
-                    const need = (c, sw) => sw + ws[n] + ws.slice(0, n).reduce((a, w, i) => a + Math.max(Math.min(w, fl[i]), Math.min(w, c)), 0);
-                    if (!(room > 0) || need(Infinity, 170) <= room)
-                        return { ship: 170, ws };
                     let sw = Math.ceil(textW("Ship", "600 13.6px Rajdhani, \"Exo 2\", sans-serif") + 19);
                     for (const d of ds)
                         for (const r of [...d.secs.flatMap((x) => x.rows), d.total])
                             sw = Math.max(sw, Math.ceil(textW(r.name, FONT) + 19));
-                    sw = Math.min(170, sw);
-                    if (need(Infinity, sw) <= room)
-                        return { ship: room - need(Infinity, 0), ws };
-                    let lo = 0, hi = Math.max(...ws.slice(0, n));
-                    while (lo < hi) {
-                        const c = Math.ceil((lo + hi) / 2);
-                        if (need(c, sw) <= room)
-                            lo = c;
-                        else
-                            hi = c - 1;
-                    }
-                    const out = ws.map((w, i) => (i === n ? w : Math.max(Math.min(w, fl[i]), Math.min(w, lo))));
-                    const left = room - need(lo, 0);
-                    return { ship: Math.max(120, Math.min(sw, left)), ws: out };
+                    return { fl, sw: Math.min(170, sw) };
                 }
-                const fitRO = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target; if (b.isConnected && b._args && b._room !== b.clientWidth)
-                    drawMatrix(b, ...b._args); })) : null;
-                function drawMatrix(box, id, d, ws0, ds) {
-                    box._args = [id, d, ws0, ds];
-                    box._room = box.clientWidth;
-                    if (fitRO && !box._ro) {
-                        box._ro = true;
-                        fitRO.observe(box);
-                    }
-                    const cs = getComputedStyle(box), fw = fit(ds || [d], ws0, box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 2), ws = fw.ws;
-                    const colsDef = matrixCols(d, ws);
-                    colsDef[0].w = fw.ship;
-                    const csig = colsDef.map((c) => c.k + ":" + c.w + ":" + (c.l && c.l.textContent != null ? c.l.textContent : c.l)).join(",");
+                function drawMatrix(box, id, d, ws, ds) {
+                    const { fl, sw } = floors(ds || [d], ws.length - 1), colsDef = matrixCols(d, ws);
+                    colsDef.forEach((c, i) => { if (!i)
+                        Object.assign(c, { minW: sw, shrink: 1 });
+                    else if (i <= fl.length)
+                        Object.assign(c, { minW: fl[i - 1], shrink: 2 }); });
+                    const csig = colsDef.map((c) => c.k + ":" + c.w + ":" + (c.minW || "") + ":" + (c.l && c.l.textContent != null ? c.l.textContent : c.l)).join(",");
                     if (!box._t || box._csig !== csig || !box.contains(box._host)) {
                         if (box._t && box._t.destroy)
                             box._t.destroy();
                         box._host = NL.h("div");
                         box.replaceChildren(box._host);
-                        box._t = NL.table.mount(box._host, { id, cols: colsDef });
+                        box._t = NL.table.mount(box._host, { id, cols: colsDef, fit: true });
                         box._csig = csig;
                     }
-                    box._host.style.width = (fw.ship + ws.reduce((a, b) => a + b, 0)) + "px";
                     box._t.update(d.secs, { total: { vals: d.total.vals } });
                 }
                 let plOrd = null, plReading = false, plList = [];
@@ -39354,7 +39342,7 @@ nxtSnap | 92_gl_task_data | retired
                     }
                     return { node: box, sig: (l === null ? "?" : l) + "|" + (q && q.t ? q.s + q.t : "") };
                 };
-                function buildingsData(room) {
+                function buildingsData() {
                     const planets = planetsNow();
                     if (!planets.length)
                         return null;
@@ -39388,12 +39376,9 @@ nxtSnap | 92_gl_task_data | retired
                         return { k: "p" + p.id, l: p.name, w: 100, align: "right", tip: p.name + ": levels as of " + (sp ? ago(sp.at) : "not seen yet"), headLink: () => { if (NL.openPlanet)
                                 NL.openPlanet(p.name, "/overview"); } };
                     }));
-                    if (room > 0) {
-                        const pw = Math.max(56, Math.min(100, Math.floor((room - 200) / planets.length)));
-                        for (const c of cols)
-                            if (c.k !== "name")
-                                c.w = pw;
-                    }
+                    cols[0].minW = 200;
+                    for (const c of cols.slice(1))
+                        c.minW = 56;
                     const secs = groups.map(([label, list]) => ({ id: label.toLowerCase(), label, rows: list.sort((a, b) => a.i - b.i).map((d) => {
                             const r = { key: d.k, name: d.n, vals: {}, sig: {}, sortVals: { name: d.n } };
                             for (const p of planets) {
@@ -39406,7 +39391,7 @@ nxtSnap | 92_gl_task_data | retired
                         }) }));
                     for (const x of secs)
                         x.count = x.rows.length;
-                    return { id: "emtb", cols, data: secs, note: "Levels are as of each planet's age (hover a planet); queues (from the all-planets summary, " + (store.summary ? ago(store.summary.at) : "") + ") are current. ? = planet not seen yet. Green (n) upgrade underway \u00B7 gold (n) queued." };
+                    return { id: "emtb", cols, fit: true, data: secs, note: "Levels are as of each planet's age (hover a planet); queues (from the all-planets summary, " + (store.summary ? ago(store.summary.at) : "") + ") are current. ? = planet not seen yet. Green (n) upgrade underway \u00B7 gold (n) queued." };
                 }
                 function labCell(p) {
                     const sp = store.planets[p.id], b = sp && sp.b.find((x) => x.k === "research_lab"), q = p.q.find((x) => x.k === "research_lab");
@@ -39473,12 +39458,12 @@ nxtSnap | 92_gl_task_data | retired
                         tb.foot.textContent = "";
                         return;
                     }
-                    const sig = d.id + "|" + d.cols.map((c) => c.k + ":" + c.l + ":" + c.w).join(",");
+                    const sig = d.id + "|" + d.cols.map((c) => c.k + ":" + c.l).join(",");
                     if (!tb.t || tb.sig !== sig) {
                         if (tb.t && tb.t.destroy)
                             tb.t.destroy();
                         tb.host.textContent = "";
-                        tb.t = NL.table.mount(tb.host, { id: d.id, cols: d.cols });
+                        tb.t = NL.table.mount(tb.host, { id: d.id, cols: d.cols, fit: !!d.fit });
                         tb.sig = sig;
                         const old = d.id === "emtb" && st.get("coll", null);
                         if (Array.isArray(old)) {
@@ -39507,7 +39492,7 @@ nxtSnap | 92_gl_task_data | retired
                     else if (ext(view) && ext(view).mount)
                         ext(view).mount(body);
                     else if (view === "buildings" || view === "research")
-                        drawTbl(body, view === "buildings" ? buildingsData(body.clientWidth) : researchData());
+                        drawTbl(body, view === "buildings" ? buildingsData() : researchData());
                     else
                         body.innerHTML = ext(view).html();
                     panel.dataset.tab = view;
@@ -55448,7 +55433,41 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                 document.addEventListener("click", (e) => liveRun(live.click, e), true);
                 document.addEventListener("scroll", (e) => liveRun(live.scroll, e), { capture: true, passive: true });
             };
-            NL.tblLive = () => ({ click: live.click.size, scroll: live.scroll.size });
+            const fitHosts = new Map();
+            let fitObs = null;
+            const fitDrop = (host, t) => {
+                const s = fitHosts.get(host);
+                if (!s)
+                    return;
+                if (t)
+                    s.delete(t);
+                for (const x of s)
+                    if (!x.wrap.isConnected)
+                        s.delete(x);
+                if (!s.size) {
+                    fitHosts.delete(host);
+                    if (fitObs)
+                        fitObs.unobserve(host);
+                }
+            };
+            const fitWatch = (host, t) => {
+                if (typeof ResizeObserver !== "function")
+                    return;
+                if (!fitObs)
+                    fitObs = new ResizeObserver((es) => es.forEach((e) => { fitDrop(e.target); const s = fitHosts.get(e.target); if (s)
+                        s.forEach((x) => x.fit()); }));
+                let s = fitHosts.get(host);
+                if (!s) {
+                    s = new Set();
+                    fitHosts.set(host, s);
+                    fitObs.observe(host);
+                }
+                if (!s.has(t)) {
+                    s.add(t);
+                    fitDrop(host);
+                }
+            };
+            NL.tblLive = () => ({ click: live.click.size, scroll: live.scroll.size, fitHosts: fitHosts.size, fit: [...fitHosts.values()].reduce((a, s) => a + s.size, 0) });
             function mount(host, opts) {
                 css();
                 const store = NL.store ? NL.store("nl2.tbl." + opts.id + ".") : { get: (k, d) => d, set() { } };
@@ -55502,6 +55521,53 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                 table.append(cg, thead);
                 wrap.appendChild(table);
                 host.appendChild(wrap);
+                const fitT = { wrap, fit: () => fit() };
+                let fitKey = "";
+                const fitPx = (w) => parseFloat(w) || 0;
+                function fit() {
+                    if (!opts.fit)
+                        return;
+                    if (wrap.isConnected)
+                        fitWatch(host, fitT);
+                    const hs = getComputedStyle(host), flexI = cols.findIndex((c) => c.w === "flex" || c.w == null);
+                    const room = host.clientWidth - (parseFloat(hs.paddingLeft) || 0) - (parseFloat(hs.paddingRight) || 0) - (flexI < 0 ? 2 : 0);
+                    const rest = [...cg.children].slice(cols.length).reduce((a, c) => a + fitPx(c.style.width), 0);
+                    const key = room + "|" + rest;
+                    if (key === fitKey)
+                        return;
+                    fitKey = key;
+                    const base = cols.map((c, i) => (i === flexI ? (c.minW || 0) : typeof c.w === "number" ? c.w : fitPx(c.w))), ws = base.slice();
+                    const sum = () => ws.reduce((a, w) => a + w, 0) + rest;
+                    const can = (c, i) => i !== flexI && typeof c.w === "number" && c.minW > 0 && c.minW < c.w;
+                    if (room > 0 && sum() > room) {
+                        const groups = [...new Set(cols.filter(can).map((c) => c.shrink || 1))].sort((a, b) => a - b);
+                        for (const g of groups) {
+                            const ix = cols.map((c, i) => (can(c, i) && (c.shrink || 1) === g ? i : -1)).filter((i) => i >= 0);
+                            const at = (cw) => ix.forEach((i) => { ws[i] = Math.max(cols[i].minW, Math.min(base[i], cw)); });
+                            at(0);
+                            if (sum() > room)
+                                continue;
+                            if (ix.length === 1) {
+                                ws[ix[0]] = room - (sum() - ws[ix[0]]);
+                                break;
+                            }
+                            let lo = 0, hi = Math.max(...ix.map((i) => base[i]));
+                            while (lo < hi) {
+                                const c = Math.ceil((lo + hi) / 2);
+                                at(c);
+                                if (sum() <= room)
+                                    lo = c;
+                                else
+                                    hi = c - 1;
+                            }
+                            at(lo);
+                            break;
+                        }
+                    }
+                    ws.forEach((w, i) => { if (i !== flexI)
+                        cg.children[i].style.width = w + "px"; });
+                    wrap.style.width = flexI < 0 ? sum() + "px" : "";
+                }
                 const canSort = (k) => { const c = allCols.find((x) => x.k === k); return !!c && c.sort !== false && !c.expand; };
                 const cleanSort = (s) => {
                     if (!s)
@@ -56308,8 +56374,10 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                         if (actCol.style.width !== w)
                             actCol.style.width = w;
                     }
+                    fit();
                 }
                 drawHead();
+                fit();
                 return {
                     el: wrap,
                     table,
@@ -56323,7 +56391,8 @@ table.nl2-t-tbl tr>td.nl2-t-zero,table.nl2-t-tbl tr>td .nl2-t-sv.nl2-t-zero{colo
                         pending = false;
                         render(last, lastOpts);
                     } },
-                    destroy() { clearTimeout(minT); live.click.delete(lClick); live.scroll.delete(lScroll); closeMenu(); wrap.remove(); },
+                    destroy() { if (opts.fit)
+                        fitDrop(host, fitT); clearTimeout(minT); live.click.delete(lClick); live.scroll.delete(lScroll); closeMenu(); wrap.remove(); },
                 };
             }
             const iconNum = (ic, v, o) => { const s = H("span", { class: "nl2-t-in" }); const n = iconNode(ic); if (n)
